@@ -138,4 +138,21 @@ mod tests {
 
 
 
+    #[test]
+    fn unknown_names_are_rejected() {
+        assert!(target_name("ai.other").is_err());
+        assert!(target_name("Notch/ai.openai").is_err());
+        assert!(target_name("").is_err());
+        assert_eq!(target_name("calendar.k3x9a").unwrap(), "io.github.adilarrad.notch/calendar.k3x9a");
+        assert!(target_name("calendar.").is_err());
+        assert!(target_name("calendar.A/b").is_err());
+    }
+
+    #[test]
+    fn credentials_never_share_crest_or_legacy_notch_targets() {
+        for name in ALLOWED {
+            assert_ne!(target_name(name).unwrap(), format!("Crest/{name}"));
+            assert_ne!(target_name(name).unwrap(), format!("Notch/{name}"));
+        }
+    }
 }
