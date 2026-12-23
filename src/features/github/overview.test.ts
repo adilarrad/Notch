@@ -7,7 +7,7 @@ test("counts read at a glance: whole up to 999, then one decimal in k and M unti
 });
 
 test("the overview reads the repo picked, else all of the user's own, and nothing without either", () => {
-  assert.equal(overviewScope({ user: "andrealo20", repo: " andrealo20/crest " }), "andrealo20/crest");
+  assert.equal(overviewScope({ user: "andrealo20", repo: " andrealo20/notch " }), "andrealo20/notch");
   assert.equal(overviewScope({ user: " andrealo20 ", repo: "" }), "andrealo20");
   assert.equal(overviewScope({ user: "", repo: "" }), null);
 });

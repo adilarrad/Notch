@@ -54,7 +54,7 @@ function Rules() {
       {!noWinApis && (
         <>
           {CONTEXTS.map((c) => (
-            <Row key={c} icon={contextSymbol[c]} label={t(contextLabel[c])} hint={gaming && c !== "maximized" ? t("Der Gaming-Modus hält Crest hier sichtbar") : t(contextHint[c])}>
+            <Row key={c} icon={contextSymbol[c]} label={t(contextLabel[c])} hint={gaming && c !== "maximized" ? t("Der Gaming-Modus hält Notch hier sichtbar") : t(contextHint[c])}>
               <Segmented
                 id={`rule-${c}`}
                 label={t(contextLabel[c])}
@@ -70,7 +70,7 @@ function Rules() {
           </Row>
         </>
       )}
-      <Row icon="desktop_windows" label={t("Hinter anderen Fenstern")} hint={t("Crest bleibt auf dem Desktop unter allen Fenstern, auch offen gehalten. Mit dem Tastenkürzel oder aus dem Infobereich geöffnet kommt es nach vorne, bis es sich schließt; Lautstärke und Helligkeit erscheinen darüber")}>
+      <Row icon="desktop_windows" label={t("Hinter anderen Fenstern")} hint={t("Notch bleibt auf dem Desktop unter allen Fenstern, auch offen gehalten. Mit dem Tastenkürzel oder aus dem Infobereich geöffnet kommt es nach vorne, bis es sich schließt; Lautstärke und Helligkeit erscheinen darüber")}>
         <Switch label={t("Hinter anderen Fenstern")} checked={s.behavior.behind} onChange={(behind) => updateBehavior(() => ({ behind }))} />
       </Row>
       {/* The notch off needs the bar, whose panel then has the tools (#137). */}
@@ -86,7 +86,7 @@ function Rules() {
       )}
       {/* Resting under the windows on purpose, there is nothing to bring to the front. */}
       {!s.behavior.behind && (
-        <Row icon="flip_to_front" label={t("Nach vorne holen")} hint={t("Wenn ein anderes Fenster über Crest liegt")}>
+        <Row icon="flip_to_front" label={t("Nach vorne holen")} hint={t("Wenn ein anderes Fenster über Notch liegt")}>
           <Button icon={ArrowLineUp} onClick={windowShell.raise}>
             {t("Jetzt")}
           </Button>
@@ -193,7 +193,7 @@ function AppRules() {
 
 const hotkeyLabel: Record<HotkeyKind, string> = {
   open: "Öffnen und schließen",
-  hide: "Crest aus- und einblenden",
+  hide: "Notch aus- und einblenden",
   resize: "Größe ändern",
   find: "Auf dem Bildschirm suchen",
   mic: "Mikrofon stummschalten",
@@ -202,13 +202,13 @@ const hotkeyLabel: Record<HotkeyKind, string> = {
 };
 const hotkeyHint: Record<HotkeyKind, string> = {
   open: "Öffnet und schließt die Notch von überall",
-  hide: "Blendet Crest aus, bis du es wieder drückst",
+  hide: "Blendet Notch aus, bis du es wieder drückst",
   resize: isMac
     ? "Mit Option, einer weiteren Taste und den Pfeiltasten: ←/→ Breite, ↑/↓ Höhe des offenen Tools"
     : "Mit Alt, einer weiteren Taste und den Pfeiltasten: ←/→ Breite, ↑/↓ Höhe des offenen Tools",
   find: "Liest den Text auf allen Bildschirmen und öffnet die Suche darin",
   mic: "Schaltet das Standard-Mikrofon stumm und wieder ein, von überall",
-  search: "Öffnet die Suche von Crests Leiste aus jeder App; ruht, solange eine App im Vollbild läuft",
+  search: "Öffnet die Suche von Notchs Leiste aus jeder App; ruht, solange eine App im Vollbild läuft",
   todoDone: "Hakt das nächste offene To-do im Widget „Nächstes To-do“ der Leiste als erledigt ab",
 };
 const recordErrors: Record<RecordError, string> = {
@@ -495,7 +495,7 @@ function Panel() {
       <Row icon="label" label={t("Name des gewählten Tools")}>
         <Switch label={t("Name des gewählten Tools")} checked={b.toolNames} onChange={(toolNames) => updateBehavior({ toolNames })} />
       </Row>
-      <Row icon="zoom_in" label={t("Skalierung")} hint={t("Zeichnet Crest größer, wie eine höhere Windows-Skalierung nur für Crest")}>
+      <Row icon="zoom_in" label={t("Skalierung")} hint={t("Zeichnet Notch größer, wie eine höhere Windows-Skalierung nur für Notch")}>
         {/* Steps instead of a slider: the scale redraws the whole page, so a dragged thumb would move under the pointer. */}
         <div id="panel-scale" className="flex shrink-0 items-center gap-2">
           <Button disabled={b.scale === PANEL_SCALES[0]} onClick={() => updateBehavior({ scale: stepScale(b.scale, -1) })}>

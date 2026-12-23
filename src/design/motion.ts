@@ -112,7 +112,7 @@ export const content: Record<"enter" | "exit", Transition> = {
  */
 export const card: Transition = {
   opacity: { duration: 0.25 * slow, delay: 0.08 * slow },
-  // CARD_IN's own spring, written out so reduced motion leaves it as Crest always drew it.
+  // CARD_IN's own spring, written out so reduced motion leaves it as Notch always drew it.
   transform: { type: "spring", stiffness: 420, damping: 26, mass: 1, delay: 0.08 * slow },
 };
 
@@ -143,7 +143,7 @@ function material(): Presets {
     glide: physics(0.269, 0.2),
     rebound: spring(0.185, 0.4), // expressive fast spatial, k 800 ζ 0.6
     pop: spring(0.185, 0.4),
-    value: { ...physics(0.6, 0), restDelta: 0.5, restSpeed: 2 }, // Crest's numbers: the readings glide the same in both styles
+    value: { ...physics(0.6, 0), restDelta: 0.5, restSpeed: 2 }, // Notch's numbers: the readings glide the same in both styles
     drift: physics(1.2, 0),
     fade: effect(0.085), // fast effects, k 3800
     card: { opacity: { ...effect(0.131), delay: 0.08 * slow }, transform: { ...spring(0.185, 0.4), delay: 0.08 * slow } }, // default effects, k 1600
@@ -155,7 +155,7 @@ function material(): Presets {
 }
 
 /** The presets as written above, kept at the first switch to be put back. */
-let crest: Presets | undefined;
+let notch: Presets | undefined;
 
 /** The notch's own shape springs: without the bounce (`display.bounce`, #172) they settle without overshoot. */
 const SHAPE = ["open", "morph", "peek"] as const;
@@ -164,9 +164,9 @@ const SHAPE = ["open", "morph", "peek"] as const;
  * Puts the Style's motion into every preset, in place: components keep their references and take the values at their next animation.
  * `bounce` off takes the overshoot out of the notch's shape, at the same pace.
  */
-export function setMotionDesign(d: "crest" | "material", bounce = true): void {
-  crest ??= structuredClone(live);
-  const next = d === "material" ? material() : crest;
+export function setMotionDesign(d: "notch" | "material", bounce = true): void {
+  notch ??= structuredClone(live);
+  const next = d === "material" ? material() : notch;
   for (const [name, preset] of Object.entries(live) as [keyof Presets, Record<string, unknown>][]) {
     // Every key goes first: one left over changes the spring (a stiffness wins over visualDuration, a per-value entry over the root).
     for (const key of Object.keys(preset)) delete preset[key];

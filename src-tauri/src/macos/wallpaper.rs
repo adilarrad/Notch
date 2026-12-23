@@ -35,7 +35,7 @@ pub fn screens(app: &AppHandle) -> Result<Vec<Screen>, String> {
                 id: i.to_string(),
                 primary: i == 0,
                 path: workspace.desktopImageURLForScreen(&screen).and_then(|url| url.to_file_path()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                crest: None,
+                notch: None,
             })
             .collect())
     })

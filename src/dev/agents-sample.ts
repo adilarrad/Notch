@@ -7,7 +7,7 @@ export function sampleAgentsText(): Promise<string> {
   const min = 60_000;
   const rows = [
     {
-      cwd: "C:\\Users\\demo\\crest",
+      cwd: "C:\\Users\\demo\\notch",
       kind: "interactive",
       startedAt: now - 47 * min,
       pid: 4120,

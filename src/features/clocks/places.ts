@@ -22,7 +22,7 @@ const PLACES = new Map<string, readonly [lat: number, lon: number]>(
     Center:[47.12,-101.3], Ceuta:[35.88,-5.32], Chagos:[-7.33,72.42], Chatham:[-43.95,-176.55], Chicago:[41.85,-87.65],
     Chihuahua:[28.63,-106.08], Chisinau:[47,28.83], Chita:[52.05,113.47], Christmas:[-10.42,105.72], Chuuk:[7.42,151.78],
     Ciudad_Juarez:[31.73,-106.48], Cocos:[-12.17,96.92], Colombo:[6.93,79.85], Comoro:[-11.68,43.27], Conakry:[9.52,-13.72],
-    Copenhagen:[55.67,12.58], Cordoba:[-31.4,-64.18], Costa_Rica:[9.93,-84.08], Coyhaique:[-45.57,-72.07], Creston:[49.1,-116.52],
+    Copenhagen:[55.67,12.58], Cordoba:[-31.4,-64.18], Costa_Rica:[9.93,-84.08], Coyhaique:[-45.57,-72.07], Notchon:[49.1,-116.52],
     Cuiaba:[-15.58,-56.08], Curacao:[12.18,-69], Dakar:[14.67,-17.43], Damascus:[33.5,36.3], Danmarkshavn:[76.77,-18.67],
     Dar_es_Salaam:[-6.8,39.28], Darwin:[-12.47,130.83], Davis:[-68.58,77.97], Dawson:[64.07,-139.42], Dawson_Creek:[55.77,-120.23],
     Denver:[39.74,-104.98], Detroit:[42.33,-83.05], Dhaka:[23.72,90.42], Dili:[-8.55,125.58], Djibouti:[11.6,43.15],

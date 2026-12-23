@@ -62,7 +62,7 @@ fn home() -> Option<PathBuf> {
 }
 
 /// Where `claude` may be, in the order a shell finds it: PATH first, then the folders the installers use. Those cover a
-/// PC whose PATH, as this process got it, is older than the install (Crest starts with Windows), and a Mac app opened
+/// PC whose PATH, as this process got it, is older than the install (Notch starts with Windows), and a Mac app opened
 /// from the Finder, which has no shell PATH. Only absolute folders: a relative one would depend on the working folder.
 fn candidates(path: Option<&std::ffi::OsStr>, home: Option<&Path>, appdata: Option<&Path>) -> Vec<PathBuf> {
     let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
@@ -161,7 +161,7 @@ pub(crate) mod job {
     pub struct Job(OwnedHandle);
 
     impl Job {
-        /// None when Windows refuses (Crest itself sits in a job that forbids nesting); the process alone is ended then.
+        /// None when Windows refuses (Notch itself sits in a job that forbids nesting); the process alone is ended then.
         pub fn hold(child: &std::process::Child) -> Option<Job> {
             unsafe {
                 let job = OwnedHandle::from_raw_handle(CreateJobObjectW(None, None).ok()?.0);
@@ -170,7 +170,7 @@ pub(crate) mod job {
             }
         }
 
-        /// A job that ends what it holds when its handle closes: on drop, and with Crest's own exit, a crash included.
+        /// A job that ends what it holds when its handle closes: on drop, and with Notch's own exit, a crash included.
         #[cfg_attr(feature = "store", allow(dead_code))]
         pub fn tied(child: &std::process::Child) -> Option<Job> {
             let job = Job::hold(child)?;
@@ -198,7 +198,7 @@ fn run(exe: &Path, args: &[&str], timeout: Duration, cap: usize) -> Result<Strin
     // On Windows std starts a .cmd shim through cmd.exe and escapes its arguments itself; ours are fixed.
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Claude Code treats the working folder as a project, and cmd.exe looks there first for a bare command (the `node` of
-    // an npm shim): the user's home, which other users cannot write to, not Temp. Without a home the folder is Crest's own.
+    // an npm shim): the user's home, which other users cannot write to, not Temp. Without a home the folder is Notch's own.
     if let Some(home) = home() {
         cmd.current_dir(home);
     }
@@ -333,7 +333,7 @@ mod tests {
     /// A small .cmd shim in a folder of its own, the way npm installs the CLI.
     #[cfg(windows)]
     fn shim(name: &str, body: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("crest-agents-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-agents-test-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("claude.cmd");
         std::fs::write(&file, format!("@echo off\r\n{body}\r\n")).unwrap();

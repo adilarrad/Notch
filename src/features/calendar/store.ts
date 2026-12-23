@@ -15,7 +15,7 @@ export const calendar = createStore<{ data: CalendarData | null; error: string |
 
 /** The event announced in the closed notch, set by the scheduler; null while none is due or the notice or tool is off. */
 export const calendarDue = createStore<CalendarEvent | null>(null);
-/** The next event within the part's horizon (only while the part is on with the tool, or Crest's bar shows it). */
+/** The next event within the part's horizon (only while the part is on with the tool, or Notch's bar shows it). */
 export const calendarNext = createStore<CalendarEvent | null>(null);
 
 /** Closed notices survive a restart (stored ids are pruned to the agenda's events on each close). */
@@ -26,7 +26,7 @@ const dismissed = new Set(dismissedIds.get());
 // window's next close drops the other's. Adding keeps this window's own ids too, since each window prunes what it saves to the
 // events it knows.
 window.addEventListener("storage", (e) => {
-  if (e.key !== "notch:calendar-dismissed") return;
+  if (e.key !== "io.github.adilarrad.notch:calendar-dismissed") return;
   for (const id of dismissedIds.get()) dismissed.add(id);
   schedule();
 });

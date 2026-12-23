@@ -1,7 +1,7 @@
 name: Site
 
 # Builds and tests the website (site/) and the in-browser demo of the app, and publishes them on Cloudflare Pages
-# (crestisland.app) once two repository secrets exist: CLOUDFLARE_API_TOKEN (a token with Cloudflare Pages: Edit only) and
+# (notchisland.app) once two repository secrets exist: CLOUDFLARE_API_TOKEN (a token with Cloudflare Pages: Edit only) and
 # CLOUDFLARE_ACCOUNT_ID. Without them the site is checked here and published from a PC with the same wrangler command.
 on:
   push:
@@ -43,4 +43,4 @@ jobs:
         # From an empty folder, so wrangler does not mistake the repository for a Worker project.
         run: |
           mkdir -p "$RUNNER_TEMP/deploy" && cd "$RUNNER_TEMP/deploy"
-          npx --yes wrangler@4.160.0 pages deploy "$GITHUB_WORKSPACE/dist-site" --project-name crest-island --branch main --commit-dirty=true
+          npx --yes wrangler@4.160.0 pages deploy "$GITHUB_WORKSPACE/dist-site" --project-name notch-island --branch main --commit-dirty=true

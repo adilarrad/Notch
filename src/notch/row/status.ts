@@ -113,7 +113,7 @@ const BT_ICONS: [RegExp, StatusAlert["icon"]][] = [
   [/gam|joystick/, "gamepad"], [/phone/, "phone"], [/watch|wearable/, "watch"],
 ];
 
-/** The icon for a device by its categories; one Crest does not know shows the Bluetooth mark. */
+/** The icon for a device by its categories; one Notch does not know shows the Bluetooth mark. */
 export function btIcon(categories: readonly string[]): StatusAlert["icon"] {
   const c = categories.join(" ").toLowerCase();
   return BT_ICONS.find(([re]) => re.test(c))?.[1] ?? "bluetooth";
@@ -127,7 +127,7 @@ export function btAlert(event: BluetoothEvent, tr: Tr): StatusAlert | null {
   return { kind: "bt", icon: btIcon(event.categories), text, tone: "normal", ...(event.connected ? {} : { off: true }) };
 }
 
-/** A volume or brightness reading from sysevents.rs and brightness.rs, which already drop repeats, Crest's own changes and the start. */
+/** A volume or brightness reading from sysevents.rs and brightness.rs, which already drop repeats, Notch's own changes and the start. */
 export interface LevelEvent { kind: "volume" | "brightness"; level: number; muted: boolean }
 
 /** The HUD: the icon follows the level (half way splits low and high), the bar shows it, the text says the percent or that it is muted. */
@@ -225,13 +225,13 @@ export const heldBack = (kind: StatusAlert["kind"], now: { fullscreen: boolean; 
 
 type OsdAlerts = { volume: boolean; brightness: boolean; hideOsd: boolean; everywhere?: boolean };
 
-/** Whether the option to hide the Windows indicator is in force: Crest's HUD stands in for both volume and brightness (Windows draws them in one flyout). */
+/** Whether the option to hide the Windows indicator is in force: Notch's HUD stands in for both volume and brightness (Windows draws them in one flyout). */
 export const osdArmed = (alerts: OsdAlerts): boolean => alerts.hideOsd && alerts.volume && alerts.brightness;
 
 /**
- * Whether the Windows indicator is hidden now: the option is in force and Crest's HUD can show, so not in focus mode nor over a fullscreen
- * app, where status alerts are dropped, and not while a window rule or the hide shortcut hides Crest, which would leave no indicator at all
- * (#50). With `everywhere` on Crest's HUD shows over a fullscreen app and a hidden Crest, so the Windows indicator stays hidden there;
+ * Whether the Windows indicator is hidden now: the option is in force and Notch's HUD can show, so not in focus mode nor over a fullscreen
+ * app, where status alerts are dropped, and not while a window rule or the hide shortcut hides Notch, which would leave no indicator at all
+ * (#50). With `everywhere` on Notch's HUD shows over a fullscreen app and a hidden Notch, so the Windows indicator stays hidden there;
  * focus mode drops the HUD all the same.
  */
 export function osdHidden(alerts: OsdAlerts, now: { focus: boolean; fullscreen: boolean; hidden: boolean }): boolean {

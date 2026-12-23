@@ -5,7 +5,7 @@ import { BLACK, WHITE, contrast, contrastScore, ensureContrast, formatColor, isD
 import type { Design } from "../../design/design.ts";
 
 /**
- * Panel themes. A theme names a few colours (THEME_KEYS); the rest of Crest's tokens follow from
+ * Panel themes. A theme names a few colours (THEME_KEYS); the rest of Notch's tokens follow from
  * them. Readability never depends on the theme: every colour with a minimum is held to it on the
  * backgrounds it is drawn on, and a colour that misses is moved along its own hue just far enough.
  */
@@ -53,9 +53,9 @@ export interface ThemeSettings {
   glassLive: boolean;
   /** Status alerts (volume, brightness, a copy and the others) drawn as clear glass over a live copy of the screen, while Glass is on (src/notch/Notch.tsx). */
   glassAlerts: boolean;
-  /** The style of every window and of the copies on other monitors: Crest's own, or Material 3 seeded by the theme's accent (material.ts). */
+  /** The style of every window and of the copies on other monitors: Notch's own, or Material 3 seeded by the theme's accent (material.ts). */
   design: Design;
-  /** The settings window's contour lines under the Material style (src/features/settings/contours.ts); the Crest style never draws them. */
+  /** The settings window's contour lines under the Material style (src/features/settings/contours.ts); the Notch style never draws them. */
   contours: boolean;
   /** Under the Material style, a dark theme keeps a black background instead of Material's dark grey surface (material.ts). */
   materialBlack: boolean;
@@ -68,8 +68,8 @@ export interface ThemeSettings {
 export type MaterialShape = "wavy" | "circle" | "square";
 export const MATERIAL_SHAPES: readonly MaterialShape[] = ["wavy", "circle", "square"];
 
-/** Inter ships with Crest, the others with Windows itself (not Office); the second name is a Mac font of the same kind. Fonts whose digits differ in width
- *  take Inter's digits first ("Crest Digits", global.css). */
+/** Inter ships with Notch, the others with Windows itself (not Office); the second name is a Mac font of the same kind. Fonts whose digits differ in width
+ *  take Inter's digits first ("Notch Digits", global.css). */
 export const FONTS = {
   inter: '"Inter Variable", "Segoe UI Variable Text", system-ui, sans-serif',
   segoe: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
@@ -82,21 +82,21 @@ export const FONTS = {
   cascadia: '"Cascadia Code", Consolas, "SF Mono", Menlo, ui-monospace, monospace',
   courier: '"Courier New", Courier, monospace',
   comic: '"Comic Sans MS", "Segoe UI", sans-serif',
-  inkfree: '"Crest Digits", "Ink Free", "Marker Felt", cursive',
+  inkfree: '"Notch Digits", "Ink Free", "Marker Felt", cursive',
   print: '"Segoe Print", "Chalkboard SE", cursive',
   script: '"Segoe Script", "Snell Roundhand", cursive',
-  mvboli: '"Crest Digits", "MV Boli", Noteworthy, cursive',
-  gabriola: '"Crest Digits", Gabriola, "Apple Chancery", cursive',
+  mvboli: '"Notch Digits", "MV Boli", Noteworthy, cursive',
+  gabriola: '"Notch Digits", Gabriola, "Apple Chancery", cursive',
 } as const;
 export type FontId = keyof typeof FONTS | "auto";
-/** Names in the menu: font names, never translated; "auto" under the font it draws in the Crest style. */
+/** Names in the menu: font names, never translated; "auto" under the font it draws in the Notch style. */
 export const FONT_NAMES: Record<FontId, string> = {
   auto: "Inter", inter: "Inter", segoe: "Segoe UI", bahnschrift: "Bahnschrift", franklin: "Franklin Gothic", impact: "Impact", georgia: "Georgia",
   sitka: "Sitka", palatino: "Palatino", cascadia: "Cascadia", courier: "Courier New", comic: "Comic Sans MS", inkfree: "Ink Free",
   print: "Segoe Print", script: "Segoe Script", mvboli: "MV Boli", gabriola: "Gabriola",
 };
 
-/** The stack a font id draws in a style: "auto" is Inter in Crest's, and in Material Google Sans Flex with Inter after it for what it lacks (Cyrillic). */
+/** The stack a font id draws in a style: "auto" is Inter in Notch's, and in Material Google Sans Flex with Inter after it for what it lacks (Cyrillic). */
 export function fontStack(id: FontId, design: Design): string {
   if (id !== "auto") return FONTS[id];
   return design === "material" ? `"Google Sans Flex", ${FONTS.inter}` : FONTS.inter;
@@ -106,10 +106,10 @@ export function fontStack(id: FontId, design: Design): string {
 export const captionSpacing = (design: Design): number => (design === "material" ? 0 : 0.11);
 
 export const TEXT = 4.5, STRONG_TEXT = 7, GRAPHIC = 3;
-/** Tertiary text (hints, inactive icons): Crest's own dark tertiary, white at 34 %, is 2.9:1 on black. */
+/** Tertiary text (hints, inactive icons): Notch's own dark tertiary, white at 34 %, is 2.9:1 on black. */
 export const TERTIARY = 2.8;
 /**
- * The glass's veil in the bands along the panel's sides, where Crest writes nothing, and under the tool bar: 35 %, the dimming Apple asks
+ * The glass's veil in the bands along the panel's sides, where Notch writes nothing, and under the tool bar: 35 %, the dimming Apple asks
  * for under clear glass over bright content.
  */
 export const GLASS_EDGE = 0.35;
@@ -142,7 +142,7 @@ export const MODES = {
 
 const builtIn = (id: string, name: string, colors: ThemeFile["colors"], extra: Partial<ThemeFile> = {}): ThemeFile => ({ format: 1, id, name, colors, ...extra });
 
-/** Dark first (Crest's own look, equal to tokens.css), then Light, then the ported editor themes. */
+/** Dark first (Notch's own look, equal to tokens.css), then Light, then the ported editor themes. */
 export const BUILT_IN_THEMES: readonly ThemeFile[] = [
   builtIn("dark", "Dark", {
     background: "#000000",
@@ -296,7 +296,7 @@ export interface ResolvedTheme {
   m3Tertiary?: string;
 }
 
-/** From a theme file to Crest's tokens. `override.yellow` replaces the side's yellow, which no theme file writes: the Material style brings its own. */
+/** From a theme file to Notch's tokens. `override.yellow` replaces the side's yellow, which no theme file writes: the Material style brings its own. */
 export function resolveTheme(file: ThemeFile, override: { yellow?: string } = {}): ResolvedTheme {
   const written = (k: ThemeKey) => parseColor(file.colors[k]);
   const bg = over(written("background") ?? BLACK, BLACK);
@@ -374,7 +374,7 @@ export function resolveTheme(file: ThemeFile, override: { yellow?: string } = {}
     "--color-caution": formatColor(caution),
     "--color-link": formatColor(colors.link),
     "--color-black": formatColor(onLabel),
-    // The roles Material components paint; the Crest style repeats today's colours, so a class can move to its role without a change on screen.
+    // The roles Material components paint; the Notch style repeats today's colours, so a class can move to its role without a change on screen.
     "--color-primary": formatColor(colors.foreground),
     "--color-on-primary": formatColor(onLabel),
     "--color-secondary-container": formatColor(fill[2]),
@@ -581,7 +581,7 @@ export function validateTheme(input: unknown): ThemeCheck {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return { theme: null, problems: [{ key: "Keine Theme-Datei: ein JSON-Objekt erwartet" }] };
   const o = input as Record<string, unknown>;
   if (o.format !== undefined && o.format !== 1) {
-    problems.push(typeof o.format === "number" && o.format > 1 ? { key: "Format {n} ist neuer als diese Version von Crest", vars: { n: o.format } } : { key: "Unbekanntes Format" });
+    problems.push(typeof o.format === "number" && o.format > 1 ? { key: "Format {n} ist neuer als diese Version von Notch", vars: { n: o.format } } : { key: "Unbekanntes Format" });
   }
   const name = typeof o.name === "string" ? o.name.trim().slice(0, 60) : "";
   // A name with no a-z0-9 at all (ダーク, Тёмная) still has an id.
@@ -615,7 +615,7 @@ export function parseThemeText(text: string): ThemeCheck {
   return validateTheme(value);
 }
 
-/** The file as Crest writes it on export. */
+/** The file as Notch writes it on export. */
 export function themeToText(theme: ThemeFile): string {
   const { format, id, name, description, author, license, homepage, colors, closedNotch } = theme;
   const ordered: Partial<Record<ThemeKey, string>> = {};
@@ -687,7 +687,7 @@ export const THEME_DEFAULTS: ThemeSettings = {
   glassFps: 10,
   glassLive: false,
   glassAlerts: true,
-  design: "crest",
+  design: "notch",
   contours: true,
   materialBlack: false,
   materialShape: "wavy",
@@ -745,7 +745,7 @@ export function normalizeThemeSettings(raw: unknown, legacyIconColors = false): 
     glassFps: look("glassFps"),
     glassLive: s.glassLive === true,
     glassAlerts: s.glassAlerts !== false,
-    design: s.design === "material" ? "material" : "crest",
+    design: s.design === "material" ? "material" : "notch",
     contours: s.contours !== false,
     materialBlack: s.materialBlack === true,
     materialShape: MATERIAL_SHAPES.includes(s.materialShape as MaterialShape) ? (s.materialShape as MaterialShape) : THEME_DEFAULTS.materialShape,

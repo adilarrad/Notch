@@ -207,7 +207,7 @@ mod tests {
     use std::io::Cursor;
     use zip::write::SimpleFileOptions;
 
-    const MANIFEST_JSON: &str = r#"{"id":"hello-crest","name":"Hello","version":"1.0.0","entry":"index.html","size":{"w":520,"h":260}}"#;
+    const MANIFEST_JSON: &str = r#"{"id":"hello-notch","name":"Hello","version":"1.0.0","entry":"index.html","size":{"w":520,"h":260}}"#;
 
     fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -225,11 +225,11 @@ mod tests {
     #[test]
     fn zip_ok() {
         let b = read(&[(MANIFEST, MANIFEST_JSON.as_bytes()), ("index.html", b"<p>hi"), ("js/app.js", b"1"), (".DS_Store", b"x"), ("LICENSE", b"GPL")]).unwrap();
-        assert_eq!(b.manifest.id, "hello-crest");
+        assert_eq!(b.manifest.id, "hello-notch");
         let names: Vec<&str> = b.files.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(names, [MANIFEST, "index.html", "js/app.js", "LICENSE"]);
         // A zipped folder.
-        let b = read(&[("hello/crest-plugin.json", MANIFEST_JSON.as_bytes()), ("hello/index.html", b"x"), ("__MACOSX/hello/._index.html", b"x")]).unwrap();
+        let b = read(&[("hello/notch-plugin.json", MANIFEST_JSON.as_bytes()), ("hello/index.html", b"x"), ("__MACOSX/hello/._index.html", b"x")]).unwrap();
         assert!(b.files.iter().any(|(p, _)| p == "index.html"));
     }
 
@@ -270,7 +270,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("crest-plugin-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-plugin-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -287,7 +287,7 @@ mod tests {
         fs::write(src.join("img").join("a.png"), [1, 2, 3]).unwrap();
         let b = from_dir(&src).unwrap();
         assert_eq!(b.files.len(), 3);
-        let out = scratch("out").join("hello-crest");
+        let out = scratch("out").join("hello-notch");
         write(&b, &out).unwrap();
         assert_eq!(fs::read(out.join("img").join("a.png")).unwrap(), [1, 2, 3]);
         // Writing again over an existing folder is refused.
@@ -301,8 +301,8 @@ mod tests {
     /// The sample in examples/plugins passes the same checks as any install.
     #[test]
     fn sample_plugin() {
-        let b = from_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/plugins/hello-crest")).unwrap();
-        assert_eq!((b.manifest.id.as_str(), b.manifest.permissions.network.as_slice()), ("hello-crest", &["api.github.com".to_string()][..]));
+        let b = from_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/plugins/hello-notch")).unwrap();
+        assert_eq!((b.manifest.id.as_str(), b.manifest.permissions.network.as_slice()), ("hello-notch", &["api.github.com".to_string()][..]));
     }
 
     /// A junction (no rights needed to make one) or a symlink inside the folder pointing out of it refuses the plugin.

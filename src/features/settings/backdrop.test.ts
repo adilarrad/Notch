@@ -6,12 +6,12 @@ import { readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const view = read("./SettingsView.tsx");
 const materialAt = view.indexOf("  if (material)\n    return (");
-const crestAt = view.indexOf("\n  return (", materialAt + 1);
-const materialBranch = view.slice(materialAt, crestAt);
-const crestBranch = view.slice(crestAt, view.indexOf("\nfunction SearchResults"));
+const notchAt = view.indexOf("\n  return (", materialAt + 1);
+const materialBranch = view.slice(materialAt, notchAt);
+const notchBranch = view.slice(notchAt, view.indexOf("\nfunction SearchResults"));
 
 test("the backdrop is on only for the settings window with the switch on, first inside the Material root", () => {
-  assert.ok(materialAt > 0 && crestAt > materialAt, "both branches found");
+  assert.ok(materialAt > 0 && notchAt > materialAt, "both branches found");
   // Read into a variable first: a hook behind && would run on some renders only.
   assert.match(view, /const contours = settings\.use\(\)\.themes\.contours;\n\s*const backdrop = !!chrome && contours;/);
   assert.match(view, /const \[contoursFailed, setContoursFailed\] = useState\(false\);/);
@@ -42,8 +42,8 @@ test("the list's navigation is opaque over the lines and the rail's is not", () 
   assert.ok(!navs[0][1].includes("contours:"), navs[0][1]);
 });
 
-test("the Crest branch has no backdrop", () => {
-  for (const word of ["Contours", "backdrop", "data-contours"]) assert.ok(!crestBranch.includes(word), word);
+test("the Notch branch has no backdrop", () => {
+  for (const word of ["Contours", "backdrop", "data-contours"]) assert.ok(!notchBranch.includes(word), word);
 });
 
 test("a group is opaque over the lines, after its roomy fill", () => {
@@ -56,7 +56,7 @@ test("a group is opaque over the lines, after its roomy fill", () => {
 
 test("the switch for the backdrop sits under the style cards, under Material only", () => {
   const themes = read("../themes/ThemeSettings.tsx");
-  const choice = themes.slice(themes.indexOf("function StyleChoice("), themes.indexOf("function CrestThumb("));
+  const choice = themes.slice(themes.indexOf("function StyleChoice("), themes.indexOf("function NotchThumb("));
   const cards = choice.indexOf("<StyleCards");
   const row = choice.indexOf('chosen === "material" &&', cards);
   assert.ok(cards > 0 && row > cards, "row after the cards");

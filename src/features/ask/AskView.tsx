@@ -13,7 +13,7 @@ import { locale, t, tBackend } from "../../i18n";
 /** The conversation only lives until restart (no history on disk), one per window: a bar's panel has its own. × clears it. */
 const chat = createStore<ChatMessage[]>([]);
 // Older versions stored the chat; remove it once.
-localStorage.removeItem("notch:ask-chat");
+localStorage.removeItem("io.github.adilarrad.notch:ask-chat");
 
 /** The language Windows runs in, by name ("English", "Italian"): what the translate action translates into. */
 function systemLanguage(): string {

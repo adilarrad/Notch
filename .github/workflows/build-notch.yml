@@ -41,7 +41,7 @@ jobs:
         run: cargo test --locked --lib --target x86_64-pc-windows-msvc
       - name: Build notification helper
         working-directory: src-tauri
-        run: cargo build --locked --release --bin crest-notify --target x86_64-pc-windows-msvc
+        run: cargo build --locked --release --bin notch-notify --target x86_64-pc-windows-msvc
       - name: Build unsigned installer
         run: |
           # Keep the upstream configuration intact. Only updater signature generation is disabled.
@@ -53,22 +53,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
-          foreach ($name in 'crest.exe', 'crest-notify.exe') {
+          foreach ($name in 'notch.exe', 'notch-notify.exe') {
             if (-not (Test-Path "$release/$name")) { throw "Missing $name" }
           }
           New-Item -ItemType Directory -Path artifacts | Out-Null
-          ./scripts/portable-package.ps1 -Exe "$release/crest.exe" -Destination artifacts/Crest-Portable-x64.zip
-          Expand-Archive artifacts/Crest-Portable-x64.zip -DestinationPath "$env:RUNNER_TEMP/notch-package-check"
-          foreach ($name in 'Crest.exe', 'crest-notify.exe', 'Crest.portable', 'LICENSE', 'README-portable.txt') {
-            if (-not (Test-Path "$env:RUNNER_TEMP/notch-package-check/Crest/$name")) { throw "Missing portable file $name" }
+          ./scripts/portable-package.ps1 -Exe "$release/notch.exe" -Destination artifacts/Notch-Portable-x64.zip
+          Expand-Archive artifacts/Notch-Portable-x64.zip -DestinationPath "$env:RUNNER_TEMP/notch-package-check"
+          foreach ($name in 'notch.exe', 'notch-notify.exe', 'Notch.portable', 'LICENSE', 'UPSTREAM.md', 'README-portable.txt') {
+            if (-not (Test-Path "$env:RUNNER_TEMP/notch-package-check/Notch/$name")) { throw "Missing portable file $name" }
           }
           foreach ($license in Get-ChildItem licenses -File) {
-            if (-not (Test-Path "$env:RUNNER_TEMP/notch-package-check/Crest/licenses/$($license.Name)")) { throw "Missing license $($license.Name)" }
+            if (-not (Test-Path "$env:RUNNER_TEMP/notch-package-check/Notch/licenses/$($license.Name)")) { throw "Missing license $($license.Name)" }
           }
           $installers = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe")
           if ($installers.Count -ne 1) { throw 'Expected one x64 NSIS installer' }
           Copy-Item $installers.FullName artifacts/
-          Copy-Item LICENSE, README.md artifacts/
+          Copy-Item LICENSE, README.md, UPSTREAM.md artifacts/
           Copy-Item licenses artifacts/licenses -Recurse
           # Include the exact corresponding source and its original attribution.
           git archive --format=zip --output=artifacts/source.zip HEAD

@@ -177,7 +177,7 @@ type Scope = "notch" | "taskbar" | "pomelo";
 const scopeOf = (page: PageId): Scope => (page.startsWith("taskbar") ? "taskbar" : page.startsWith("pomelo") ? "pomelo" : "notch");
 
 const POMELO_MAIN: NavPage = { id: "pomelo", label: "Pomelo", icon: Leaf, hue: "lime" };
-/** The schema's page icons, generic names, as Crest's icon and a hue of its own, as Crest's pages have; any other is a gear. */
+/** The schema's page icons, generic names, as Notch's icon and a hue of its own, as Notch's pages have; any other is a gear. */
 const POMELO_ICONS: Record<string, [Icon, Hue]> = {
   settings: [GearSix, "slate"],
   general: [GearSix, "slate"],
@@ -264,7 +264,7 @@ const sectionPage: Record<string, PageId> = {
   "taskbar-apps": "taskbar-apps",
   "taskbar-look": "taskbar-look",
   pomelo: "pomelo",
-  // A crest://license link (src-tauri/src/pomelo_engine/link.rs), before the schema's `pomelo-<id>` pages below.
+  // A notch://license link (src-tauri/src/pomelo_engine/link.rs), before the schema's `pomelo-<id>` pages below.
   "pomelo-license": "pomelo",
 };
 
@@ -339,7 +339,7 @@ export function SettingsView({ chrome }: { chrome?: Chrome }) {
   const material = design.use() === "material";
   const reduced = useReducedMotion() === true;
   const pomeloPages = usePomeloPages();
-  // Plugin pages are served over http://crestplugin.localhost, which only works on Windows, and live notices have no Mac
+  // Plugin pages are served over http://notchplugin.localhost, which only works on Windows, and live notices have no Mac
   // version (the tool is in WINDOWS_ONLY, src/notch/tabs.ts). The Taskbar's pages show only where the bar can run.
   const pages = [...allPages.filter((p) => (scopeOf(p.id) === "taskbar" ? taskbarShown : !(noWinApis && (p.id === "plugins" || p.id === "resources")) && !(isMac && p.id === "notices"))), ...pomeloPages];
   // A page the list does not show (the Taskbar's, once they hide; a schema page not loaded yet) falls back to its scope's first, then General.
@@ -552,7 +552,7 @@ export function SettingsView({ chrome }: { chrome?: Chrome }) {
       <button
         onClick={openBugReport}
         aria-label={compact ? t("Fehler melden") : undefined}
-        title={compact ? t("Fehler melden") : t("Öffnet das Formular auf GitHub, mit deiner Crest-Version schon eingetragen")}
+        title={compact ? t("Fehler melden") : t("Öffnet das Formular auf GitHub, mit deiner Notch-Version schon eingetragen")}
         className={`pressable relative flex items-center rounded-full text-label-2 ${item}`}
       >
         <Bug size={20} weight="bold" className="relative shrink-0" style={iconColors ? { color: hueVar("rose") } : undefined} />
@@ -581,7 +581,7 @@ export function SettingsView({ chrome }: { chrome?: Chrome }) {
 
   const pageArea = (
     // Ref on the stable container: popLayout doesn't pass refs to the child. A container only under Material: it also contains
-    // layout and style, a new stacking context and a containing block for fixed elements, which Crest must not get.
+    // layout and style, a new stacking context and a containing block for fixed elements, which Notch must not get.
     <div ref={scroller} className="relative min-w-0 flex-1 roomy:ms-2 roomy:me-4 roomy:@container">
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
@@ -702,7 +702,7 @@ export function SettingsView({ chrome }: { chrome?: Chrome }) {
           {/* Not a page: opens GitHub's form, with this version filled in. */}
           <button
             onClick={openBugReport}
-            title={t("Öffnet das Formular auf GitHub, mit deiner Crest-Version schon eingetragen")}
+            title={t("Öffnet das Formular auf GitHub, mit deiner Notch-Version schon eingetragen")}
             className="pressable relative flex min-h-8 shrink-0 items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-start text-body text-label-3 transition-colors duration-150 hover:text-label-2"
           >
             <Bug size={15} weight="bold" className="relative shrink-0" style={iconColors ? { color: hueVar("rose") } : undefined} />
@@ -868,7 +868,7 @@ function Updates() {
           </Button>
         )}
       </Row>
-      {u.external && <Row icon={u.store ? "storefront" : "update"} label={u.store ? t("Updates kommen über den Microsoft Store") : t("Updates kommen von dort, wo du Crest installiert hast")} />}
+      {u.external && <Row icon={u.store ? "storefront" : "update"} label={u.store ? t("Updates kommen über den Microsoft Store") : "Updates are disabled in Notch"} />}
       <DiagnosticsRow />
       <PortableNote />
       <AnimatePresence initial={false}>
@@ -925,18 +925,7 @@ function Updates() {
 }
 
 /** The anonymous daily count (src/lib/dailyCount.ts), here and in the first-run setup; the hint says all that goes out. */
-export function CountRow() {
-  const on = settings.use().updates.count;
-  return (
-    <Row
-      icon="monitoring"
-      label={t("Diese Installation mitzählen")}
-      hint={t("Einmal am Tag an crestisland.app: nur Version, Windows oder macOS und woher Crest stammt. Keine Kennung; das Land ergibt sich aus der IP, die nicht gespeichert wird.")}
-    >
-      <Switch label={t("Diese Installation mitzählen")} checked={on} onChange={(count) => updateSettings((cur) => ({ updates: { ...cur.updates, count } }))} />
-    </Row>
-  );
-}
+export function CountRow() { return null; }
 
 /** Copies a plain-text block for bug reports (diagnostics.ts): versions, Windows, monitors, settings and error codes only. */
 function DiagnosticsRow() {
@@ -992,11 +981,11 @@ function Support() {
   const { store } = update.use();
   return (
     <Group title={t("Unterstützen")} id="settings-support">
-      <Row icon="favorite" label={t("Crest unterstützen")} hint={t("Kostenlos und ohne Werbung. Spenden über GitHub Sponsors sind freiwillig")}>
+      <Row icon="favorite" label={t("Notch unterstützen")} hint={t("Kostenlos und ohne Werbung. Spenden über GitHub Sponsors sind freiwillig")}>
         <Button onClick={openSponsors}>{t("Sponsern")}</Button>
       </Row>
       {store && (
-        <Row icon="star" label={t("Crest bewerten")} hint={t("Eine Bewertung im Microsoft Store hilft anderen, Crest zu finden")}>
+        <Row icon="star" label={t("Notch bewerten")} hint={t("Eine Bewertung im Microsoft Store hilft anderen, Notch zu finden")}>
           <Button onClick={openStoreReview}>{t("Bewerten")}</Button>
         </Row>
       )}
@@ -1269,7 +1258,7 @@ const statusAlerts: [keyof ClosedSettings["statusAlerts"], string, string, RowSy
   ["net", "Netzwerk", "Wenn das Internet wegfällt und zurückkommt", "wifi"],
   ["airplane", "Flugzeugmodus", "Wenn der Flugzeugmodus an- oder ausgeht", "flight"],
   ["bt", "Bluetooth-Geräte", "Beim Verbinden oder Trennen, mit Akku, wenn das Gerät ihn meldet", "bluetooth"],
-  ["output", "Ausgabegerät", "Wenn Windows den Ton auf andere Lautsprecher oder Kopfhörer legt; ein Wechsel in Crest zählt nicht", "speaker"],
+  ["output", "Ausgabegerät", "Wenn Windows den Ton auf andere Lautsprecher oder Kopfhörer legt; ein Wechsel in Notch zählt nicht", "speaker"],
   ["display", "Bildschirme", "Wenn ein Bildschirm angeschlossen oder getrennt wird, mit seiner Bildwiederholrate", "desktop_windows"],
   ["volume", "Lautstärke", "Mit Pegel, wenn sich die Lautstärke oder Stummschaltung ändert", "volume_up"],
   ["brightness", "Helligkeit", "Eingebauter Bildschirm sofort, externe Monitore über DDC/CI alle 2 Sekunden", "brightness_5"],
@@ -1278,8 +1267,8 @@ const statusAlerts: [keyof ClosedSettings["statusAlerts"], string, string, RowSy
   ["mic", "Mikrofon", "Wenn das Mikrofon stumm- oder wieder eingeschaltet wird: mit dem Tastenkürzel, einer Taste am Laptop oder in Windows", "mic"],
   ["focus", "Nicht stören", "Wenn Nicht stören oder eine Fokussitzung an- oder ausgeht", "do_not_disturb_on"],
   ["clip", "Kopieren", "Wenn du Text, einen Link, ein Bild oder Dateien kopierst; braucht das Werkzeug Zwischenablage", "content_copy"],
-  ["hideOsd", "Windows-Anzeige ausblenden", "Blendet die Lautstärke- und Helligkeitsanzeige von Windows aus, solange Crest läuft; braucht Lautstärke und Helligkeit", "layers_clear"],
-  ["everywhere", "Überall anzeigen", "Lautstärke, Helligkeit, die Sperrtasten, das Mikrofon und das Kopieren auch über Vollbild-Apps und wenn Crest ausgeblendet ist; mit Windows-Anzeige ausblenden erscheint die von Windows nie", "all_inclusive"],
+  ["hideOsd", "Windows-Anzeige ausblenden", "Blendet die Lautstärke- und Helligkeitsanzeige von Windows aus, solange Notch läuft; braucht Lautstärke und Helligkeit", "layers_clear"],
+  ["everywhere", "Überall anzeigen", "Lautstärke, Helligkeit, die Sperrtasten, das Mikrofon und das Kopieren auch über Vollbild-Apps und wenn Notch ausgeblendet ist; mit Windows-Anzeige ausblenden erscheint die von Windows nie", "all_inclusive"],
 ];
 
 /** Where and when the notch shows up. */
@@ -1497,7 +1486,7 @@ function Display() {
           )}
         </>
       )}
-      {/* macOS shows its own recording dots, and Crest cannot read the state there. */}
+      {/* macOS shows its own recording dots, and Notch cannot read the state there. */}
       {!isMac && (
         <Row icon="fiber_manual_record" label={t("Aufnahme-Punkte")} hint={t("Grün: Mikrofon/Kamera aktiv · Rot: Bildschirm wird aufgenommen")}>
           <Switch label={t("Aufnahme-Punkte")} checked={s.privacyDots} onChange={(privacyDots) => updateSettings({ privacyDots })} />
@@ -1629,7 +1618,7 @@ function ClosedParts() {
   // What a part shows nothing without; the part itself says so while it is on.
   const needs: Partial<Record<PartId, string | false>> = {
     calendar: !tools.some((x) => x.id === "calendar" && x.enabled) && t("Braucht das Tool Kalender"),
-    script: !(notices.enabled && notices.cli) && t("Braucht Live-Mitteilungen und crest-notify"),
+    script: !(notices.enabled && notices.cli) && t("Braucht Live-Mitteilungen und notch-notify"),
     github: !github.user.trim() && t("Braucht deinen GitHub-Namen"),
     leetcode: !lcSettings.user.trim() && t("Braucht deinen LeetCode-Namen"),
     screentime: !screenTime.on && t("Bildschirmzeit ist aus"),
@@ -1857,7 +1846,7 @@ function FpsUnlockRow() {
     ok: t("Freigeschaltet, die FPS laufen"),
     relogin: t("Fertig: einmal ab- und wieder anmelden, dann laufen die FPS"),
     cancelled: t("Abgebrochen"),
-    failed: t("Hat nicht geklappt, Crest einmal als Administrator starten"),
+    failed: t("Hat nicht geklappt, Notch einmal als Administrator starten"),
   }[state];
   return (
     <Row icon="speed" label={t("FPS freischalten")} hint={hint}>

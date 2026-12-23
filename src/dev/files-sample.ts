@@ -117,7 +117,7 @@ export async function license(action: "status" | "activate" | "deactivate", key?
     : { state: "free", left, daily: 2, email: null, buy: "https://buy.stripe.com/test_demo", offer: { price: "4.99", was: "9.99", until: "2026-12-31T23:59:59Z" } };
 }
 
-/** `?key=` in the demo's address stands in for a `crest://license?key=` link, once. */
+/** `?key=` in the demo's address stands in for a `notch://license?key=` link, once. */
 let linked = false;
 export async function linkKey(): Promise<string | null> {
   if (linked) return null;

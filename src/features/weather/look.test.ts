@@ -13,16 +13,16 @@ test("the weather view picks the Material layout from the style, and both layout
   assert.ok(decided > 0 && decided < body.indexOf("return ("), "decided in the body, before the return");
   const choice = body.indexOf("material ? (");
   assert.ok(choice > 0, "the data branch chooses on the style");
-  const crestAt = body.indexOf(") : (", choice);
-  const materialBranch = body.slice(choice, crestAt);
-  const crestBranch = body.slice(crestAt);
+  const notchAt = body.indexOf(") : (", choice);
+  const materialBranch = body.slice(choice, notchAt);
+  const notchBranch = body.slice(notchAt);
   assert.ok(materialBranch.includes("<MaterialWeather"), materialBranch);
   // A blur over the whole panel cost a long frame on every open in WebView2 at 200 %.
-  for (const branch of [materialBranch, crestBranch]) {
+  for (const branch of [materialBranch, notchBranch]) {
     assert.ok(branch.includes("initial={{ opacity: 0 }} animate={{ opacity: 1, transition: content.enter }}"), branch.slice(0, 200));
     assert.ok(!branch.includes("filter"), branch.slice(0, 200));
   }
-  for (const part of ["<Now", "<Hours", "<Week"]) assert.ok(crestBranch.includes(part), part);
+  for (const part of ["<Now", "<Hours", "<Week"]) assert.ok(notchBranch.includes(part), part);
   assert.match(view, /export function WeatherIcon\(\{[^}]*weight = "fill"[^}]*\}/);
   assert.ok(view.includes("weight={weight}"));
 });
@@ -65,7 +65,7 @@ test("the Material weather renders again only when the fit changes, and keeps th
   assert.ok(material.includes('<span className="ms-0.5 text-caption font-medium text-label-2">{unit}</span>'));
 });
 
-test("the Material weather leaves Crest's skies, heat bar and hover behind", () => {
+test("the Material weather leaves Notch's skies, heat bar and hover behind", () => {
   for (const part of ["sky(", "heat(", "hover:opacity-80", ":hover", "blur(", "color-mix(", "linear(", ":dir("]) assert.ok(!material.includes(part), part);
   assert.doesNotMatch(material, /\b(bg|text|fill|stroke|ring|border)-[\w-]+\/\d/);
 });

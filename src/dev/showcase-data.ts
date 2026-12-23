@@ -16,7 +16,7 @@ export const sample = showcase || demo;
 /** `?bare` in the demo: no fake desktop, so the host page draws the stage behind the notch. */
 export const bare = demo && new URLSearchParams(location.search).has("bare");
 
-/** `?framed` in the demo: the whole desktop with Crest's bar, inside the home page's screen, which brings its own words and way back. */
+/** `?framed` in the demo: the whole desktop with Notch's bar, inside the home page's screen, which brings its own words and way back. */
 export const framed = demo && new URLSearchParams(location.search).has("framed");
 
 /** `&wall=/img/x.webp`: the desktop's picture, framed or full screen, a path on the page's own address only. */

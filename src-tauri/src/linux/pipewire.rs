@@ -151,7 +151,7 @@ impl Model {
     }
 
     /// What is capturing: a running capture stream or source is a microphone; a running video source, or a video stream with the
-    /// camera role, is the camera; any other running video stream is a screen share. Crest's own capture is skipped by process id
+    /// camera role, is the camera; any other running video stream is a screen share. Notch's own capture is skipped by process id
     /// and by its `stream.capture.sink` property (the equalizer reads the output's monitor), as are monitor streams.
     pub fn privacy(&self, own_pid: u64) -> Privacy {
         let mut p = Privacy::default();
@@ -352,7 +352,7 @@ mod tests {
     }
 
     #[test]
-    fn crests_own_capture_and_monitors_are_not_a_microphone() {
+    fn notchs_own_capture_and_monitors_are_not_a_microphone() {
         let own = dump(vec![node(1, "Stream/Input/Audio", "running", serde_json::json!({ "application.process.id": 5 }))]);
         assert!(!parse_privacy(&own, 5).mic);
         let eq = dump(vec![node(1, "Stream/Input/Audio", "running", serde_json::json!({ "stream.capture.sink": "true" }))]);
@@ -473,7 +473,7 @@ mod tests {
         privacy();
         thread::sleep(Duration::from_millis(2500));
         assert!(!privacy().mic, "a microphone is already in use");
-        let file = std::env::temp_dir().join(format!("crest-mic-{}.wav", std::process::id()));
+        let file = std::env::temp_dir().join(format!("notch-mic-{}.wav", std::process::id()));
         let mut recorder = Command::new("pw-record").arg("--rate").arg("8000").arg(&file).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("pw-record");
         let lit = wait_for(true);
         let _ = Command::new("kill").arg("-INT").arg(recorder.id().to_string()).status();

@@ -171,7 +171,7 @@ struct Disk {
 }
 
 /// The report for the AI usage tool. `disk` is the cache file: read on the first call, written at
-/// most every SAVE_EVERY while refreshes read new lines, and by `flush` as Crest quits.
+/// most every SAVE_EVERY while refreshes read new lines, and by `flush` as Notch quits.
 pub fn report(cache: &mut Cache, disk: Option<&Path>) -> TokenReport {
     let claude = [claude_dir().join("projects")];
     let codex = [codex_dir().join("sessions"), codex_dir().join("archived_sessions")];
@@ -197,7 +197,7 @@ fn refresh(cache: &mut Cache, disk: Option<&Path>, claude: &[PathBuf], codex: &[
     report
 }
 
-/// As Crest quits: what the refreshes read since the last write.
+/// As Notch quits: what the refreshes read since the last write.
 pub fn flush(cache: &mut Cache, disk: &Path) {
     if cache.dirty {
         save(cache, disk);
@@ -614,7 +614,7 @@ mod tests {
         }
     }
     fn temp(name: &str) -> Dir {
-        let dir = std::env::temp_dir().join(format!("crest-usage-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-usage-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Dir(dir)

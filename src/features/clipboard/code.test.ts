@@ -10,7 +10,7 @@ const code = [
   "SELECT id, name FROM users WHERE active = 1",
   "x = foo(bar)",
   "<div className=\"row\">",
-  "{\"name\": \"crest\", \"version\": \"0.2.0\"}",
+  "{\"name\": \"notch\", \"version\": \"0.2.0\"}",
   "[1, 2, 3]",
   "const sessions = clips\n  .filter((clip) => clip.kind === \"code\")\n  .map((clip) => clip.content);\nconsole.log(sessions);",
   "def add(a, b):\n    # sum\n    return a + b",

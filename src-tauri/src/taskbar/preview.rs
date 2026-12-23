@@ -1,7 +1,7 @@
 //! The window previews over the bar's card (design part B, fallback 2B). One small Win32 popup per thumbnail, owned by the bar
 //! and made, moved and destroyed on the main thread by a sync command, so no thread of its own. The popups are layered and
 //! click-through as find.rs's highlight, so the pointer reaches the bar's page below them, and copy their owner bar's display
-//! affinity so they stay out of captures whenever Hide Crest or the bar's Glass excludes the bar (#221). DWM composes the live
+//! affinity so they stay out of captures whenever Hide Notch or the bar's Glass excludes the bar (#221). DWM composes the live
 //! thumbnail on the GPU; the page draws the card.
 
 use std::cell::RefCell;
@@ -51,7 +51,7 @@ const MAX_SLOTS: usize = 64;
 /// Layered and transparent: mouse input passes to whatever lies below, across threads and processes, so WebView2's input
 /// window under the card keeps the pointer (`HTTRANSPARENT` alone only reaches windows of the same thread).
 const POPUP_EX: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0);
-const CLASS: PCWSTR = w!("CrestPreview");
+const CLASS: PCWSTR = w!("NotchPreview");
 static REGISTER: Once = Once::new();
 
 /// One thumbnail: its popup and DWM's handle.
@@ -190,7 +190,7 @@ fn make(owner: HWND, source: HWND) -> Option<Thumb> {
         REGISTER.call_once(|| {
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: instance.into(), lpszClassName: CLASS, ..Default::default() });
         });
-        let hwnd = CreateWindowExW(POPUP_EX, CLASS, w!("Crest preview"), WS_POPUP, 0, 0, 1, 1, Some(owner), None, Some(instance.into()), None).ok()?;
+        let hwnd = CreateWindowExW(POPUP_EX, CLASS, w!("Notch preview"), WS_POPUP, 0, 0, 1, 1, Some(owner), None, Some(instance.into()), None).ok()?;
         let affinity = owner_affinity(owner);
         let thumb = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA)
             .and_then(|_| if affinity != WDA_NONE { SetWindowDisplayAffinity(hwnd, affinity) } else { Ok(()) })
