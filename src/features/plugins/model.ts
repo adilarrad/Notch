@@ -13,7 +13,7 @@ export interface PluginManifest {
   permissions: { network: string[]; storage: boolean; notices: boolean };
 }
 
-/** The API version a page talks (`notch: 1` in every message). */
+/** The API version a page talks (`io.github.adilarrad.notch: 1` in every message). */
 export const API = 1;
 /** Where the notch webview loads plugin pages from (src-tauri/src/plugins.rs; also frame-src in tauri.conf.json). */
 export const PLUGIN_ORIGIN = "http://notchplugin.localhost";

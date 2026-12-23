@@ -1,3 +1,7 @@
+# Notch development
+
+Notch derives from Crest Island. Preserve upstream notices and GPL-3.0. The Windows workflow and identity audit are documented in docs/development/windows-build.md and docs/development/notch-identity.md. Upstream Store instructions below are historical. Store packaging is disabled pending independent configuration.
+
 # Contributing to Crest
 
 Bug reports, ideas and pull requests are welcome. For anything larger than a small fix, open an issue first so we can agree on the approach. Before a pull request, run `npm run typecheck`, `npm test`, `npm run i18n` and `cargo test`. Interface text goes through `t()` with the German text as its id; the English text goes in `src/i18n/en.json` and the other languages in their own file in that folder. Contributions are released under the GPL-3.0, like the rest of the project.
@@ -32,7 +36,7 @@ In the browser, `?showcase` switches to English with curated demo data (music, D
 To build a standalone executable:
 
 ```bash
-npx tauri build --no-bundle   # result: src-tauri/target/release/crest.exe
+npx tauri build --no-bundle   # result: src-tauri/target/release/notch.exe
 ```
 
 Run Tauri and Cargo commands from PowerShell. In Git Bash, `/usr/bin/link` shadows the MSVC linker and the build fails.
@@ -66,7 +70,7 @@ powershell -File scripts/store-package.ps1 -TestSign     # also a self-signed co
 
 An arm64 package cross-compiles on an x64 PC when Visual Studio has the "MSVC ARM64 build tools" and "C++ Clang compiler for Windows" components (ring, a TLS dependency, compiles its ARM64 code with clang). Partner Center takes the x64 and arm64 `.msix` side by side in one submission, or the `.msixbundle` in their place; the steps are at the top of the script.
 
-The script needs a Windows SDK for `makeappx` and `signtool` and takes the newest one under `C:\Program Files (x86)\Windows Kits\10\bin`. It builds into `src-tauri/target-store`, apart from the normal build, and gives the package the version from `tauri.conf.json` with a fourth part of 0. The manifest is `packaging/store/AppxManifest.xml`; Crest's entry also carries an alias for crest-notify, so `crest-notify` runs by name from any terminal once the package is installed. Upload the unsigned `.msix` to Partner Center, which signs Store packages itself.
+The script needs a Windows SDK for `makeappx` and `signtool` and takes the newest one under `C:\Program Files (x86)\Windows Kits\10\bin`. It builds into `src-tauri/target-store`, apart from the normal build, and gives the package the version from `tauri.conf.json` with a fourth part of 0. The manifest is `packaging/store/AppxManifest.xml`; Crest's entry also carries an alias for notch-notify, so `notch-notify` runs by name from any terminal once the package is installed. Upload the unsigned `.msix` to Partner Center, which signs Store packages itself.
 
 The Store build never updates itself: the updater plugin is not loaded, and Settings, General, Updates says that updates come from the Microsoft Store instead of offering a check. It is never portable, whatever sits next to the exe. Start with Windows goes through the package's startup task, which Task Manager lists under Startup apps, and stays off until the user turns it on. If the user switched it off there, Windows keeps it off and Settings tells them where to turn it back on.
 
@@ -92,5 +96,5 @@ The workflow builds the signed installers and portable zips for x64 and arm64 (a
 src/            React frontend: notch shape, tools, design tokens, i18n
 src-tauri/      Rust backend: window, hit testing, tray and the Windows APIs
 scripts/        Helper scripts such as the version bump and the i18n check
-docs/           Longer guides, such as live notices and crest-notify
+docs/           Longer guides, such as live notices and notch-notify
 ```

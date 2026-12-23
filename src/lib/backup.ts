@@ -1,5 +1,5 @@
 /*
- * Notch's saved data as one file, and back: every `notch:` entry of the web view's storage (settings, notes, to-dos and the
+ * Notch's saved data as one file, and back: every `io.github.adilarrad.notch:` entry of the web view's storage (settings, notes, to-dos and the
  * tools' data). API keys and passwords are not in it; they stay in the system's credential store. A restore is put aside
  * and applied at the next start, before any store reads the storage (src/lib/restorePending.ts), so nothing still running
  * can write the old data back over it. Pure: the storage is passed in.
@@ -7,7 +7,7 @@
 
 /** The file layout; a newer one is refused rather than half read. */
 export const BACKUP_FORMAT = 1;
-const PREFIX = "notch:";
+const PREFIX = "io.github.adilarrad.notch:";
 /** Outside the prefix, so a backup never holds a pending restore. */
 export const PENDING_KEY = "notch-restore";
 

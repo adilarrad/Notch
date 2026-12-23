@@ -26,7 +26,7 @@ const dismissed = new Set(dismissedIds.get());
 // window's next close drops the other's. Adding keeps this window's own ids too, since each window prunes what it saves to the
 // events it knows.
 window.addEventListener("storage", (e) => {
-  if (e.key !== "notch:calendar-dismissed") return;
+  if (e.key !== "io.github.adilarrad.notch:calendar-dismissed") return;
   for (const id of dismissedIds.get()) dismissed.add(id);
   schedule();
 });

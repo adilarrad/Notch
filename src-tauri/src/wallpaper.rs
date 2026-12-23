@@ -172,28 +172,7 @@ fn sha256_matches(body: &[u8], sha256: &str) -> bool {
 /// One picture from the release into `dir`, unless it is there: checked, then written beside it and renamed, so a broken
 /// download never looks like a picture.
 async fn download(client: &reqwest::Client, dir: &Path, id: &str, sha256: &str) -> Result<(), String> {
-    let file = dir.join(format!("{id}.jpg"));
-    if file.is_file() {
-        return Ok(());
-    }
-    let mut r = client.get(format!("{BASE_URL}{id}.jpg")).send().await.map_err(|_| "unavailable")?;
-    if !r.status().is_success() {
-        return Err("unavailable".into());
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = r.chunk().await.map_err(|_| "unavailable")? {
-        body.extend_from_slice(&chunk);
-        if body.len() > FILE_MAX {
-            return Err("checksum".into());
-        }
-    }
-    if !sha256_matches(&body, sha256) {
-        return Err("checksum".into());
-    }
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let part = dir.join(format!("{id}.part"));
-    std::fs::write(&part, &body).map_err(|e| e.to_string())?;
-    std::fs::rename(&part, &file).map_err(|e| e.to_string())
+    Err("Upstream wallpaper downloads are unavailable in Notch".into())
 }
 
 fn client() -> Result<reqwest::Client, String> {
@@ -315,12 +294,7 @@ pub async fn wallpaper_folder(window: WebviewWindow) -> Option<String> {
 /// Downloads every picture of the collection not on the PC yet; the bytes of all of them there now.
 #[tauri::command]
 pub async fn wallpaper_pack_download(app: AppHandle) -> Result<u64, String> {
-    let _all = DOWNLOADS.try_lock().map_err(|_| "busy")?;
-    let (dir, client) = (pack_dir(&app)?, client()?);
-    for (id, sha256) in collection() {
-        download(&client, &dir, id, sha256).await?;
-    }
-    Ok(collection().filter_map(|(id, _)| std::fs::metadata(dir.join(format!("{id}.jpg"))).ok()).map(|m| m.len()).sum())
+    Err("Upstream wallpaper downloads are unavailable in Notch".into())
 }
 
 /// Deletes the downloaded pictures.

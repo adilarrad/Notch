@@ -11,7 +11,7 @@ import { readSpot, type Spot } from "./window/moves";
  */
 export const detached = createStore(false);
 
-export const POS_KEY = "notch:timer-window";
+export const POS_KEY = "io.github.adilarrad.notch:timer-window";
 
 if (!isTimerWindow) onTimerWindow((open) => detached.set(open));
 

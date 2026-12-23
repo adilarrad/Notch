@@ -336,7 +336,7 @@ export const hoverDelayMs: Record<Settings["hoverDelay"], number> = { fast: 90, 
 /** No settings saved yet = fresh install (read before the store writes its defaults). */
 export const firstRun = (() => {
   try {
-    return localStorage.getItem("notch:settings") === null;
+    return localStorage.getItem("io.github.adilarrad.notch:settings") === null;
   } catch {
     return false;
   }
@@ -349,7 +349,7 @@ try {
   settings.set(migrate);
 } catch {
   // A saved value of the wrong shape must not stop the app from loading: keep it aside and start from the defaults.
-  setAside("notch:settings", localStorage.getItem("notch:settings"));
+  setAside("io.github.adilarrad.notch:settings", localStorage.getItem("io.github.adilarrad.notch:settings"));
   settings.set(defaults);
 }
 

@@ -4,9 +4,9 @@ import { settings } from "../../settings/store";
 import { DEFAULT_PROJECT, completeNextTask, migrate, type Task, type TodoState } from "./model";
 import { MAX_WAIT_MS, dueReminders, nextAlert, snoozeAt, wait } from "./schedule";
 
-const KEY = "notch:todo-projects";
+const KEY = "io.github.adilarrad.notch:todo-projects";
 /** The flat list of Notch 0.2 and earlier. Read once to migrate, never written or deleted, so an older version still finds it. */
-const LEGACY_KEY = "notch:todos";
+const LEGACY_KEY = "io.github.adilarrad.notch:todos";
 
 function readRaw(key: string): unknown {
   try {

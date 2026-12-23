@@ -8,7 +8,7 @@ export interface Recent {
 }
 
 export const RECENT_MAX = 5;
-export const RECENT_KEY = "notch:search-recent";
+export const RECENT_KEY = "io.github.adilarrad.notch:search-recent";
 
 /** `run` on top, its older copy gone (the same text whatever its case or spaces), the list cut to RECENT_MAX; a blank text changes nothing. */
 export function remember(list: Recent[], run: Recent): Recent[] {

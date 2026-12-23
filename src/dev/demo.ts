@@ -36,7 +36,7 @@ import { TIMER_LOOKS } from "../features/timer/looks";
  * Browser only; nothing here runs in the app, and nothing leaves the page: every request the tools would make is
  * answered from sample data (src/dev/demo-data.ts and the mocks in src/platform).
  *
- * Contract with the host page (all messages carry `notch: "demo"`):
+ * Contract with the host page (all messages carry `io.github.adilarrad.notch: "demo"`):
  *
  * URL: ?tool=<id> opens on a tool, ?lang=<code> (default en), ?open starts open, ?bare drops the fake desktop (transparent page,
  * for the host page's stage). Bare, the notch opens on a click and stays open until a click outside it or a "close" command (the

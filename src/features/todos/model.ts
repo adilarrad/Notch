@@ -47,7 +47,7 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
 
 /**
  * Whatever is saved becomes a valid state. `saved` is the new store (null on first start), `legacy` the old flat
- * list (`notch:todos`), which moves into the default project once. Tasks of unknown projects go to the first one.
+ * list (`io.github.adilarrad.notch:todos`), which moves into the default project once. Tasks of unknown projects go to the first one.
  */
 export function migrate(saved: unknown, legacy: unknown, now: number): TodoState {
   if (isObj(saved) && Array.isArray(saved.projects)) {

@@ -17,7 +17,7 @@ export interface CacheEntry {
   at: number;
 }
 
-export const CACHE_PREFIX = "notch:lyrics:";
+export const CACHE_PREFIX = "io.github.adilarrad.notch:lyrics:";
 const INDEX = `${CACHE_PREFIX}index`;
 /** About 2 to 5 KB per song, up to 15 with word stamps and a translation. */
 export const CACHE_MAX = 200;
