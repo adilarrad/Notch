@@ -312,7 +312,7 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], head: 
     stream.flush()
 }
 
-const LOGO: &str = include_str!("../../assets/logo/notch-icon.svg");
+const LOGO: &str = include_str!("../../assets/logo/crest-icon.svg");
 /// Images the page shows as a thumbnail, up to this size (the phone loads the whole file for it).
 const THUMB_MAX: u64 = 20 << 20;
 
