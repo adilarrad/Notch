@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   build:
+    # Publishing belongs to the upstream repository only.
+    if: github.repository == 'andrealo20/crest'
     runs-on: ubuntu-latest
     steps:
       - name: Write the redirect page
