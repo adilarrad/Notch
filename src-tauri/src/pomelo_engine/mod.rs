@@ -1,5 +1,5 @@
 //! The Files tool (src/features/files): conversions and file tools run by a separate program, `pomelo-engine.exe`, made from
-//! Pomelo (a closed Windows app by Notch's author). It is not part of Notch and not under its licence: Notch holds only this bridge.
+//! Pomelo (a closed Windows app by Crest's author). It is not part of Notch and not under its licence: Notch holds only this bridge.
 //!
 //! - The Microsoft Store build carries the package inside its MSIX, beside notch.exe in `pomelo-engine\<version>\`
 //!   (scripts/store-package.ps1 checks the archive against `ARCHIVE_SHA256` before it unpacks it there), and never downloads,

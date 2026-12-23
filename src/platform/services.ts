@@ -335,7 +335,7 @@ export function openFile(path: string): Promise<void> {
 /** GitHub Sponsors in the default browser. */
 export function openSponsors() {
   if (isNative) void invoke("open_sponsors");
-  else window.open("https://github.com/sponsors/andrealo20", "_blank", "noopener");
+  else window.open("https://github.com/adilarrad/Notch", "_blank", "noopener");
 }
 
 /** Overview's search line: the results in the default browser (lib.rs `web_search`, which builds the address). Not in the browser demo. */
@@ -351,7 +351,7 @@ export function webSearchBrowser(query: string, fallback: string): Promise<void>
 /** GitHub's bug report form, with Notch's version filled in (src-tauri lib.rs). */
 export function openBugReport() {
   if (isNative) void invoke("open_bug_report");
-  else window.open("https://github.com/andrealo20/crest/issues/new?template=bug_report.yml", "_blank", "noopener");
+  else window.open("https://github.com/adilarrad/Notch/issues/new?template=bug_report.yml", "_blank", "noopener");
 }
 
 /** Notch's rating page in the Microsoft Store app (Store build only). */

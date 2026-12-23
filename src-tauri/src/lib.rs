@@ -1369,7 +1369,7 @@ fn native_machine() -> Option<&'static str> {
 /// Opens the GitHub Sponsors page in the default browser. The address is fixed here, so the interface cannot open anything else.
 #[tauri::command]
 fn open_sponsors() -> Result<(), String> {
-    open_url("https://github.com/sponsors/andrealo20")
+    open_url("https://github.com/adilarrad/Notch")
 }
 
 /// The bug report form on GitHub, with this version already filled in (issue forms take field ids as query parameters).
