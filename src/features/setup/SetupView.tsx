@@ -43,7 +43,7 @@ export function SetupView() {
             {steps[state.step] === "preset" && <PresetStep preset={state.preset} original={state.original} onPick={(preset) => set({ preset })} />}
             {steps[state.step] === "look" && (
               <>
-                <Lead>{t("Wie Crest geschlossen aussieht und an welchem Rand.")}</Lead>
+                <Lead>{t("Wie Notch geschlossen aussieht und an welchem Rand.")}</Lead>
                 <Group>
                   <ClosedStyle />
                   <EdgeSettings />
@@ -52,7 +52,7 @@ export function SetupView() {
             )}
             {steps[state.step] === "bar" && (
               <>
-                <Lead>{t("Crest kann auch die Taskleiste von Windows ersetzen, mit seinen Werkzeugen darin.")}</Lead>
+                <Lead>{t("Notch kann auch die Taskleiste von Windows ersetzen, mit seinen Werkzeugen darin.")}</Lead>
                 <Group>
                   <TaskbarSwitch />
                 </Group>
@@ -60,7 +60,7 @@ export function SetupView() {
             )}
             {steps[state.step] === "notices" && (
               <>
-                <Lead>{t("Mitteilungen in Crest, auch statt der Banner von Windows.")}</Lead>
+                <Lead>{t("Mitteilungen in Notch, auch statt der Banner von Windows.")}</Lead>
                 <Group>
                   <NoticeSwitches />
                 </Group>
@@ -117,7 +117,7 @@ function PresetStep({ preset, original, onPick }: { preset: PresetId; original: 
 
   return (
     <>
-      <Lead>{t("Was soll Crest zeigen? Alles lässt sich später in den Einstellungen ändern.")}</Lead>
+      <Lead>{t("Was soll Notch zeigen? Alles lässt sich später in den Einstellungen ändern.")}</Lead>
       <StyleCards
         label={t("Voreinstellung")}
         columns={4}

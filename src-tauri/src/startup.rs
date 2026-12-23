@@ -18,7 +18,7 @@ pub fn set(app: &AppHandle, enabled: bool) -> Result<(), String> {
     if enabled { manager.enable() } else { manager.disable() }.map_err(|e| e.to_string())
 }
 
-/// The plugin's Windows mode writes the Run key under HKLM when Crest runs elevated, and a normal session can never remove that again.
+/// The plugin's Windows mode writes the Run key under HKLM when Notch runs elevated, and a normal session can never remove that again.
 #[cfg(all(windows, not(feature = "store")))]
 fn run_key(app: &AppHandle) -> Result<auto_launch::AutoLaunch, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -57,9 +57,9 @@ fn needs_refresh(registered: &str, current: &std::path::Path, exists: impl Fn(&s
     }
 }
 
-/// Shown (translated) when an entry for all users, written by an elevated Crest, stays after switching off.
+/// Shown (translated) when an entry for all users, written by an elevated Notch, stays after switching off.
 #[cfg(all(windows, not(feature = "store")))]
-const ALL_USERS: &str = "Der Eintrag gilt für alle Benutzer. Crest als Administrator starten und hier ausschalten";
+const ALL_USERS: &str = "Der Eintrag gilt für alle Benutzer. Notch als Administrator starten und hier ausschalten";
 
 #[cfg(all(windows, not(feature = "store")))]
 const RUN_SUBKEY: windows::core::PCWSTR = windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -136,30 +136,30 @@ mod tests {
 
     #[test]
     fn quoted_path_wraps_plain_and_spaced_paths_once() {
-        assert_eq!(quoted_path(Path::new(r"C:\Users\John Doe\AppData\Local\Crest\crest.exe")), r#""C:\Users\John Doe\AppData\Local\Crest\crest.exe""#);
-        assert_eq!(quoted_path(Path::new(r#""C:\Program Files\Crest\crest.exe""#)), r#""C:\Program Files\Crest\crest.exe""#);
+        assert_eq!(quoted_path(Path::new(r"C:\Users\John Doe\AppData\Local\Notch\notch.exe")), r#""C:\Users\John Doe\AppData\Local\Notch\notch.exe""#);
+        assert_eq!(quoted_path(Path::new(r#""C:\Program Files\Notch\notch.exe""#)), r#""C:\Program Files\Notch\notch.exe""#);
     }
 
     #[test]
     fn needs_refresh_covers_unquoted_missing_and_existing_other_exe() {
-        let current = Path::new(r"C:\Users\John Doe\AppData\Local\Crest\crest.exe");
-        let portable = Path::new(r"D:\Portable\Crest\crest.exe");
+        let current = Path::new(r"C:\Users\John Doe\AppData\Local\Notch\notch.exe");
+        let portable = Path::new(r"D:\Portable\Notch\notch.exe");
         let exists = |p: &Path| plain_path(&p.to_string_lossy()) == plain_path(&portable.to_string_lossy());
 
         // Same exe without quotes -> rewrite quoted.
-        assert!(needs_refresh(r"C:\Users\John Doe\AppData\Local\Crest\crest.exe", current, exists));
-        assert!(needs_refresh(r"C:\Users\John Doe\AppData\Local\Crest\crest.exe ", current, exists));
-        assert!(needs_refresh(r"\\?\C:\Users\John Doe\AppData\Local\Crest\crest.exe", current, exists));
+        assert!(needs_refresh(r"C:\Users\John Doe\AppData\Local\Notch\notch.exe", current, exists));
+        assert!(needs_refresh(r"C:\Users\John Doe\AppData\Local\Notch\notch.exe ", current, exists));
+        assert!(needs_refresh(r"\\?\C:\Users\John Doe\AppData\Local\Notch\notch.exe", current, exists));
         // Same exe already quoted -> leave alone (case, verbatim prefix and trailing space ignored).
-        assert!(!needs_refresh(r#""C:\Users\John Doe\AppData\Local\Crest\crest.exe""#, current, exists));
-        assert!(!needs_refresh(r#""c:\users\john doe\appdata\local\crest\crest.exe" "#, current, exists));
-        assert!(!needs_refresh(r#""\\?\C:\Users\John Doe\AppData\Local\Crest\crest.exe""#, current, exists));
+        assert!(!needs_refresh(r#""C:\Users\John Doe\AppData\Local\Notch\notch.exe""#, current, exists));
+        assert!(!needs_refresh(r#""c:\users\john doe\appdata\local\notch\notch.exe" "#, current, exists));
+        assert!(!needs_refresh(r#""\\?\C:\Users\John Doe\AppData\Local\Notch\notch.exe""#, current, exists));
         // Another exe that no longer exists -> point at current.
-        assert!(needs_refresh(r#""C:\Users\John Doe\Downloads\crest.exe""#, current, exists));
-        assert!(needs_refresh(r"C:\Users\John Doe\Downloads\crest.exe ", current, exists));
+        assert!(needs_refresh(r#""C:\Users\John Doe\Downloads\notch.exe""#, current, exists));
+        assert!(needs_refresh(r"C:\Users\John Doe\Downloads\notch.exe ", current, exists));
         // Another exe that still exists (e.g. portable copy) -> leave it alone.
-        assert!(!needs_refresh(r#""D:\Portable\Crest\crest.exe""#, current, exists));
-        assert!(!needs_refresh(r"D:\Portable\Crest\crest.exe ", current, exists));
+        assert!(!needs_refresh(r#""D:\Portable\Notch\notch.exe""#, current, exists));
+        assert!(!needs_refresh(r"D:\Portable\Notch\notch.exe ", current, exists));
     }
 }
 
@@ -168,11 +168,11 @@ use windows::ApplicationModel::{StartupTask, StartupTaskState};
 
 /// The TaskId in the manifest.
 #[cfg(feature = "store")]
-const TASK: &str = "CrestStartup";
+const TASK: &str = "NotchStartup";
 
 /// Shown (translated) when Windows keeps the task off: the user or a policy switched it off, and no app can override that.
 #[cfg(feature = "store")]
-const REFUSED: &str = "Von Windows ausgeschaltet. Crest im Task-Manager unter Autostart-Apps einschalten";
+const REFUSED: &str = "Von Windows ausgeschaltet. Notch im Task-Manager unter Autostart-Apps einschalten";
 
 /// StartupTask is agile and never prompts a packaged desktop app, so blocking on it is safe on any thread.
 #[cfg(feature = "store")]

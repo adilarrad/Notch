@@ -34,7 +34,7 @@ test("sine spans exactly to the played end and flattens at zero amplitude", () =
   assert.deepEqual(pairs(d), [[0, 8], [5, 5], [10, 8], [15, 11], [20, 8], [25, 5], [30, 8], [35, 9.5], [40, 8]]);
   assert.equal(pairs(sinePath(33, 8, 3, 20, 1))[0][1] < 8, true);
   assert.equal(pairs(sinePath(33, 8, 3, 20, 1)).at(-1)![1], 8);
-  // The phase shifts the wave: a quarter period starts it at the crest.
+  // The phase shifts the wave: a quarter period starts it at the notch.
   assert.equal(pairs(sinePath(10, 8, 3, 20, Math.PI / 2, 5))[0][1], 5);
   for (const [, y] of pairs(sinePath(300, 8, 3, 18, 1.234))) assert.ok(y >= 5 && y <= 11);
 });

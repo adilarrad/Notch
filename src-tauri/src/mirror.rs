@@ -16,7 +16,7 @@
 //! behaviour is chosen) also whenever the notch's own monitor does.
 //!
 //! The thread also notices monitors being added, removed, rescaled or getting another taskbar (once a second): it places
-//! the notch and Crest's bars again, emits `notch://monitors`, which makes the frontend read them again, then gives every
+//! the notch and Notch's bars again, emits `notch://monitors`, which makes the frontend read them again, then gives every
 //! monitor its bar (taskbar/screens.rs). Once such changes have been quiet for `SCREENS_SETTLE` it compares the monitors with
 //! the ones before and tells each that came or went (`status://display`, the status alert).
 
@@ -55,7 +55,7 @@ pub struct Picture {
     html: String,
     root: String,
     theme: String,
-    /// The page's style, `crest` or `material` (its `data-design`); a notch from before the Style setting sends none.
+    /// The page's style, `notch` or `material` (its `data-design`); a notch from before the Style setting sends none.
     #[serde(default)]
     design: String,
     /// The page's `lang` and `dir`, which pick the CJK glyphs and the direction of what is drawn.
@@ -487,7 +487,7 @@ mod tests {
 
     #[test]
     fn a_picture_without_a_design_still_reads() {
-        // As a notch from before the Style setting sends it; the mirror page draws an empty design as Crest.
+        // As a notch from before the Style setting sends it; the mirror page draws an empty design as Notch.
         let picture: Picture = serde_json::from_str(r#"{"html":"<div></div>","root":"","theme":"dark","lang":"en","dir":"ltr","images":null}"#).unwrap();
         assert_eq!(picture.design, "");
     }

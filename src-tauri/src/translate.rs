@@ -160,7 +160,7 @@ fn write(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
 pub async fn translate_download(from: String, to: String, app: AppHandle) -> Result<u64, String> {
     let dir = pair_dir(&app, &from, &to)?;
     let root = root(&app)?;
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(600)).user_agent("Crest").build().map_err(|_| "unavailable")?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(600)).user_agent("Notch").build().map_err(|_| "unavailable")?;
     let engine = root.join("engine.wasm");
     if !std::fs::metadata(&engine).is_ok_and(|m| m.len() == ENGINE_SIZE) {
         write(&engine, &fetch(&client, ENGINE, ENGINE_SHA256, ENGINE_SIZE).await?)?;
@@ -213,7 +213,7 @@ fn deepl_url(key: &str) -> &'static str {
     }
 }
 
-/// Maps Crest language codes to DeepL source/target codes (#207).
+/// Maps Notch language codes to DeepL source/target codes (#207).
 fn deepl_lang(code: &str, target: bool) -> String {
     match (code.trim().to_ascii_lowercase().as_str(), target) {
         ("zh" | "zh-cn" | "zh-hans", true) => "ZH-HANS".into(),
@@ -247,7 +247,7 @@ pub async fn translate_deepl(text: String, from: Option<String>, to: String) -> 
     if let Some(src) = from.filter(|s| !s.trim().is_empty()) {
         body.insert("source_lang".into(), serde_json::json!(deepl_lang(&src, false)));
     }
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("Crest").build().map_err(|e| format!("Keine Verbindung: {e}"))?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("Notch").build().map_err(|e| format!("Keine Verbindung: {e}"))?;
     let res = client
         .post(deepl_url(&key))
         .header("Authorization", format!("DeepL-Auth-Key {key}"))

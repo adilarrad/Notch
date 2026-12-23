@@ -1,6 +1,6 @@
-// Crest plugin API, version 1 (docs/plugins.md). Crest puts this script first in every plugin page, before the
+// Notch plugin API, version 1 (docs/plugins.md). Notch puts this script first in every plugin page, before the
 // plugin's own scripts. The page runs in a sandboxed frame with an opaque origin; its only way out is this
-// message channel to Crest, which checks every message again.
+// message channel to Notch, which checks every message again.
 (() => {
   "use strict";
   // The page's CSP blocks fetch, sockets, images and forms from other hosts but not WebRTC, which can reach any
@@ -38,11 +38,11 @@
     new Promise((resolve, reject) => {
       const id = next++;
       pending.set(id, { resolve, reject });
-      parent.postMessage({ crest: 1, id, type, ...args }, "*");
+      parent.postMessage({ notch: 1, id, type, ...args }, "*");
     });
   window.addEventListener("message", (e) => {
     const d = e.data;
-    if (e.source !== parent || !d || d.crest !== 1) return;
+    if (e.source !== parent || !d || d.notch !== 1) return;
     if (typeof d.event === "string") {
       for (const fn of listeners.get(d.event) ?? []) {
         try { fn(d.data); } catch (err) { console.error(err); }
@@ -57,7 +57,7 @@
   });
   const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-  const crest = Object.freeze({
+  const notch = Object.freeze({
     api: 1,
     /** { api, plugin: { id, name, version }, permissions, theme, language } */
     hello: () => call("hello"),
@@ -72,12 +72,12 @@
     fetch: (url, init = {}) => call("fetch", clean({ url, method: init.method, headers: init.headers, body: init.body })),
     notify: (title, body) => call("notify", clean({ title, body })),
     resize: (w, h) => call("resize", { w, h }),
-    /** "theme": new theme tokens when Crest's theme changes. Returns a function that stops listening. */
+    /** "theme": new theme tokens when Notch's theme changes. Returns a function that stops listening. */
     on(event, fn) {
       if (!listeners.has(event)) listeners.set(event, new Set());
       listeners.get(event).add(fn);
       return () => listeners.get(event).delete(fn);
     },
   });
-  Object.defineProperty(window, "crest", { value: crest, writable: false, configurable: false, enumerable: true });
+  Object.defineProperty(window, "notch", { value: notch, writable: false, configurable: false, enumerable: true });
 })();

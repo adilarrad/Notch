@@ -72,7 +72,7 @@ pub async fn github_contributions(user: String, force: bool, state: State<'_, Gi
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
-        .user_agent("Crest")
+        .user_agent("Notch")
         .build()
         .map_err(|_| "failed".to_string())?;
     let mut data = None;
@@ -290,7 +290,7 @@ fn valid_repo(repo: &str) -> bool {
         && !name.ends_with(".git")
 }
 
-/// The repo the overview reads: a bare name is one of `user`'s own (`crest` is `user/crest`), `owner/name` stays as it is.
+/// The repo the overview reads: a bare name is one of `user`'s own (`notch` is `user/notch`), `owner/name` stays as it is.
 fn full_repo(user: &str, repo: &str) -> String {
     if repo.is_empty() || repo.contains('/') || user.is_empty() { repo.to_string() } else { format!("{user}/{repo}") }
 }
@@ -340,7 +340,7 @@ pub async fn github_overview(user: String, repo: String, force: bool, state: Sta
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
-        .user_agent("Crest")
+        .user_agent("Notch")
         .build()
         .map_err(|_| "failed".to_string())?;
     let token = crate::secrets::read("github.token");
@@ -370,18 +370,18 @@ mod tests {
 
     #[test]
     fn checks_repo_names() {
-        assert!(valid_repo("andrealo20/crest"));
+        assert!(valid_repo("andrealo20/notch"));
         assert!(valid_repo("a-b/c.d_e-1"));
-        for bad in ["", "crest", "a/b/c", "../crest", "a/..", "a/ b", "a/b?x=1", "a/", "/b", "a/.git"] {
+        for bad in ["", "notch", "a/b/c", "../notch", "a/..", "a/ b", "a/b?x=1", "a/", "/b", "a/.git"] {
             assert!(!valid_repo(bad), "{bad}");
         }
     }
 
     #[test]
     fn a_bare_repo_name_is_one_of_the_users_own() {
-        assert_eq!(full_repo("andrealo20", "crest"), "andrealo20/crest");
+        assert_eq!(full_repo("andrealo20", "notch"), "andrealo20/notch");
         assert_eq!(full_repo("andrealo20", "tauri-apps/tauri"), "tauri-apps/tauri");
-        assert_eq!(full_repo("", "crest"), "crest");
+        assert_eq!(full_repo("", "notch"), "notch");
         assert_eq!(full_repo("andrealo20", ""), "");
     }
 

@@ -1,7 +1,7 @@
 # Wallpapers: credits and terms
 
-These pictures are not part of Crest's code and are not covered by its GPL-3.0 licence (LICENSE). Each one keeps the terms written
-below. The thumbnails in this folder ship with Crest; the full-size files are downloaded on first use from the `wallpapers-1`
+These pictures are not part of Notch's code and are not covered by its GPL-3.0 licence (LICENSE). Each one keeps the terms written
+below. The thumbnails in this folder ship with Notch; the full-size files are downloaded on first use from the `wallpapers-1`
 release of the repository. Both were scaled, and four photos turned to lie flat, from the originals; no other change was made.
 
 ## Unsplash

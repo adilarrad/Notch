@@ -1,18 +1,18 @@
 // Adapted from ManagedShell (Apache-2.0, github.com/cairoshell/ManagedShell), src/ManagedShell.WindowsTray/TrayService.cs, NotificationArea.cs and NotifyIcon.cs and src/ManagedShell.AppBar/AppBarManager.cs (the tray window, forwarding to Explorer, the icon list, the clicks and the appbar shared memory).
 
 //! The tray's spy: a hidden window of the class `Shell_TrayWnd` on a thread of its own, kept ahead of Explorer's, so what apps
-//! send to the tray (`Shell_NotifyIcon`, `SHAppBarMessage`, in `WM_COPYDATA`) reaches Crest first. Every message goes on to
+//! send to the tray (`Shell_NotifyIcon`, `SHAppBarMessage`, in `WM_COPYDATA`) reaches Notch first. Every message goes on to
 //! Explorer's own `Shell_TrayWnd`, found by the shell's process, and Explorer's answer goes back to the app: Explorer keeps every
-//! icon, so nothing needs giving back however Crest ends. Only the icon position request is Crest's to answer. Another program's
-//! own `Shell_TrayWnd` (lumabar, say) does not take the tray from Crest: the spy stays first, and each icon message also goes on
+//! icon, so nothing needs giving back however Notch ends. Only the icon position request is Notch's to answer. Another program's
+//! own `Shell_TrayWnd` (lumabar, say) does not take the tray from Notch: the spy stays first, and each icon message also goes on
 //! to every such window (`others`), so that program keeps its icons as well: a WM_COPYDATA cannot be posted to another process,
 //! so each copy waits on that program at most `FORWARD_MS` as a forward to Explorer does, and its answer is dropped. The spy also carries
-//! `TaskbandHWND`, so the badges and progress apps report to the taskbar pass Crest too (taskband.rs).
+//! `TaskbandHWND`, so the badges and progress apps report to the taskbar pass Notch too (taskband.rs).
 //!
-//! A forward waits on Explorer at most `FORWARD_MS`, so no app waits long on a busy Explorer through Crest. Crest's own appbar
+//! A forward waits on Explorer at most `FORWARD_MS`, so no app waits long on a busy Explorer through Notch. Notch's own appbar
 //! calls (explorer.rs, auto-hide) are the exception: they wait for Explorer's answer as they did before the spy.
 //!
-//! The icons that pass are kept for the bars (`apply_with_pending`), all but Crest's own, with their pictures, which a worker thread
+//! The icons that pass are kept for the bars (`apply_with_pending`), all but Notch's own, with their pictures, which a worker thread
 //! makes from a copy of each app's icon. The bars hear the list `EMIT_MS` after it changes, and a click on one reaches its app as from
 //! Windows' tray (`taskbar_tray_click`). Beyond the initial `TaskbarCreated` broadcast (`announce`), an icon first learned via
 //! `NIM_MODIFY` without a known version or callback posts a targeted `TaskbarCreated` (`ask_reregister`) to its window once Explorer
@@ -255,7 +255,7 @@ pub async fn taskbar_tray_on(on: bool, app: AppHandle) {
         if on {
             start(&app)
         } else {
-            // Under SCAN no appbar call of Crest's (a re-hide) is on its way to be lost as the spy goes; the spy never takes it.
+            // Under SCAN no appbar call of Notch's (a re-hide) is on its way to be lost as the spy goes; the spy never takes it.
             explorer::locked(stop)
         }
     })
@@ -393,8 +393,8 @@ unsafe fn on_screen(bar: HWND, r: HitRect) -> Option<RECT> {
 }
 
 /// Whether a `Shell_TrayWnd` there, by its process and whether it is the spy, belongs to another program than Explorer (the
-/// `shell` process) and Crest. Without a shell none is known to: a restarting Explorer has its tray before its desktop.
-/// Of every top-level `Shell_TrayWnd`, as (window, process, the spy), those of another program than Explorer and Crest, which
+/// `shell` process) and Notch. Without a shell none is known to: a restarting Explorer has its tray before its desktop.
+/// Of every top-level `Shell_TrayWnd`, as (window, process, the spy), those of another program than Explorer and Notch, which
 /// get a copy of each icon message. None while the shell is not known (Explorer restarting: its new tray is there before its
 /// desktop window), so a new Explorer tray is never taken for another program's.
 fn others(trays: &[(isize, u32, bool)], shell: u32) -> Vec<isize> {
@@ -465,7 +465,7 @@ unsafe fn appear() {
 
 /// The window goes, and with it the icons: the bars hear so. Explorer has every icon that reached it, so apps hear
 /// `TaskbarCreated` only when one did not (`UNHEARD`) and add theirs again to the tray now first. Told for nothing, some add a
-/// second icon each time, which stays in Windows' tray once Crest has quit (#121).
+/// second icon each time, which stays in Windows' tray once Notch has quit (#121).
 unsafe fn vanish(spy: HWND) {
     unsafe { taskband::vanish(spy) };
     let _ = unsafe { DestroyWindow(spy) };
@@ -577,7 +577,7 @@ unsafe fn copy_data(spy: HWND, wparam: WPARAM, lparam: LPARAM) -> isize {
     match traywire::parse(data.dwData, bytes) {
         Msg::GetRect { corner, .. } => store().clicked.map_or(0, |rect| traywire::rect_reply(corner, rect)),
         Msg::AppBar => {
-            // Crest's own auto-hide calls wait on Explorer as before the spy: its safety net reads a timeout's 0 as an answer.
+            // Notch's own auto-hide calls wait on Explorer as before the spy: its safety net reads a timeout's 0 as an answer.
             let wait = traywire::waits_for_explorer(bytes, std::process::id());
             unsafe { appbar(wparam, bytes, wait) }.unwrap_or_else(|| forward(WM_COPYDATA, wparam, lparam, wait))
         }
@@ -614,7 +614,7 @@ unsafe fn copy_data(spy: HWND, wparam: WPARAM, lparam: LPARAM) -> isize {
 }
 
 /// Whether Explorer said no to adding an icon. Explorer refuses an add of an icon it has (the same window and id, or GUID),
-/// and it has every icon: the spy passes each one on, and Crest's `TaskbarCreated` messages (`announce` and `ask_reregister`)
+/// and it has every icon: the spy passes each one on, and Notch's `TaskbarCreated` messages (`announce` and `ask_reregister`)
 /// are what ask apps to register them again.
 fn add_refused(op: IconOp, answer: Option<isize>) -> bool {
     op == IconOp::Add && answer == Some(0)
@@ -703,7 +703,7 @@ fn take_pending(pending: &mut Vec<(IconKey, u32)>, key: &IconKey, hwnd: u32, uid
 }
 
 /// Applies an icon message to the icons, as Windows' tray does: an add or a change of an icon it does not have adds it, if its
-/// window is there and is not Crest's (`own_pid`) nor Windows' own (`windows_own`); a version is kept for the clicks (and a
+/// window is there and is not Notch's (`own_pid`) nor Windows' own (`windows_own`); a version is kept for the clicks (and a
 /// `NIM_SETVERSION` seen before its icon appears is held in `pending` until it does). Returns whether what the bars show changed,
 /// and `Some(hwnd)` when an unknown icon is first learned via `NIM_MODIFY` without a known version or callback (#224).
 fn apply_with_pending(
@@ -739,7 +739,7 @@ fn apply_with_pending(
         }
         (IconOp::Add | IconOp::Modify, at) => {
             let at = match at {
-                // A GUID icon added again from Crest's own window becomes Crest's: it leaves, as one never stays.
+                // A GUID icon added again from Notch's own window becomes Notch's: it leaves, as one never stays.
                 Some(at) if data.hwnd != 0 && owner_pid == own_pid => {
                     icons.remove(at);
                     return (before != visible(icons), None);
@@ -953,7 +953,7 @@ pub(super) fn send(to: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, wait: boo
     (sent.0 != 0).then_some(answer as isize)
 }
 
-/// An appbar call that answers in shared memory (`traywire::appbar_shared`): that memory was made for Crest's process, so Explorer
+/// An appbar call that answers in shared memory (`traywire::appbar_shared`): that memory was made for Notch's process, so Explorer
 /// gets a copy made for its own and its answer is copied back. None when the call is another or no copy could be made: it goes
 /// on as it came, as without the spy.
 unsafe fn appbar(wparam: WPARAM, bytes: &[u8], wait: bool) -> Option<isize> {
@@ -996,7 +996,7 @@ mod tests {
     use windows::Win32::UI::Shell::NIN_SELECT;
 
     const APP: u32 = 10;
-    const CREST: u32 = 20;
+    const NOTCH: u32 = 20;
 
     #[test]
     fn a_menu_is_over_when_its_last_popup_closes() {
@@ -1028,13 +1028,13 @@ mod tests {
     #[test]
     fn an_icon_is_added_changed_and_removed() {
         let mut icons = Vec::new();
-        assert!(apply(&mut icons, IconOp::Add, icon(Some("Disk"), None), APP, CREST));
+        assert!(apply(&mut icons, IconOp::Add, icon(Some("Disk"), None), APP, NOTCH));
         assert_eq!((icons.len(), icons[0].tip.as_str(), icons[0].callback, icons[0].owner_pid), (1, "Disk", 0x401, APP));
-        assert!(apply(&mut icons, IconOp::Modify, icon(Some("Disk full"), None), APP, CREST));
+        assert!(apply(&mut icons, IconOp::Modify, icon(Some("Disk full"), None), APP, NOTCH));
         assert_eq!((icons.len(), icons[0].tip.as_str()), (1, "Disk full"));
         // The same tip again changes nothing the bars show.
-        assert!(!apply(&mut icons, IconOp::Modify, icon(Some("Disk full"), None), APP, CREST));
-        assert!(apply(&mut icons, IconOp::Delete, icon(None, None), APP, CREST));
+        assert!(!apply(&mut icons, IconOp::Modify, icon(Some("Disk full"), None), APP, NOTCH));
+        assert!(apply(&mut icons, IconOp::Delete, icon(None, None), APP, NOTCH));
         assert!(icons.is_empty());
     }
 
@@ -1042,18 +1042,18 @@ mod tests {
     fn an_icon_added_again_stays_one_icon() {
         // What `TaskbarCreated` makes apps do: the same window and id, or the same GUID, again. One icon each, as in Explorer.
         let mut icons = Vec::new();
-        assert!(apply(&mut icons, IconOp::Add, icon(Some("Graphics"), None), APP, CREST));
-        assert!(!apply(&mut icons, IconOp::Add, icon(Some("Graphics"), None), APP, CREST));
+        assert!(apply(&mut icons, IconOp::Add, icon(Some("Graphics"), None), APP, NOTCH));
+        assert!(!apply(&mut icons, IconOp::Add, icon(Some("Graphics"), None), APP, NOTCH));
         let guid = IconKey::Guid(GUID::from_values(1, 2, 3, [4, 5, 6, 7, 8, 9, 10, 11]));
         let by_guid = IconData { key: guid, hwnd: 0x5678, uid: 1, ..icon(Some("Sync"), None) };
-        apply(&mut icons, IconOp::Add, by_guid.clone(), APP, CREST);
-        apply(&mut icons, IconOp::Add, by_guid, APP, CREST);
+        apply(&mut icons, IconOp::Add, by_guid.clone(), APP, NOTCH);
+        apply(&mut icons, IconOp::Add, by_guid, APP, NOTCH);
         assert_eq!(visible(&icons).len(), 2);
     }
 
     #[test]
     fn only_an_add_explorer_refuses_goes_again_as_a_change() {
-        // Explorer already has it: Crest's own TaskbarCreated asked for it again.
+        // Explorer already has it: Notch's own TaskbarCreated asked for it again.
         assert!(add_refused(IconOp::Add, Some(0)));
         assert!(!add_refused(IconOp::Add, Some(1)));
         // No answer in time: Explorer may still be adding it.
@@ -1078,19 +1078,19 @@ mod tests {
     #[test]
     fn a_change_to_an_unknown_icon_adds_it() {
         let mut icons = Vec::new();
-        assert!(apply(&mut icons, IconOp::Modify, icon(Some("Late"), None), APP, CREST));
+        assert!(apply(&mut icons, IconOp::Modify, icon(Some("Late"), None), APP, NOTCH));
         assert_eq!((icons.len(), icons[0].tip.as_str()), (1, "Late"));
         // A deletion of an icon never added changes nothing.
         let mut none = Vec::new();
-        assert!(!apply(&mut none, IconOp::Delete, icon(None, None), APP, CREST));
+        assert!(!apply(&mut none, IconOp::Delete, icon(None, None), APP, NOTCH));
         assert!(none.is_empty());
     }
 
     #[test]
-    fn crests_own_icons_are_left_out() {
+    fn notchs_own_icons_are_left_out() {
         let mut icons = Vec::new();
-        assert!(!apply(&mut icons, IconOp::Add, icon(Some("Crest"), None), CREST, CREST));
-        assert!(!apply(&mut icons, IconOp::Modify, icon(Some("Crest"), None), CREST, CREST));
+        assert!(!apply(&mut icons, IconOp::Add, icon(Some("Notch"), None), NOTCH, NOTCH));
+        assert!(!apply(&mut icons, IconOp::Modify, icon(Some("Notch"), None), NOTCH, NOTCH));
         assert!(icons.is_empty());
     }
 
@@ -1099,36 +1099,36 @@ mod tests {
         let sca = |n: u32| IconKey::Guid(GUID::from_values(n, 0x23E3, 0x4229, [0x82, 0xC1, 0xE4, 0x1C, 0xB6, 0x7D, 0x5B, 0x9C]));
         let mut icons = Vec::new();
         for n in [0x7820_AE73, 0x7820_AE74, 0x7820_AE75] {
-            assert!(!apply(&mut icons, IconOp::Add, IconData { key: sca(n), ..icon(Some("Network"), None) }, APP, CREST));
+            assert!(!apply(&mut icons, IconOp::Add, IconData { key: sca(n), ..icon(Some("Network"), None) }, APP, NOTCH));
         }
         assert!(icons.is_empty());
         // The rest of the family (Location, 77) and an app's own GUID stay.
-        assert!(apply(&mut icons, IconOp::Add, IconData { key: sca(0x7820_AE77), ..icon(Some("Location"), None) }, APP, CREST));
+        assert!(apply(&mut icons, IconOp::Add, IconData { key: sca(0x7820_AE77), ..icon(Some("Location"), None) }, APP, NOTCH));
         let app = IconKey::Guid(GUID::from_values(0x7820_AE74, 2, 3, [4, 5, 6, 7, 8, 9, 10, 11]));
-        assert!(apply(&mut icons, IconOp::Add, IconData { key: app, ..icon(Some("Sync"), None) }, APP, CREST));
+        assert!(apply(&mut icons, IconOp::Add, IconData { key: app, ..icon(Some("Sync"), None) }, APP, NOTCH));
     }
 
     #[test]
     fn an_icon_the_app_hides_leaves_the_list() {
         let mut icons = Vec::new();
         // Kept, for when it shows, but not on the list.
-        assert!(!apply(&mut icons, IconOp::Add, icon(Some("Quiet"), Some(true)), APP, CREST));
+        assert!(!apply(&mut icons, IconOp::Add, icon(Some("Quiet"), Some(true)), APP, NOTCH));
         assert_eq!(icons.len(), 1);
         assert!(visible(&icons).is_empty());
-        assert!(apply(&mut icons, IconOp::Modify, icon(None, Some(false)), APP, CREST));
+        assert!(apply(&mut icons, IconOp::Modify, icon(None, Some(false)), APP, NOTCH));
         assert_eq!(visible(&icons).len(), 1);
-        assert!(apply(&mut icons, IconOp::Modify, icon(None, Some(true)), APP, CREST));
+        assert!(apply(&mut icons, IconOp::Modify, icon(None, Some(true)), APP, NOTCH));
         assert!(visible(&icons).is_empty());
     }
 
     #[test]
     fn a_version_change_is_kept_for_its_clicks() {
         let mut icons = Vec::new();
-        apply(&mut icons, IconOp::Add, icon(Some("V"), None), APP, CREST);
+        apply(&mut icons, IconOp::Add, icon(Some("V"), None), APP, NOTCH);
         assert_eq!(icons[0].version, 0);
         let set = IconData { version: Some(4), ..icon(None, None) };
         // Nothing the bars show changes.
-        assert!(!apply(&mut icons, IconOp::SetVersion, set, APP, CREST));
+        assert!(!apply(&mut icons, IconOp::SetVersion, set, APP, NOTCH));
         assert_eq!(icons[0].version, 4);
         assert_eq!(click_messages(Button::Left, icons[0].version).last(), Some(&NIN_SELECT));
     }
@@ -1137,9 +1137,9 @@ mod tests {
     fn two_icons_of_one_program_and_id_keep_apart_by_their_key() {
         // Two instances of one program, each with its icon 7: one remembered choice, two icons.
         let mut icons = Vec::new();
-        apply(&mut icons, IconOp::Add, icon(Some("First"), None), APP, CREST);
+        apply(&mut icons, IconOp::Add, icon(Some("First"), None), APP, NOTCH);
         let second = IconData { key: IconKey::Id { hwnd: 0x5678, uid: 7 }, hwnd: 0x5678, ..icon(Some("Second"), None) };
-        apply(&mut icons, IconOp::Add, second, APP, CREST);
+        apply(&mut icons, IconOp::Add, second, APP, NOTCH);
         let shown = visible(&icons);
         assert_eq!(shown[0].id, shown[1].id);
         assert_ne!(shown[0].key, shown[1].key);
@@ -1151,13 +1151,13 @@ mod tests {
     #[test]
     fn a_click_finds_its_icon_by_key_and_never_a_hidden_one() {
         let mut icons = Vec::new();
-        apply(&mut icons, IconOp::Add, icon(Some("First"), None), APP, CREST);
+        apply(&mut icons, IconOp::Add, icon(Some("First"), None), APP, NOTCH);
         let second = IconData { key: IconKey::Id { hwnd: 0x5678, uid: 7 }, hwnd: 0x5678, ..icon(Some("Second"), None) };
-        apply(&mut icons, IconOp::Add, second, APP, CREST);
+        apply(&mut icons, IconOp::Add, second, APP, NOTCH);
         let keys: Vec<String> = visible(&icons).into_iter().map(|i| i.key).collect();
         assert_eq!(by_key(&icons, &keys[1]).map(|e| e.tip.as_str()), Some("Second"));
         assert_eq!(by_key(&icons, &keys[0]).map(|e| e.tip.as_str()), Some("First"));
-        apply(&mut icons, IconOp::Modify, icon(None, Some(true)), APP, CREST);
+        apply(&mut icons, IconOp::Modify, icon(None, Some(true)), APP, NOTCH);
         assert!(by_key(&icons, &keys[0]).is_none());
         assert!(by_key(&icons, "w:1:1").is_none());
     }
@@ -1166,23 +1166,23 @@ mod tests {
     fn a_guid_icon_added_again_from_a_new_window_answers_there() {
         let guid = IconKey::Guid(GUID::from_values(1, 2, 3, [4, 5, 6, 7, 8, 9, 10, 11]));
         let mut icons = Vec::new();
-        apply(&mut icons, IconOp::Add, IconData { key: guid.clone(), ..icon(Some("Sync"), None) }, APP, CREST);
+        apply(&mut icons, IconOp::Add, IconData { key: guid.clone(), ..icon(Some("Sync"), None) }, APP, NOTCH);
         let key = visible(&icons)[0].key.clone();
         // The app restarted: the same GUID from window 0x5678, id 9, while 0x1234 is gone.
         let again = IconData { key: guid.clone(), hwnd: 0x5678, uid: 9, ..icon(None, None) };
-        apply(&mut icons, IconOp::Add, again.clone(), APP + 1, CREST);
+        apply(&mut icons, IconOp::Add, again.clone(), APP + 1, NOTCH);
         assert!(!drop_gone(&mut icons, |hwnd| hwnd != 0x1234));
         assert_eq!((icons.len(), icons[0].hwnd, icons[0].uid, icons[0].owner_pid), (1, 0x5678, 9, APP + 1));
         // The page keeps its key, which follows the GUID.
         assert_eq!(visible(&icons)[0].key, key);
-        // Moved to a window of Crest's, it is Crest's own and leaves.
-        assert!(apply(&mut icons, IconOp::Modify, again, CREST, CREST));
+        // Moved to a window of Notch's, it is Notch's own and leaves.
+        assert!(apply(&mut icons, IconOp::Modify, again, NOTCH, NOTCH));
         assert!(icons.is_empty());
     }
 
     #[test]
-    fn crest_keeps_the_tray_and_copies_the_icons_to_another_programs() {
-        // (window, pid, is the spy) of every top-level Shell_TrayWnd; shell pid 10, Crest 20, lumabar 30.
+    fn notch_keeps_the_tray_and_copies_the_icons_to_another_programs() {
+        // (window, pid, is the spy) of every top-level Shell_TrayWnd; shell pid 10, Notch 20, lumabar 30.
         assert!(others(&[(1, 10, false)], 10).is_empty());
         assert!(others(&[(1, 10, false), (2, 20, true)], 10).is_empty());
         assert_eq!(others(&[(3, 30, false), (2, 20, true), (1, 10, false)], 10), vec![3]);
@@ -1204,15 +1204,15 @@ mod tests {
     fn a_set_version_before_the_icon_appears_is_remembered_and_applied() {
         let mut icons = Vec::new();
         let mut pending = Vec::new();
-        // SetVersion arrives before Crest knows the icon (missed Add / race): saved in pending.
+        // SetVersion arrives before Notch knows the icon (missed Add / race): saved in pending.
         let set = IconData { version: Some(4), ..icon(None, None) };
-        let (changed, reregister) = apply_with_pending(&mut icons, &mut pending, IconOp::SetVersion, set, APP, CREST);
+        let (changed, reregister) = apply_with_pending(&mut icons, &mut pending, IconOp::SetVersion, set, APP, NOTCH);
         assert!(!changed);
         assert_eq!(reregister, None);
         assert_eq!(pending.len(), 1);
         // Once the icon arrives via Modify with callback, it inherits version 4 and emits NIN_SELECT on left click.
         let modify = IconData { callback: Some(0x8007), ..icon(Some("Xbox"), None) };
-        let (changed, reregister) = apply_with_pending(&mut icons, &mut pending, IconOp::Modify, modify, APP, CREST);
+        let (changed, reregister) = apply_with_pending(&mut icons, &mut pending, IconOp::Modify, modify, APP, NOTCH);
         assert!(changed);
         assert_eq!(reregister, None);
         assert!(pending.is_empty());
@@ -1225,17 +1225,17 @@ mod tests {
         let mut icons = Vec::new();
         let mut pending = Vec::new();
         // First seen via Modify with no prior Add/SetVersion: asks the owning window to re-register.
-        let (changed, reregister) = apply_with_pending(&mut icons, &mut pending, IconOp::Modify, icon(Some("Steam"), None), APP, CREST);
+        let (changed, reregister) = apply_with_pending(&mut icons, &mut pending, IconOp::Modify, icon(Some("Steam"), None), APP, NOTCH);
         assert!(changed);
         assert_eq!(reregister, Some(0x1234));
         assert_eq!(icons[0].version, 0);
         // Subsequent Modify on the now-known icon does not re-ask.
-        let (_, reregister2) = apply_with_pending(&mut icons, &mut pending, IconOp::Modify, icon(Some("Steam 2"), None), APP, CREST);
+        let (_, reregister2) = apply_with_pending(&mut icons, &mut pending, IconOp::Modify, icon(Some("Steam 2"), None), APP, NOTCH);
         assert_eq!(reregister2, None);
         // Delete clears any pending version for an unknown icon.
-        apply_with_pending(&mut icons, &mut pending, IconOp::SetVersion, IconData { key: IconKey::Id { hwnd: 0x9999, uid: 1 }, hwnd: 0x9999, uid: 1, version: Some(4), ..icon(None, None) }, APP, CREST);
+        apply_with_pending(&mut icons, &mut pending, IconOp::SetVersion, IconData { key: IconKey::Id { hwnd: 0x9999, uid: 1 }, hwnd: 0x9999, uid: 1, version: Some(4), ..icon(None, None) }, APP, NOTCH);
         assert_eq!(pending.len(), 1);
-        apply_with_pending(&mut icons, &mut pending, IconOp::Delete, IconData { key: IconKey::Id { hwnd: 0x9999, uid: 1 }, hwnd: 0x9999, uid: 1, ..icon(None, None) }, APP, CREST);
+        apply_with_pending(&mut icons, &mut pending, IconOp::Delete, IconData { key: IconKey::Id { hwnd: 0x9999, uid: 1 }, hwnd: 0x9999, uid: 1, ..icon(None, None) }, APP, NOTCH);
         assert!(pending.is_empty());
     }
 

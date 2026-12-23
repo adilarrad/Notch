@@ -17,7 +17,7 @@ export function gamingLive(
   return full;
 }
 
-/** Whether gaming mode keeps Crest visible over a full-screen app on the notch's own monitor (handing it back to window rules when set to "other"). */
+/** Whether gaming mode keeps Notch visible over a full-screen app on the notch's own monitor (handing it back to window rules when set to "other"). */
 export function gamingKeepsVisible(mode: "off" | "fullscreen" | "on", monitor: GamingMonitor): boolean {
   return mode === "on" || (mode === "fullscreen" && monitor !== "other");
 }

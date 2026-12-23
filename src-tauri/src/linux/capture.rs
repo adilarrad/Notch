@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn a_picture_is_read_only_from_a_regular_file_and_never_waited_for() {
-        let dir = std::env::temp_dir().join(format!("crest-pic-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-pic-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let png = dir.join("small.png");
         image::RgbaImage::new(2, 2).save(&png).unwrap();
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn names_are_numbered_when_taken() {
-        let dir = std::env::temp_dir().join(format!("crest-shots-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-shots-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         assert_eq!(free_name(&dir, "2026-11-14 031500"), "Screenshot 2026-11-14 031500.png");
         fs::write(dir.join("Screenshot 2026-11-14 031500.png"), b"x").unwrap();
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn only_screenshots_directly_in_the_folder_are_the_librarys() {
-        let root = std::env::temp_dir().join(format!("crest-lib-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("notch-lib-{}", std::process::id()));
         let dir = root.join("Screenshots");
         fs::create_dir_all(dir.join("sub")).unwrap();
         fs::write(dir.join("a.png"), b"x").unwrap();

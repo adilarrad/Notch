@@ -261,7 +261,7 @@ pub fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         // Interactive Brokers rejects requests without a User-Agent.
-        .user_agent("Crest")
+        .user_agent("Notch")
         .build()
         .map_err(|e| format!("network:{e}"))
 }
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn history_survives_a_cut_file_and_appends_to_a_good_one() {
-        let dir = std::env::temp_dir().join(format!("crest-history-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-history-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("history.json");
 

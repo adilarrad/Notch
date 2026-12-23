@@ -37,7 +37,7 @@ struct Pty {
     hpc: HPCON,
     input: File,
     process: OwnedHandle,
-    /// None when Crest itself sits in a job that forbids nesting.
+    /// None when Notch itself sits in a job that forbids nesting.
     job: Option<OwnedHandle>,
 }
 
@@ -74,7 +74,7 @@ fn system32() -> PathBuf {
 /// PowerShell 7 from PATH or its default install folder. symlink_metadata, because the
 /// Store version is an app execution alias that metadata() cannot open.
 fn find_pwsh() -> Option<PathBuf> {
-    // Relative PATH entries would resolve against Crest's working folder.
+    // Relative PATH entries would resolve against Notch's working folder.
     let on_path: Vec<PathBuf> =
         std::env::var_os("PATH").map(|p| std::env::split_paths(&p).filter(|d| d.is_absolute()).map(|d| d.join("pwsh.exe")).collect()).unwrap_or_default();
     let installed = ["ProgramFiles", "ProgramW6432"].into_iter().filter_map(std::env::var_os).map(|d| PathBuf::from(d).join("PowerShell\\7\\pwsh.exe"));
@@ -233,7 +233,7 @@ fn available(pipe: &File) -> u32 {
     bytes
 }
 
-/// The user's environment as a new logon would build it, so PATH changes made after Crest
+/// The user's environment as a new logon would build it, so PATH changes made after Notch
 /// started reach the shell. Freed on drop.
 struct Environment(*mut c_void);
 
@@ -243,7 +243,7 @@ impl Drop for Environment {
     }
 }
 
-/// None (inherit Crest's environment) when any step fails.
+/// None (inherit Notch's environment) when any step fails.
 unsafe fn fresh_environment() -> Option<Environment> {
     let mut token = HANDLE::default();
     OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE, &mut token).ok()?;
@@ -312,8 +312,8 @@ fn env_diff<'a>(
     let mut to_set = Vec::new();
     for (k, v) in fresh {
         let name = k.to_string_lossy().to_ascii_lowercase();
-        // WebView2 reads these as a Crest window opens: changed while Crest runs, they would give the next window options the
-        // running ones lack, which WebView2 refuses. They take effect at Crest's next start.
+        // WebView2 reads these as a Notch window opens: changed while Notch runs, they would give the next window options the
+        // running ones lack, which WebView2 refuses. They take effect at Notch's next start.
         if name.starts_with("webview2_") {
             continue;
         }
@@ -327,8 +327,8 @@ fn env_diff<'a>(
     (to_set, to_remove, next_keys)
 }
 
-/// Refreshes Crest's own process environment from the current user and system registry blocks (`CreateEnvironmentBlock`),
-/// so apps launched via `ShellExecuteW` / `ShellExecuteExW` see variables added, changed or removed after Crest started (#222).
+/// Refreshes Notch's own process environment from the current user and system registry blocks (`CreateEnvironmentBlock`),
+/// so apps launched via `ShellExecuteW` / `ShellExecuteExW` see variables added, changed or removed after Notch started (#222).
 pub(crate) fn refresh_process_environment() {
     static TRACKED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     let lock = TRACKED.get_or_init(|| Mutex::new(HashSet::new()));
@@ -375,7 +375,7 @@ fn spawn(exe: &Path, command_line: &str, cwd: &Path, size: COORD) -> windows::co
     }
 }
 
-/// Job that kills the shell once its last handle closes: on kill, on quit, and when Crest
+/// Job that kills the shell once its last handle closes: on kill, on quit, and when Notch
 /// crashes. Only the shell: what it starts breaks away, so a GUI app opened from the
 /// terminal stays open. Console programs end with the pseudo console instead.
 unsafe fn kill_on_close_job() -> windows::core::Result<OwnedHandle> {
@@ -405,7 +405,7 @@ unsafe fn launch(hpc: HPCON, exe: &Path, command_line: &str, cwd: &Path) -> wind
         UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE as usize, Some(hpc.0 as *const c_void), std::mem::size_of::<HPCON>(), None, None)?;
         let mut si = STARTUPINFOEXW::default();
         si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
-        // Null std handles: otherwise the shell inherits Crest's own (a console in dev) instead of the pseudo console.
+        // Null std handles: otherwise the shell inherits Notch's own (a console in dev) instead of the pseudo console.
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         si.lpAttributeList = attrs;
         let mut cmd: Vec<u16> = command_line.encode_utf16().chain([0]).collect();
@@ -474,9 +474,9 @@ mod tests {
 
     #[test]
     fn start_folder_expands_variables() {
-        std::env::set_var("CREST_TEST_DIR", r"C:\Work");
-        assert_eq!(expand_env(r"%CREST_TEST_DIR%\src"), r"C:\Work\src");
-        assert_eq!(expand_env(r"%CREST_NOT_SET%\src"), r"%CREST_NOT_SET%\src");
+        std::env::set_var("NOTCH_TEST_DIR", r"C:\Work");
+        assert_eq!(expand_env(r"%NOTCH_TEST_DIR%\src"), r"C:\Work\src");
+        assert_eq!(expand_env(r"%NOTCH_NOT_SET%\src"), r"%NOTCH_NOT_SET%\src");
         assert_eq!(expand_env("50%"), "50%");
         assert_eq!(expand_env(r"D:\a b"), r"D:\a b");
     }
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn parses_windows_unicode_environment_blocks() {
         let mut wide: Vec<u16> = Vec::new();
-        for s in ["=C:=C:\\Users", "CREST_TEST=hello", "COMPLEX=a=b=c", "EMPTY="] {
+        for s in ["=C:=C:\\Users", "NOTCH_TEST=hello", "COMPLEX=a=b=c", "EMPTY="] {
             wide.extend(s.encode_utf16());
             wide.push(0);
         }
@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(
             pairs,
             vec![
-                (OsString::from("CREST_TEST"), OsString::from("hello")),
+                (OsString::from("NOTCH_TEST"), OsString::from("hello")),
                 (OsString::from("COMPLEX"), OsString::from("a=b=c")),
                 (OsString::from("EMPTY"), OsString::from("")),
             ]

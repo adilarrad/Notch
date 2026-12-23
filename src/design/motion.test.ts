@@ -1,4 +1,4 @@
-// The motion presets as the Style changes (motion.ts setMotionDesign): Material 3 Expressive's springs, then Crest's again. Components
+// The motion presets as the Style changes (motion.ts setMotionDesign): Material 3 Expressive's springs, then Notch's again. Components
 // hold the presets themselves, so the setter rewrites them in place, and a key left over would change the spring.
 
 import { test } from "node:test";
@@ -12,13 +12,13 @@ function physics(visualDuration: number, bounce: number) {
   return { type: "spring", stiffness: root * root, damping: 2 * (1 - bounce) * root, mass: 1 };
 }
 
-test("the Style rewrites the motion presets in place, and Crest's come back key for key", async () => {
+test("the Style rewrites the motion presets in place, and Notch's come back key for key", async () => {
   // motion.ts reads ?slow and the reduced-motion query as it loads, and must load without a page as well.
   delete (globalThis as { location?: unknown }).location;
   delete (globalThis as { matchMedia?: unknown }).matchMedia;
   const { setMotionDesign, ...presets } = await import("./motion.ts");
   const { springs, fade, content, popover, card } = presets;
-  const crest = structuredClone(presets);
+  const notch = structuredClone(presets);
 
   // The notice card keeps the spring it had in NoticeLayer.tsx (stiffness 420, damping 26), and each value waits on its own, since
   // Motion drops a root delay for a value with a transition of its own.
@@ -45,19 +45,19 @@ test("the Style rewrites the motion presets in place, and Crest's come back key 
   assert.deepEqual(card, { opacity: { ...spring(0.131, 0), delay: 0.08 }, transform: { ...spring(0.185, 0.4), delay: 0.08 } });
 
   // Strict and deep: no stiffness or damping left on a spring that had none, no per-value entry on a tween.
-  setMotionDesign("crest");
-  assert.deepEqual(presets, crest);
+  setMotionDesign("notch");
+  assert.deepEqual(presets, notch);
 });
 
 test("without the bounce the notch's shape settles without overshoot, in both Styles, and comes back with it (#172)", async () => {
   const { setMotionDesign, springs } = await import("./motion.ts");
-  setMotionDesign("crest", false);
+  setMotionDesign("notch", false);
   assert.deepEqual([springs.open, springs.morph, springs.peek], [spring(0.42, 0), spring(0.36, 0), spring(0.26, 0)]);
   // The controls inside keep theirs.
   assert.deepEqual(springs.pop, spring(0.24, 0.12));
   setMotionDesign("material", false);
   assert.deepEqual([springs.open, springs.morph], [spring(0.37, 0), spring(0.269, 0)]);
-  setMotionDesign("crest");
+  setMotionDesign("notch");
   assert.deepEqual([springs.open, springs.morph, springs.peek], [spring(0.42, 0.24), spring(0.36, 0.14), spring(0.26, 0.32)]);
 });
 

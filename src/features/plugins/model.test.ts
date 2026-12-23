@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ICON_NAMES, NOTICE_MAX, NOTICE_WINDOW_MS, allowNotice, clampSize, parseRequest, permitted, plainText, pluginOf, toolId, type PluginManifest } from "./model.ts";
 
-const msg = (o: Record<string, unknown>) => parseRequest({ crest: 1, id: 7, ...o });
+const msg = (o: Record<string, unknown>) => parseRequest({ notch: 1, id: 7, ...o });
 
-test("not a Crest message is ignored", () => {
-  for (const bad of [null, "x", 1, [], { crest: 2, id: 1, type: "hello" }, { id: 1, type: "hello" }, { crest: 1, type: "hello" }, { crest: 1, id: -1, type: "hello" },
-    { crest: 1, id: 1.5, type: "hello" }, { crest: 1, id: "", type: "hello" }, { crest: 1, id: "x".repeat(65), type: "hello" }, new Map()]) {
+test("not a Notch message is ignored", () => {
+  for (const bad of [null, "x", 1, [], { notch: 2, id: 1, type: "hello" }, { id: 1, type: "hello" }, { notch: 1, type: "hello" }, { notch: 1, id: -1, type: "hello" },
+    { notch: 1, id: 1.5, type: "hello" }, { notch: 1, id: "", type: "hello" }, { notch: 1, id: "x".repeat(65), type: "hello" }, new Map()]) {
     assert.deepEqual(parseRequest(bad), { kind: "ignore" }, JSON.stringify(bad));
   }
   // A class instance is not a plain message.
-  class Fake { crest = 1; id = 1; type = "hello"; }
+  class Fake { notch = 1; id = 1; type = "hello"; }
   assert.deepEqual(parseRequest(new Fake()), { kind: "ignore" });
 });
 
@@ -26,7 +26,7 @@ test("unknown types and fields are refused", () => {
 
 test("fields are checked", () => {
   assert.equal(msg({ type: "hello" }).kind, "ok");
-  assert.equal(parseRequest({ crest: 1, id: "a-1", type: "theme" }).kind, "ok");
+  assert.equal(parseRequest({ notch: 1, id: "a-1", type: "theme" }).kind, "ok");
   assert.equal(msg({ type: "storage.get", key: "count" }).kind, "ok");
   for (const key of ["", 1, null, "k".repeat(129)]) assert.equal(msg({ type: "storage.get", key }).kind, "error", String(key));
   assert.equal(msg({ type: "storage.set", key: "a" }).kind, "error", "a value is needed");
@@ -68,8 +68,8 @@ test("permissions", () => {
 test("sizes, ids, notices, text", () => {
   assert.deepEqual(clampSize(10, 10_000), { w: 320, h: 540 });
   assert.deepEqual(clampSize(500.4, 300.6), { w: 500, h: 301 });
-  assert.equal(toolId("hello-crest"), "plugin:hello-crest");
-  assert.equal(pluginOf("plugin:hello-crest"), "hello-crest");
+  assert.equal(toolId("hello-notch"), "plugin:hello-notch");
+  assert.equal(pluginOf("plugin:hello-notch"), "hello-notch");
   assert.equal(pluginOf("timer"), null);
   const times: number[] = [];
   for (let i = 0; i < NOTICE_MAX; i++) assert.equal(allowNotice(times, i), true);

@@ -75,15 +75,15 @@ mod tests {
     }
 
     #[test]
-    fn what_crest_starts_does_not_inherit_the_backend_it_chose() {
+    fn what_notch_starts_does_not_inherit_the_backend_it_chose() {
         let removed = |c: &Command| c.get_envs().any(|(k, v)| k == "GDK_BACKEND" && v.is_none());
         let mut command = Command::new("true");
         crate::linux::own_environment_out(&mut command);
         assert!(!removed(&command), "a GDK_BACKEND the user set stays");
-        crate::linux::SET_BY_CREST.store(true, std::sync::atomic::Ordering::Relaxed);
+        crate::linux::SET_BY_NOTCH.store(true, std::sync::atomic::Ordering::Relaxed);
         crate::linux::own_environment_out(&mut command);
         assert!(removed(&command));
-        crate::linux::SET_BY_CREST.store(false, std::sync::atomic::Ordering::Relaxed);
+        crate::linux::SET_BY_NOTCH.store(false, std::sync::atomic::Ordering::Relaxed);
     }
 
     #[test]

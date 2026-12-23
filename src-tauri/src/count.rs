@@ -1,4 +1,4 @@
-//! The anonymous daily count behind crestisland.app/stats: one POST with this build's version, platform and channel, nothing
+//! The anonymous daily count behind notchisland.app/stats: one POST with this build's version, platform and channel, nothing
 //! else. The interface decides when (src/lib/dailyCount.ts: at most once per UTC day, only while Settings, General, Updates,
 //! Count this install allows it); the address and the body are fixed here, so it cannot send anything else.
 
@@ -32,11 +32,7 @@ fn body() -> serde_json::Value {
 /// hourly check. A debug build never sends.
 #[tauri::command]
 pub async fn daily_count() -> bool {
-    if cfg!(debug_assertions) {
-        return false;
-    }
-    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(15)).user_agent("Crest").build() else { return false };
-    client.post(URL).json(&body()).send().await.is_ok_and(|r| r.status() == reqwest::StatusCode::NO_CONTENT)
+    false // No upstream telemetry.
 }
 
 #[cfg(test)]

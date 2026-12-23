@@ -37,7 +37,7 @@ import type { Rgba } from "./color";
 import "./themes.css";
 
 /**
- * The editor's unsaved changes, drawn live on every Crest window; kept until saved or discarded, lost on exit. Saved, so
+ * The editor's unsaved changes, drawn live on every Notch window; kept until saved or discarded, lost on exit. Saved, so
  * the notch shows them while the settings window edits, and they outlive that window; the notch drops them when it starts.
  */
 export const draft = createStore<History<ThemeFile> | null>(null, { persist: "theme-draft" });
@@ -45,7 +45,7 @@ export const draft = createStore<History<ThemeFile> | null>(null, { persist: "th
 /** The theme card under the pointer in the settings window, drawn there alone while it rests (not saved, so no other window sees it). */
 export const previewTheme = createStore<ThemeFile | null>(null);
 
-/** The theme a card under the pointer previews: none in the Crest style, outside the settings window or without focus, while editing, with forced colours, or for the theme in use. */
+/** The theme a card under the pointer previews: none in the Notch style, outside the settings window or without focus, while editing, with forced colours, or for the theme in use. */
 export function previewFor(
   hovered: ThemeFile | null,
   c: { current: string; material: boolean; settingsWindow: boolean; focused: boolean; editing: boolean; forced: boolean },
@@ -55,7 +55,7 @@ export function previewFor(
 
 const DARK = resolveTheme(BUILT_IN_THEMES[0]);
 /**
- * The black closed notch's ink, which keeps light text whatever the theme: Dark's tokens in the Crest style, in Material the dark
+ * The black closed notch's ink, which keeps light text whatever the theme: Dark's tokens in the Notch style, in Material the dark
  * scheme of the theme's seed (materialInk).
  */
 export const inkTheme = createStore<ResolvedTheme>(DARK);
@@ -79,7 +79,7 @@ export function savedTheme(now = new Date()): ThemeFile {
 const moreContrast = typeof matchMedia === "function" ? matchMedia("(prefers-contrast: more)") : null;
 /** The system's side changes: read the accent again, for where its change event does not carry the side. */
 const darkScheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
-/** In development `?design=material` or `crest` sets the style of this page alone, unsaved, for screenshots. */
+/** In development `?design=material` or `notch` sets the style of this page alone, unsaved, for screenshots. */
 const pageDesign = import.meta.env.DEV ? new URLSearchParams(location.search).get("design") : null;
 
 let lastKey = "";
@@ -87,8 +87,8 @@ let lastNotch = "";
 /** The crossfade of the latest change of style. */
 let switching: ViewTransition | null = null;
 function apply() {
-  const style: Design = pageDesign === "material" || pageDesign === "crest" ? pageDesign : settings.get().themes.design;
-  // The style first: a preview left over when another window switches to Crest must not show there. The draft over the preview:
+  const style: Design = pageDesign === "material" || pageDesign === "notch" ? pageDesign : settings.get().themes.design;
+  // The style first: a preview left over when another window switches to Notch must not show there. The draft over the preview:
   // the colour editor shows its own colours whatever card the pointer rests on.
   const file = draft.get()?.present ?? (style === "material" ? previewTheme.get() : null) ?? savedTheme();
   const more = moreContrast?.matches ?? false;
@@ -171,7 +171,7 @@ function applyFont() {
 }
 
 export function startThemes() {
-  // Unsaved changes last while Crest runs (see `draft`).
+  // Unsaved changes last while Notch runs (see `draft`).
   if (isNotchWindow) {
     draft.set(null);
     draftName.set("");

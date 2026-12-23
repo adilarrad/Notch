@@ -16,12 +16,12 @@ test("each mark style: the mark in front is wider than the open one, and Dot kee
   assert.deepEqual(markShape("dot"), { dot: { w: 3, h: 3 }, bar: { w: 16, h: 3 } });
 });
 
-test("the marks under an app: Crest's of today, and Material's pill in place of the long mark in front", () => {
+test("the marks under an app: Notch's of today, and Material's pill in place of the long mark in front", () => {
   const none = { dot: false, bar: false, pill: false };
-  assert.deepEqual(marks("open", "crest"), { dot: true, bar: false, pill: false });
-  assert.deepEqual(marks("front", "crest"), { dot: false, bar: true, pill: false });
-  assert.deepEqual(marks("attention", "crest"), { dot: false, bar: true, pill: false });
-  assert.deepEqual(marks("none", "crest"), none);
+  assert.deepEqual(marks("open", "notch"), { dot: true, bar: false, pill: false });
+  assert.deepEqual(marks("front", "notch"), { dot: false, bar: true, pill: false });
+  assert.deepEqual(marks("attention", "notch"), { dot: false, bar: true, pill: false });
+  assert.deepEqual(marks("none", "notch"), none);
   assert.deepEqual(marks("open", "material"), { dot: true, bar: false, pill: false });
   assert.deepEqual(marks("front", "material"), { dot: false, bar: false, pill: true });
   assert.deepEqual(marks("attention", "material"), { dot: false, bar: true, pill: false });
@@ -64,7 +64,7 @@ test("the bar's name reads at 4.5:1 as an M3 tooltip, on the page's theme and on
   }
 });
 
-test("the name bubble turns into an M3 tooltip under Material and keeps every Crest class", () => {
+test("the name bubble turns into an M3 tooltip under Material and keeps every Notch class", () => {
   const bubble = /function Bubble[\s\S]*?className=\{`([^`]*)`\}/.exec(window("Item.tsx"));
   assert.ok(bubble, "no Bubble class string");
   const classes = bubble[1];

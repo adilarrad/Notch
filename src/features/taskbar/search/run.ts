@@ -24,7 +24,7 @@ export interface RunOutcome {
   close?: boolean;
 }
 
-/** The setting's value now. The brightness is null where Crest cannot set it (brightness.rs). */
+/** The setting's value now. The brightness is null where Notch cannot set it (brightness.rs). */
 async function read(id: SettingId): Promise<SettingValue | null> {
   const s = settings.get();
   switch (id) {
@@ -68,7 +68,7 @@ async function write(id: SettingId, to: SettingValue): Promise<void> {
     case "transparency":
       return setTaskbar({ transparency: Number(to) });
     case "glass":
-      return setTaskbar(to === "crest" || to === "plus" ? { glass: true, glassLook: to } : { glass: false });
+      return setTaskbar(to === "notch" || to === "plus" ? { glass: true, glassLook: to } : { glass: false });
     case "autoHide":
       return setTaskbar({ autoHide: Boolean(to) });
     case "batteryPercent":
@@ -102,7 +102,7 @@ async function change(action: Extract<SearchAction, { do: "set" | "nudge" | "tog
   const spec = SETTINGS.find((s) => s.id === action.id);
   if (!spec) return {};
   const before = await read(spec.id);
-  if (before === null) return { error: t("Crest kann die Helligkeit hier nicht einstellen") };
+  if (before === null) return { error: t("Notch kann die Helligkeit hier nicht einstellen") };
   let to: SettingValue;
   if (action.do === "toggle") to = !before;
   else if (action.do === "nudge") {

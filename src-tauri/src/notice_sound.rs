@@ -1,4 +1,4 @@
-//! The sound file Crest plays for notices when the user picks one of their own (issue #31). It is copied into Crest's
+//! The sound file Notch plays for notices when the user picks one of their own (issue #31). It is copied into Notch's
 //! data folder, so the notice keeps its sound when the original is moved or deleted, and the page reads it back as
 //! bytes to decode with Web Audio: no file URL, and nothing to open in the page's security rules.
 
@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn import_keeps_one_copy() {
-        let base = std::env::temp_dir().join(format!("crest-sound-test-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("notch-sound-test-{}", std::process::id()));
         let (dir, src) = (base.join("sounds"), base.join("src"));
         fs::create_dir_all(&src).unwrap();
         let (mp3, wav, txt, big) = (src.join("a.mp3"), src.join("Ping.WAV"), src.join("b.txt"), src.join("big.ogg"));

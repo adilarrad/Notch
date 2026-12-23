@@ -118,7 +118,7 @@ export interface Settings {
   /**
    * Presentation mode: hides clipboard previews, balances and the vault while sharing
    * the screen. `manual` = switched on by hand, `auto` = on while a recording is detected.
-   * `hideFromCapture`: Crest's windows stay out of other apps' screen sharing and recordings (src-tauri sharing.rs), off by default.
+   * `hideFromCapture`: Notch's windows stay out of other apps' screen sharing and recordings (src-tauri sharing.rs), off by default.
    */
   presentation: { manual: boolean; auto: boolean; hideFromCapture: boolean };
   /** Check for a new version every 4 hours, anonymously (installs only on click). `count`: the anonymous daily count (src/lib/dailyCount.ts). */
@@ -162,11 +162,11 @@ export interface Settings {
     closedTranslation: boolean;
     /** Show the original line smaller directly under the translated line in the closed notch (#211). */
     closedTranslationOriginal: boolean;
-    /** Lyrics translated on this computer into Crest's language, with downloaded models (offline.ts). */
+    /** Lyrics translated on this computer into Notch's language, with downloaded models (offline.ts). */
     offlineTranslation: boolean;
     /** The time right of the Music tool's progress bar: the song's whole length instead of what is left, switched by a click on it (#192). */
     timeTotal: boolean;
-    /** The language to translate into ("" = Crest's own, offline.ts `targetOf`). */
+    /** The language to translate into ("" = Notch's own, offline.ts `targetOf`). */
     offlineTarget: string;
     eqStyle: "bars" | "spectrum" | "wave";
     progressStyle: "line" | "wavy";
@@ -193,7 +193,7 @@ export interface Settings {
   cloudflare: CloudflareZone;
   /** Calendar: ICS links and CalDAV accounts (the link or app password is stored with the secrets), the notice before an event, the next-event part's horizon. */
   calendar: CalendarSettings;
-  /** Live notices: Windows notifications and crest-notify in the closed notch, with per-app rules and quiet hours. */
+  /** Live notices: Windows notifications and notch-notify in the closed notch, with per-app rules and quiet hours. */
   notices: NoticeSettings;
   /** Window behaviour: full-screen and app rules, shortcuts, panel sizes and scale, close delay, mouse (src/features/window). */
   behavior: WindowSettings;
@@ -217,9 +217,9 @@ export interface Settings {
   clipPaste: boolean;
   /** Note tool: lines that start with "- ", "1. " or "- [ ] " are drawn as bullets, numbers and checkboxes (ListNote in NotesView). Off by default: the note stays the plain text field. */
   noteLists: boolean;
-  /** Translate tool: the target language ("" = Crest's own), whether DeepL (with saved API key, #207) or the Ask provider translates. Both off by default: text would leave the PC. */
+  /** Translate tool: the target language ("" = Notch's own), whether DeepL (with saved API key, #207) or the Ask provider translates. Both off by default: text would leave the PC. */
   translate: { target: string; provider: boolean; deepl: boolean };
-  /** Crest's bar in place of Windows' taskbar (Windows only, off by default): its zones, size, background and pinned apps (src/features/taskbar). */
+  /** Notch's bar in place of Windows' taskbar (Windows only, off by default): its zones, size, background and pinned apps (src/features/taskbar). */
   taskbar: TaskbarSettings;
   /** Screen Time records which app is in front, per hour, only on this PC and only once turned on (src/features/screentime). */
   screenTime: { on: boolean };
@@ -227,7 +227,7 @@ export interface Settings {
   wallpapers: WallpaperSettings;
   /** The Files tool (Windows): the folder its results go to, "" for beside the originals (src/features/files). */
   files: { outDir: string };
-  /** The Pomelo wheel (Windows, not in the Store build): a separate program Crest starts while this is on (src/features/pomelo). */
+  /** The Pomelo wheel (Windows, not in the Store build): a separate program Notch starts while this is on (src/features/pomelo). */
   pomelo: { wheel: boolean };
 }
 
@@ -262,7 +262,7 @@ const defaults: Settings = {
   lang: "system",
   units: regionUnits(),
   presentation: { manual: false, auto: true, hideFromCapture: false },
-  updates: { auto: true, count: true },
+  updates: { auto: false, count: false },
   timer: { look: "clean", clockLook: "standard", color: "orange", clockColor: "white", focusSound: "off", focusVolume: 0.3, longBreak: false },
   productivity: { reminderSound: true, nlDates: true, quotes: false, search: "off", water: WATER_DEFAULTS, overview: OVERVIEW_PARTS_DEFAULT, overviewPowerButtons: normalizeOverviewPowerButtons(undefined) },
   terminal: { shell: "pwsh", fontSize: 13, startDir: "", endOnClose: false },
@@ -353,17 +353,17 @@ try {
   settings.set(defaults);
 }
 
-/** Crest's bar is on. Windows only: a Mac, which has no bar, never reads it on from a restored backup. */
+/** Notch's bar is on. Windows only: a Mac, which has no bar, never reads it on from a restored backup. */
 export function barOn(s: Settings): boolean {
   return s.taskbar.enabled && !noWinApis;
 }
 
-/** The screen edge Crest's bar takes while it is on, null while it is off. */
+/** The screen edge Notch's bar takes while it is on, null while it is off. */
 export function barEdge(s: Settings): "bottom" | "top" | null {
   return barOn(s) ? s.taskbar.position : null;
 }
 
-/** The notch leaves the bar's edge to Crest's bar (edge.ts dockBesideBar), as the settings load (a restored backup too) and on every update (the bar turned on or moved). */
+/** The notch leaves the bar's edge to Notch's bar (edge.ts dockBesideBar), as the settings load (a restored backup too) and on every update (the bar turned on or moved). */
 function besideBar(s: Settings): Settings {
   return { ...s, dock: dockBesideBar(s.dock, barEdge(s)) };
 }

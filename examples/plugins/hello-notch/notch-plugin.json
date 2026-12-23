@@ -1,6 +1,6 @@
 {
-  "id": "hello-crest",
-  "name": "Hello Crest",
+  "id": "hello-notch",
+  "name": "Hello Notch",
   "version": "1.0.0",
   "author": "Andrea Loroni",
   "description": "A countdown kept in the plugin's own storage and a line from GitHub's zen endpoint.",

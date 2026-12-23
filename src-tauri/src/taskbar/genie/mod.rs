@@ -1,4 +1,4 @@
-//! Windows going into and out of their app's button on Crest's bar, as in macOS's Dock (crest-design 2026-12-01): minimized,
+//! Windows going into and out of their app's button on Notch's bar, as in macOS's Dock (notch-design 2026-12-01): minimized,
 //! restored and opened from the bar, played on a copy of the window in an overlay while the real window is out of sight.
 
 pub(crate) mod buttons;

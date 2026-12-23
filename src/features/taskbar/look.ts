@@ -11,7 +11,7 @@ import { GLASS, parseTint } from "../../notch/glass/params.ts";
 /** A box on the page, CSS px. */
 export interface Box { x: number; y: number; w: number; h: number }
 
-/** gap: the room under and beside a bar off the edge; tileGap: between tiles; radius: Crest's corners of a floating bar and a tile; maxTiles: the tiles the shader draws as glass. */
+/** gap: the room under and beside a bar off the edge; tileGap: between tiles; radius: Notch's corners of a floating bar and a tile; maxTiles: the tiles the shader draws as glass. */
 export const LOOK = { gap: 4, tileGap: 6, radius: 12, maxTiles: 24 } as const;
 
 /** The room between two items in a zone: 6 px, the tiles' own gap on Tiles. */
@@ -34,15 +34,15 @@ export function cornerButtons<T>(shape: BarShape, left: readonly T[], right: rea
 }
 
 /**
- * Whose look the bar's surface, corners and ink wear: Crest's, Material's (`themes.design`, with its own corners) or Liquid
+ * Whose look the bar's surface, corners and ink wear: Notch's, Material's (`themes.design`, with its own corners) or Liquid
  * Glass + (`taskbar.glassLook`), which outranks Material on the bar's surface, its corners and its ink (the closed notch's ink,
  * `darkInk()`) only; marks, names, menus and panels keep `themes.design`'s style whatever it is.
  */
-export type BarLook = "crest" | "material" | "plus";
+export type BarLook = "notch" | "material" | "plus";
 
 /** The corners by look and shape, for a bar `height` tall: one row per look, each owned by its look's session. */
 const CORNERS: Record<BarLook, Record<BarShape, (height: number) => number>> = {
-  crest: { docked: () => 0, floating: () => LOOK.radius, capsule: (h) => h / 2, tiles: () => LOOK.radius },
+  notch: { docked: () => 0, floating: () => LOOK.radius, capsule: (h) => h / 2, tiles: () => LOOK.radius },
   // M3's floating toolbar is fully round; tiles take M3's large shape, since a full round would make 40 px tiles circles.
   material: { docked: () => 0, floating: (h) => h / 2, capsule: (h) => h / 2, tiles: (h) => Math.min(16, h / 2) },
   // The widgets' pills and tiles (LiquidGlassWindows tiles.rs and battery.rs); they have no docked shape, so it stays square.
@@ -59,9 +59,9 @@ export function barRadius(shape: BarShape, height: number, look: BarLook): numbe
  * the app's style (`appDesign`), Material with its own row; never whether the glass shows this instant (a slide, energy saver, the
  * first frame, the lock, a WebGL failure), which changes only the surface.
  */
-export function barLook(t: Pick<TaskbarSettings, "glass" | "glassLook">, supported: boolean, appDesign: Design = "crest"): BarLook {
+export function barLook(t: Pick<TaskbarSettings, "glass" | "glassLook">, supported: boolean, appDesign: Design = "notch"): BarLook {
   if (t.glass && t.glassLook === "plus" && supported) return "plus";
-  return appDesign === "material" ? "material" : "crest";
+  return appDesign === "material" ? "material" : "notch";
 }
 
 /** The open notch's tool bar drawn as the taskbar's Liquid Glass + (Notch.tsx plusDock): with the bar on, its look +, its switch on and the notch's Glass on. */

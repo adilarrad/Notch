@@ -147,11 +147,11 @@ mod tests {
     #[ignore = "reads this PC's index"]
     fn the_index_answers_with_names_and_pictures() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
-        let found = rt.block_on(search_files("crest".into(), 10));
+        let found = rt.block_on(search_files("notch".into(), 10));
         for f in &found {
             println!("{} | {} | folder {}", f.name, f.path, f.folder);
         }
-        assert!(!found.is_empty(), "the index found nothing for 'crest'");
+        assert!(!found.is_empty(), "the index found nothing for 'notch'");
         let first = found.iter().find(|f| !f.folder).expect("a file");
         let picture = rt.block_on(search_file_thumb(first.path.clone(), 64));
         assert!(picture.is_some_and(|p| p.starts_with("data:image/png;base64,")));

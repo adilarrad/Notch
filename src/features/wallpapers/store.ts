@@ -40,27 +40,27 @@ export function useWallNow(): WallNow | null {
 export const screenOf = (now: WallNow | null, id: string | null): WallScreen | null =>
   now?.screens.find((s) => (id === null ? s.primary : s.id === id)) ?? (id === null ? (now?.screens[0] ?? null) : null);
 
-/** A screen's picture as a small image: the bundled thumbnail of Crest's own, else the one Rust made of the main screen's. */
+/** A screen's picture as a small image: the bundled thumbnail of Notch's own, else the one Rust made of the main screen's. */
 export const thumbOf = (now: WallNow | null, screen: WallScreen | null): string | null =>
-  screen ? (screen.crest ? (THUMBS[screen.crest] ?? null) : screen.primary ? (now?.thumb ?? null) : null) : null;
+  screen ? (screen.notch ? (THUMBS[screen.notch] ?? null) : screen.primary ? (now?.thumb ?? null) : null) : null;
 
 /** Who a screen's picture is by: the photographer on Unsplash, "source unknown", or a folder's file name; null without a picture. */
 export function creditOf(screen: WallScreen | null): string | null {
   if (!screen?.path) return null;
-  if (screen.crest) {
-    const author = COLLECTION.find((p) => p.id === screen.crest)?.author;
+  if (screen.notch) {
+    const author = COLLECTION.find((p) => p.id === screen.notch)?.author;
     return author ? t("Foto: {name} auf Unsplash", { name: author }) : t("Quelle unbekannt");
   }
   return baseName(screen.path);
 }
 
-/** When the wallpaper last changed through Crest, saved so a daily change survives a restart; each window's change resets the wait. */
+/** When the wallpaper last changed through Notch, saved so a daily change survives a restart; each window's change resets the wait. */
 export const wallShow = createStore<{ at: number }>({ at: 0 }, { persist: "wallpaper-show" });
 
 const changed = () => wallShow.set({ at: Date.now() });
 
 /** A picture of the collection or a file on one screen, or every screen with `screen` null, with the saved fit. */
-export async function setWallpaper(pick: { crest?: string; path?: string }, screen: string | null): Promise<void> {
+export async function setWallpaper(pick: { notch?: string; path?: string }, screen: string | null): Promise<void> {
   await wallpapers.set(pick, screen, settings.get().wallpapers.fit);
   changed();
 }
