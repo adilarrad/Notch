@@ -1382,7 +1382,7 @@ fn open_bug_report() -> Result<(), String> {
 /// Notch's rating page in the Microsoft Store app; the buttons that call it show in the Store build only.
 #[tauri::command]
 fn open_store_review() -> Result<(), String> {
-    open_url("ms-windows-store://review/?ProductId=9N2KXJ2924KS")
+    Err("Notch has no Microsoft Store listing".into())
 }
 
 /// The search engines of Overview's search line, by the id the settings save.
