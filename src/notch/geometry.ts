@@ -43,20 +43,16 @@ export function openWidth(
   room: number,
   name = 0
 ): number {
-  const available = Math.max(0, Math.min(room, PANEL_MAX.w));
+  const bar = Math.min(dockWidth(tools), PANEL_MAX.w);
 
-  const navigationWidth =
-    dockWidth(tools) +
-    (name > 0 ? NAME.gap + name : 0);
-
-  const contentWidth = Number.isFinite(w)
-    ? Math.max(0, w)
-    : 0;
-
-  return Math.min(
-    available,
-    Math.max(contentWidth, navigationWidth)
-  );
+  return bar <= room
+    ? Math.max(
+        w,
+        name > 0
+          ? Math.min(bar + NAME.gap + name, PANEL_MAX.w, room)
+          : bar
+      )
+    : w;
 }
 /** The selected tool's name in the tool bar (behavior.toolNames): the gap after its icon (Notch.tsx DockButton's pl-1.5) and its widest, past which it ends in an ellipsis. */
 export const NAME = { gap: 6, max: 180 } as const;
