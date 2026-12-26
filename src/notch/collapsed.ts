@@ -41,8 +41,8 @@ export const LIMITS = {
 export const CLOSED_SIZE_DEFAULTS: ClosedSize = {
   notchWidth: ROW.minSurface,
   notchHeight: BASE_HEIGHT,
-  capsuleWidth: ROW.minSurface,
-  capsuleHeight: BASE_HEIGHT,
+  capsuleWidth: 220,
+  capsuleHeight: 44,
   lineLength: 150,
   lineThickness: 5,
   lineTop: 0,
@@ -81,6 +81,41 @@ export const sideLength = (notchWidth: number) => (COLUMN.minLength * notchWidth
 
 /** How far the peeking shape grows on each side (geometry.ts peekGeometry). */
 const PEEK_GROW = 8;
+/** Space needed on either side of an anchored floating pill. */
+export function floatingCapacity(
+  pill: { w: number; h: number },
+  panel: { w: number; h: number },
+  anchor: import("./capsule").ExpansionAnchor,
+  margin = 32
+): { w: number; h: number } {
+  const ax = anchor.endsWith("-left")
+    ? 0
+    : anchor.endsWith("-right")
+      ? 1
+      : 0.5;
+
+  const ay = anchor.startsWith("top-")
+    ? 0
+    : anchor.startsWith("bottom-")
+      ? 1
+      : 0.5;
+
+  const dw = Math.max(0, panel.w - pill.w);
+  const dh = Math.max(0, panel.h - pill.h);
+
+  return {
+    w: Math.ceil(
+      pill.w +
+      2 * Math.max(dw * ax, dw * (1 - ax)) +
+      margin * 2
+    ),
+    h: Math.ceil(
+      pill.h +
+      2 * Math.max(dh * ay, dh * (1 - ay)) +
+      margin * 2
+    ),
+  };
+}
 
 /**
  * The window's length along its edge: WINDOW.along, or longer when the widest the closed surface can get needs it, with the room the default
