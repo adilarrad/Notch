@@ -128,6 +128,26 @@ impl DisplayState {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
+    /// Explicit floating window geometry in monitor-relative CSS px.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct FloatingRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+impl FloatingRect {
+    fn valid(&self) -> bool {
+        [self.x, self.y, self.w, self.h]
+            .iter()
+            .all(|v| v.is_finite())
+            && self.w > 0.0
+            && self.h > 0.0
+            && self.w <= 8060.0
+            && self.h <= 8060.0
+    }
+}
     /// Monitor name ("\\.\DISPLAY2"); None = primary monitor.
     pub(crate) monitor: Option<String>,
     /// "follow" (the notch goes where the pointer is) or "all" (a mirror on every other monitor); empty = the chosen monitor.
@@ -150,6 +170,9 @@ pub struct Config {
     /// Width of the collapsed floating capsule in CSS px.
     #[serde(default)]
     capsule_width: f64,
+/// Explicit window bounds for the floating dashboard.
+#[serde(default)]
+floating_rect: Option<FloatingRect>,
     /// Window top below the monitor's top edge in CSS px (the frontend computes it).
     #[serde(default)]
     y: f64,
@@ -213,6 +236,7 @@ impl Default for Config {
             offset: 0.0,
             floating: false,
             capsule_width: 220.0,
+            floating_rect: None,
             y: 0.0,
             gaming: false,
             rules: Rules::default(),
@@ -337,7 +361,8 @@ pub fn display_apply(mut config: Config, window: WebviewWindow, state: State<'_,
     || cur.line != config.line
     || cur.along != config.along
     || cur.floating != config.floating
-    || cur.capsule_width != config.capsule_width,
+    || cur.capsule_width != config.capsule_width
+    || cur.floating_rect != config.floating_rect,
             cur.zoom != config.zoom,
             cur.mode != config.mode || cur.spots != config.spots,
             cur.behind != config.behind,
@@ -869,9 +894,23 @@ pub(crate) fn put(window: &WebviewWindow, wanted: Option<&str>, c: &Config, line
         .and_then(|name| named_monitors(window).into_iter().find(|(n, _)| n == name).map(|(_, m)| m))
         .or(window.primary_monitor()?);
     let Some(monitor) = monitor else { return Ok(()) };
-    let logical = if side { (SIDE_DEPTH * zoom, along * zoom) } else { (along * zoom, DEPTH * zoom) };
+    let floating_rect = c.floating_rect.filter(|r| {
+    c.floating
+        && edge != "bottom"
+        && !side
+        && window.label() == "notch"
+        && r.valid()
+});
+
+let logical = if let Some(rect) = floating_rect {
+    (rect.w * zoom, rect.h * zoom)
+} else if side {
+    (SIDE_DEPTH * zoom, along * zoom)
+} else {
+    (along * zoom, DEPTH * zoom)
+};
     let monitor_px = (monitor.size().width as i32, monitor.size().height as i32);
-    let keep = if c.floating && !side && edge != "bottom" {
+    let keep = if floating_rect.is_some() {
     if c.capsule_width.is_finite() {
         c.capsule_width.clamp(120.0, 600.0)
     } else {
@@ -890,9 +929,22 @@ let at = Placement {
     scale: monitor.scale_factor() * zoom,
 };
     let move_to = |size| {
-        let (x, top) = at.position(monitor_px, size);
-        window.set_position(PhysicalPosition::new(monitor.position().x + x, monitor.position().y + top))
+    let (x, top) = if let Some(rect) = floating_rect {
+        let scale = monitor.scale_factor() * zoom;
+
+        (
+            (rect.x * scale).round() as i32,
+            (rect.y * scale).round() as i32,
+        )
+    } else {
+        at.position(monitor_px, size)
     };
+
+    window.set_position(PhysicalPosition::new(
+        monitor.position().x + x,
+        monitor.position().y + top,
+    ))
+};
     // The first move can change the window's DPI. Centre it for the size it will have there, not for its old monitor:
     // otherwise the notch (and the mirror moving the other way) can jump out from under the pointer before the next pass.
     if (window.scale_factor()? - monitor.scale_factor()).abs() > 0.001 {
@@ -1356,6 +1408,37 @@ pub(crate) fn is_desktop(hwnd: HWND) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+fn floating_rect_requires_valid_geometry() {
+    let valid = FloatingRect {
+        x: 100.0,
+        y: 200.0,
+        w: 784.0,
+        h: 304.0,
+    };
+
+    assert!(valid.valid());
+
+    assert!(!FloatingRect {
+        w: 0.0,
+        ..valid
+    }.valid());
+
+    assert!(!FloatingRect {
+        h: -100.0,
+        ..valid
+    }.valid());
+
+    assert!(!FloatingRect {
+        x: f64::NAN,
+        ..valid
+    }.valid());
+
+    assert!(!FloatingRect {
+        w: f64::INFINITY,
+        ..valid
+    }.valid());
+}
 
     #[cfg(windows)]
     #[test]
