@@ -24,7 +24,7 @@ use serde::Serialize;
 use tauri::{App, AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_updater::UpdaterExt;
 
-pub const MARKER: &str = "Crest.portable";
+pub const MARKER: &str = "Notch.portable";
 pub const DATA: &str = "data";
 /// The latest.json platform key of the portable zip for this build's architecture (release.yml). An x64 copy running
 /// emulated on an ARM PC stays on the x64 zip.
