@@ -48,7 +48,12 @@ export function dockLine(dock = settings.get().dock, style = shownStyle(), m: Me
 /** The window's top for the capsule top `y` (display.y unless given, kept on the monitor) on the notch's monitor; always finite, since Rust rejects NaN. */
 export function windowY(y = pageCss(settings.get().display.y)): number {
   const s = settings.get(), m = monitorMetrics();
-  const top = windowYFor(shownStyle(s), capsuleY(y, s.closedSize.capsuleHeight, m.height), m.height, m.workTop);
+  const top = windowYFor(
+  shownStyle(s),
+  capsuleY(y, s.notchLayout.pillHeight, m.height),
+  m.height,
+  m.workTop
+);
   return Number.isFinite(top) ? top : 0;
 }
 
@@ -61,8 +66,25 @@ export function windowLength(dock = settings.get().dock, stale = 1): number {
 
 /** What Rust places the window by, beyond the saved display settings; for noticing changes. With "all" every monitor counts. */
 export const placementKey = () => {
-  const all = settings.get().display.monitorMode === "all" ? JSON.stringify(monitors.get()) : "";
-  return `${windowY()}|${edgeOf(shownStyle(), settings.get().dock)}|${dockLine()}|${windowLength()}|${placedMonitor()}|${all}`;
+  const s = settings.get();
+  const layout = s.notchLayout;
+
+  const all =
+    s.display.monitorMode === "all"
+      ? JSON.stringify(monitors.get())
+      : "";
+
+  return [
+    windowY(),
+    edgeOf(shownStyle(), s.dock),
+    dockLine(),
+    windowLength(),
+    placedMonitor(),
+    layout.anchor,
+    layout.pillWidth,
+    layout.pillHeight,
+    all,
+  ].join("|");
 };
 
 /**
@@ -90,7 +112,17 @@ export function roomStrips(s = settings.get()): { monitor: string; reach: number
  */
 export function applyDisplay(offset = pageCss(settings.get().display.offset), y?: number, dock = settings.get().dock, stale = 1) {
   const s = settings.get(), b = s.behavior, style = shownStyle(s), edge = edgeOf(style, dock), mode = s.display.monitorMode;
-  const capsuleTop = y ?? pageCss(s.display.y), spot = (m: Metrics) => spotFor(m, dock, style, capsuleTop, s.closedSize.capsuleHeight, stale);
+  const capsuleTop = y ?? pageCss(s.display.y);
+
+const spot = (m: Metrics) =>
+  spotFor(
+    m,
+    dock,
+    style,
+    capsuleTop,
+    s.notchLayout.pillHeight,
+    stale
+  );
   const here = spot(monitorMetrics());
   // With "all" each monitor's copy hangs from that monitor's own edge and taskbar.
   const spots = mode === "all" ? monitors.get().map((m) => ({ monitor: m.name, ...spot(m) })) : [];
@@ -100,6 +132,8 @@ export function applyDisplay(offset = pageCss(settings.get().display.offset), y?
     monitorBehavior: s.display.monitorBehavior,
     spots,
     offset,
+    floating: false,
+    capsuleWidth: s.notchLayout.pillWidth,
     y: here.y,
     gaming: gamingKeepsVisible(s.gaming.mode, s.display.monitorMode === "all" ? "fullscreen" : s.gaming.monitor),
     rules: { ...b.rules, apps: b.apps },
@@ -131,7 +165,7 @@ export const viewLine = (dock: Dock) => {
  * Natively the window itself moves (display.rs, clamped to the monitor), in the browser only
  * the notch inside the window. Saved on release. `shape` gives the closed shape, which the capsule snaps with.
  */
-export function useDragToMove(status: NotchStatus, shape: () => { w: number; h: number }) {
+export function useDragToMove(status: NotchStatus, _shape: () => { w: number; h: number }) {
   const s = settings.use(), saved = s.display, scale = s.behavior.scale;
   const [live, setLive] = useState<{ offset: number; y: number; dock: Dock } | null>(null);
   const moved = useRef(false);
@@ -177,7 +211,14 @@ export function useDragToMove(status: NotchStatus, shape: () => { w: number; h: 
       }
       const m = dragArea();
       if (capsule) {
-        const size = shape(), left = m.width / 2 - size.w / 2;
+        const layout = settings.get().notchLayout;
+
+const size = {
+  w: Math.min(layout.pillWidth, m.width),
+  h: Math.min(layout.pillHeight, m.height),
+};
+
+const left = m.width / 2 - size.w / 2;
         const c = snapCapsule(
           left + from.offset + dx,
           from.y + dy,
