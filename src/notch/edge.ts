@@ -10,7 +10,7 @@ export type Edge = "top" | "bottom" | "left" | "right";
 import {
   anchoredPanelPosition,
   type ExpansionAnchor,
-} from "./capsule";
+} from "./capsule.ts";
 /** What the notch hangs from: the screen's edge (over a taskbar there) or the taskbar's inner edge; auto = the screen on top, the taskbar elsewhere. */
 export type Anchor = "auto" | "screen" | "taskbar";
 export interface Rect { x: number; y: number; w: number; h: number }
