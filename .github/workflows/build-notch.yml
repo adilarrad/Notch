@@ -49,30 +49,49 @@ jobs:
           '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Encoding utf8 $override
           npm run tauri -- build --target x86_64-pc-windows-msvc --config $override -- --locked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Package and verify artifacts
+            - name: Package and verify artifacts
         run: |
           $ErrorActionPreference = 'Stop'
           $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
+
           foreach ($name in 'crest.exe', 'crest-notify.exe') {
             if (-not (Test-Path "$release/$name")) { throw "Missing $name" }
           }
+
           New-Item -ItemType Directory -Path artifacts | Out-Null
+
           ./scripts/portable-package.ps1 -Exe "$release/crest.exe" -Destination artifacts/Notch-Portable-x64.zip
-          Expand-Archive artifacts/Notch-Portable-x64.zip -DestinationPath "$env:RUNNER_TEMP/notch-package-check"
+
+          $checkDir = Join-Path $env:RUNNER_TEMP 'notch-package-check'
+
+          Expand-Archive artifacts/Notch-Portable-x64.zip -DestinationPath $checkDir -Force
+
+          $portableDir = Join-Path $checkDir 'Notch'
+
           foreach ($name in 'Crest.exe', 'crest-notify.exe', 'Notch.portable', 'LICENSE', 'README-portable.txt') {
-            if (-not (Test-Path "$env:RUNNER_TEMP/	notch-package-check/Notch/$name")) { throw "Missing portable file $name" }
+            if (-not (Test-Path (Join-Path $portableDir $name))) {
+              throw "Missing portable file $name"
+            }
           }
+
           foreach ($license in Get-ChildItem licenses -File) {
-            if (-not (Test-Path "$env:RUNNER_TEMP/	notch-package-check/Notch/licenses/$($license.Name)")) { throw "Missing license $($license.Name)" }
+            if (-not (Test-Path (Join-Path $portableDir "licenses/$($license.Name)"))) {
+              throw "Missing license $($license.Name)"
+            }
           }
+
           $installers = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe")
+
           if ($installers.Count -ne 1) { throw 'Expected one x64 NSIS installer' }
+
           Copy-Item $installers.FullName artifacts/
           Copy-Item LICENSE, README.md artifacts/
           Copy-Item licenses artifacts/licenses -Recurse
+
           # Include the exact corresponding source and its original attribution.
           git archive --format=zip --output=artifacts/source.zip HEAD
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
           git rev-parse HEAD | Set-Content artifacts/SOURCE-COMMIT.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
