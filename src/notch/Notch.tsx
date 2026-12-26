@@ -11,7 +11,16 @@ import { privacy, usePresenting } from "../features/privacy/store";
 import { fullscreen, useGamingLive } from "../features/system/gaming";
 import { focusMode, setFocusMode } from "./focus";
 import { clickOpens, focusLine, hoverDelayNow, isFullscreenHold, openModeNow, startsOnNotch, togglesFocus } from "./focusRules";
-import { dragArea, edgeOf, placementKey, useDragToMove, viewLine, windowLength, windowY } from "./drag";
+import {
+  dragArea,
+  edgeOf,
+  floatingLayout,
+  placementKey,
+  useDragToMove,
+  viewLine,
+  windowLength,
+  windowY,
+} from "./drag";
 import { useLiveActivity } from "./live";
 import { CompactRow } from "./row/CompactRow";
 import { CompactColumn } from "./row/CompactColumn";
@@ -463,10 +472,13 @@ const shape = !lineShape && surface === "capsule"
   : baseShape;
   const tightHit = lineShape && !editing;
   const anchored =
-  !isNative &&
   style === "capsule" &&
   !lineShape &&
   !editing;
+
+const floating = anchored
+  ? floatingLayout(drag.offset, drag.y, area)
+  : null;
 
 const anchor = notchLayout.anchor;
 
@@ -481,6 +493,20 @@ const anchorY = anchor.startsWith("top-")
   : anchor.startsWith("bottom-")
     ? 1
     : 0.5;
+
+const nativeAnchored = false;
+
+const anchorLeft = floating
+  ? floating.pill.x +
+    floating.pill.w * anchorX +
+    (nativeAnchored ? 0 : floating.window.x)
+  : 0;
+
+const anchorTop = floating
+  ? floating.pill.y +
+    floating.pill.h * anchorY +
+    (nativeAnchored ? 0 : floating.window.y)
+  : 0;
   // On a side edge the open panel reaches across the screen as far as the page is wide.
   const sticky = useStickyHitZone(status, side ? size.w : size.h, edge);
   // Hidden with nothing to show, the notch draws nothing (display.rs `sync` waits for that frame before hiding the window).
@@ -797,7 +823,13 @@ const anchorY = anchor.startsWith("top-")
 
   // Off the top edge everything below is drawn in the edge's frame (edge.ts): as long as the window along the edge, mapped onto it.
   const frame = frameCss(edge, isNative ? windowLine(edge) : viewLine(drag.dock));
-  const slide = isNative ? undefined : `translateX(${drag.offset}px)`;
+  const useAnchoredPosition =
+  anchored && (!isNative || nativeAnchored);
+
+const slide =
+  isNative || useAnchoredPosition
+    ? undefined
+    : `translateX(${drag.offset}px)`;
   return (
     <div
       ref={rootRef}
@@ -824,15 +856,13 @@ const anchorY = anchor.startsWith("top-")
         className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : status === "open" ? "px-4 pb-3" : "px-4"}`}
         // Bridged, the strip up to the screen edge is part of the zone (pushing the pointer up opens it); floating, only the capsule is (CollapsedHover.cs).
         style={
-  anchored
+  useAnchoredPosition
     ? {
         position: "absolute",
-        left: `calc(50% + ${
-          (anchorX - 0.5) *
-          Math.min(notchLayout.pillWidth, span)
-        }px)`,
-        top: capY + anchorY * notchLayout.pillHeight,
+        left: anchorLeft,
+        top: anchorTop,
         translate: `${-anchorX * 100}% ${-anchorY * 100}%`,
+        width: "max-content",
         padding: 0,
         minHeight: 0,
         cursor: drag.dragging ? "grabbing" : undefined,
