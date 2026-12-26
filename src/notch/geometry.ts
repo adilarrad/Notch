@@ -37,11 +37,27 @@ export const dockWidth = (tools: number) => DOCK.pad + tools * DOCK.button + Mat
  * tool keeps its own width and the bar narrows and scrolls in it as before. `name`: the room for the selected tool's name (nameRoom),
  * which widens the bar by it and its gap, as far as the widest panel and the monitor go; past them the strip scrolls in the capsule.
  */
-export function openWidth(w: number, tools: number, room: number, name = 0): number {
-  const bar = Math.min(dockWidth(tools), PANEL_MAX.w);
-  return bar <= room ? Math.max(w, name > 0 ? Math.min(bar + NAME.gap + name, PANEL_MAX.w, room) : bar) : w;
-}
+export function openWidth(
+  w: number,
+  tools: number,
+  room: number,
+  name = 0
+): number {
+  const available = Math.max(0, Math.min(room, PANEL_MAX.w));
 
+  const navigationWidth =
+    dockWidth(tools) +
+    (name > 0 ? NAME.gap + name : 0);
+
+  const contentWidth = Number.isFinite(w)
+    ? Math.max(0, w)
+    : 0;
+
+  return Math.min(
+    available,
+    Math.max(contentWidth, navigationWidth)
+  );
+}
 /** The selected tool's name in the tool bar (behavior.toolNames): the gap after its icon (Notch.tsx DockButton's pl-1.5) and its widest, past which it ends in an ellipsis. */
 export const NAME = { gap: 6, max: 180 } as const;
 
@@ -83,10 +99,21 @@ export function closedGeometry(style: "notch" | "capsule", w: number, h = 30): N
 }
 
 /** Hover on a closed shape of width w and height h: slightly larger, as feedback. */
-export function peekGeometry(style: "notch" | "capsule", w: number, h = 30): NotchGeometry {
-  return style === "capsule" ? { w: w + 16, h: h + 4, r: h / 2 + 2, ear: 0, rt: h / 2 + 2 } : { w: w + 16, h: h + 4, r: 12, ear: 7, rt: 0 };
+export function peekGeometry(
+  style: "notch" | "capsule",
+  w: number,
+  h = 30
+): NotchGeometry {
+  return style === "capsule"
+    ? closedGeometry(style, w, h)
+    : {
+        w: w + 16,
+        h: h + 4,
+        r: 12,
+        ear: 7,
+        rt: 0,
+      };
 }
-
 /** The notch on a side edge, in its frame: `w` along the edge, `h` away from it (column.ts); hovered it grows like the notch on top. */
 export function columnGeometry(w: number, h: number, peek: boolean): NotchGeometry {
   return peek ? { w: w + 16, h: h + 4, r: 12, ear: 7, rt: 0 } : { w, h, r: 10, ear: 6, rt: 0 };
