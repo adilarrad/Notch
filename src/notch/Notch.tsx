@@ -448,6 +448,7 @@ export function Notch() {
 const shape = !lineShape && surface === "capsule"
   ? {
       ...baseShape,
+      ear: 0,
       r: status === "open"
         ? notchLayout.panelRadius
         : notchLayout.pillRadius,
