@@ -49,7 +49,7 @@ jobs:
           '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Encoding utf8 $override
           npm run tauri -- build --target x86_64-pc-windows-msvc --config $override -- --locked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            - name: Package and verify artifacts
+      - name: Package and verify artifacts
         run: |
           $ErrorActionPreference = 'Stop'
           $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
