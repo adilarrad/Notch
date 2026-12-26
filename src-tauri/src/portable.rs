@@ -216,57 +216,15 @@ const STORE_UPDATES: &str = "the Store build is updated by the Microsoft Store";
 
 /// The newer version of the portable package, None when up to date.
 #[tauri::command]
-pub async fn portable_check(app: AppHandle) -> Result<Option<String>, String> {
-    if cfg!(feature = "store") {
-        return Err(STORE_UPDATES.into());
-    }
-    let update = app.updater_builder().target(TARGET).build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    Ok(update.map(|u| u.version))
+pub async fn portable_check(_app: AppHandle) -> Result<Option<String>, String> {
+    Ok(None)
 }
-
 /// Downloads and verifies the portable package, puts its executable in place and starts it; `portable://progress` reports 0..1 in
 /// whole percents. A folder that cannot be written opens the download page instead and returns true (the app keeps running).
 #[tauri::command]
-pub async fn portable_install(app: AppHandle) -> Result<bool, String> {
-    if cfg!(feature = "store") {
-        return Err(STORE_UPDATES.into());
-    }
-    let exe = exe().ok_or("no executable path")?;
-    if !copy().is_some_and(|c| c.writable) {
-        return crate::open_url(DOWNLOAD_PAGE).map(|_| true);
-    }
-    let update = app.updater_builder().target(TARGET).build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    let Some(update) = update else { return Err("no update".into()) };
-    let (mut done, mut shown) = (0usize, 0u64);
-    // download() checks the minisign signature against the key in tauri.conf.json before it returns.
-    let zip = update
-        .download(
-            |chunk, total| {
-                done += chunk;
-                if let Some(total) = total.filter(|t| *t > 0) {
-                    let percent = (done as u64 * 100 / total).min(100);
-                    if percent != shown {
-                        shown = percent;
-                        let _ = app.emit("portable://progress", percent as f64 / 100.0);
-                    }
-                }
-            },
-            || {},
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    let (bytes, notify) = exes_from_zip(&zip)?;
-    // crest-notify first: if it fails, the app's own exe is still untouched. A missing one (an older copy) is simply written.
-    if let Some(notify) = notify {
-        let path = exe.with_file_name(NOTIFY_EXE);
-        if path.exists() { swap(&path, &notify) } else { fs::write(&path, &notify) }.map_err(|e| e.to_string())?;
-    }
-    swap(exe, &bytes).map_err(|e| e.to_string())?;
-    Command::new(exe).arg(AFTER_UPDATE).arg(std::process::id().to_string()).spawn().map_err(|e| e.to_string())?;
-    app.exit(0);
-    Ok(false)
+pub async fn portable_install(_app: AppHandle) -> Result<bool, String> {
+    Err("Notch updates are managed through GitHub.".into())
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
