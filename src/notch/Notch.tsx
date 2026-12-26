@@ -98,7 +98,16 @@ export function Notch() {
   const onOpening = useRef<(() => void) | null>(null);
   const { status, hold, open, close, dismiss, toggle, onPointerEnter, onPointerLeave } = useNotchState(onOpening);
   const focus = focusMode.use();
-  const { tools: toolSettings, display: displaySettings, behavior, closedSize: savedSizes, themes, closed: closedSettings, taskbar } = settings.use();
+  const {
+    tools: toolSettings,
+    display: displaySettings,
+    behavior,
+    closedSize: savedSizes,
+    themes,
+    closed: closedSettings,
+    taskbar,
+    notchLayout,
+  } = settings.use();
   // Resize mode (ClosedResize.tsx): the closed shape shows grips instead of its parts and neither opens nor moves; a grip's drag draws at once.
   const editing = closedEdit.use();
   const liveSize = closedLive.use();
@@ -214,7 +223,25 @@ export function Notch() {
   const extra = sizeExtra.use();
   const extraH = !overridden && extra?.tabId === tab.id ? extra.h : 0;
   const maxH = limits(tab.size, monitorMetrics().height).maxH;
-  const own = overridden ? { w: override.w, h: Math.min(override.h, maxH) } : extraH ? { w: toolSize.w, h: Math.min(toolSize.h + extraH, maxH) } : toolSize;
+  const baseSize =
+  notchLayout.adaptiveSize &&
+  tab.id === "music" &&
+  !behavior.sizes[tab.id]
+    ? {
+        w: notchLayout.mediaWidth,
+        h: notchLayout.mediaHeight,
+      }
+    : toolSize;
+
+  const own = overridden
+    ? {
+        w: override.w,
+        h: Math.min(override.h, maxH),
+      }
+    : {
+        w: baseSize.w,
+        h: Math.min(baseSize.h + extraH, maxH),
+      };
   // Never narrower than the tool bar at full size, where the monitor holds it (#82), with the selected tool's name where it fits,
   // measured again once a font has loaded (textWidth).
   fontEpoch.use();
@@ -351,7 +378,12 @@ export function Notch() {
   monitor.use(); // the span, windowY and the bridge read the monitor's size and work area
   monitors.use(); // with "All monitors" the span is the narrowest one's
   const area = dragArea(), span = sharedSpan(side ? area.height : area.width, side);
-  const closedH = surface === "capsule" ? sizes.capsuleHeight : sizes.notchHeight, scale = contentScale(closedH);
+  const closedH =
+  surface === "capsule"
+    ? notchLayout.pillHeight
+    : sizes.notchHeight;
+
+  const scale = contentScale(closedH);
   // A card brings its own padding (NoticeCard.tsx), so the shape keeps a narrow margin; the privacy dots, when on, keep the row's beside it.
   const dotsOn = usePrivacyDots().length > 0;
   const cardInset = notice && notice.height >= CARD_H && !(showRow && dotsOn) ? CARD_INSET[surface] : undefined;
@@ -359,8 +391,20 @@ export function Notch() {
   // and the row's 30 px, so the shape is just large enough for its icon, bar and text.
   const exact = notice?.exact === true;
   const closedW = exact
-    ? surfaceWidth(surface, notice.width, 0, 1, span)
-    : surfaceWidth(surface, notice?.width ?? (showRow || status === "open" ? rowWidth : 0), surface === "capsule" ? sizes.capsuleWidth : sizes.notchWidth, scale, span, cardInset);
+  ? surfaceWidth(surface, notice.width, 0, 1, span)
+  : surface === "capsule" && !notice && !editing
+    ? Math.min(notchLayout.pillWidth, span)
+    : surfaceWidth(
+        surface,
+        notice?.width ??
+          (showRow || status === "open" ? rowWidth : 0),
+        surface === "capsule"
+          ? notchLayout.pillWidth
+          : sizes.notchWidth,
+        scale,
+        span,
+        cardInset
+      );
   // A notice card (NoticeCard.tsx) is taller than the row: the closed shape grows to it, drawn at the same content scale.
   const shapeH = notice ? (exact ? notice.height : Math.max(closedH, notice.height * scale)) : closedH;
   const [column, setColumn] = useState({ length: 0, width: 0, notice: false });
@@ -384,9 +428,34 @@ export function Notch() {
   const shapeTop = status !== "open" ? (lineShape ? toPageCss(sizes.lineTop, behavior.scale) : notice ? panelTop(capsuleTop, shapeH) : capsuleTop) : bridged ? 0 : panelTop(capsuleTop, size.h);
   const top = (isNative ? 0 : winTop) + shapeTop;
 
-  const shape = lineShape
-    ? lineGeometry(Math.min(sizes.lineLength, span), sizes.lineThickness, sizes.lineTop > 0, !line && status === "peek")
-    : shapeFor(status, surface, closedW, shapeH, size, !bridged, sideSize);
+  const baseShape = lineShape
+  ? lineGeometry(
+      Math.min(sizes.lineLength, span),
+      sizes.lineThickness,
+      sizes.lineTop > 0,
+      !line && status === "peek"
+    )
+  : shapeFor(
+      status,
+      surface,
+      closedW,
+      shapeH,
+      size,
+      !bridged,
+      sideSize
+    );
+
+const shape = !lineShape && surface === "capsule"
+  ? {
+      ...baseShape,
+      r: status === "open"
+        ? notchLayout.panelRadius
+        : notchLayout.pillRadius,
+      rt: status === "open"
+        ? notchLayout.panelRadius
+        : notchLayout.pillRadius,
+    }
+  : baseShape;
   const tightHit = lineShape && !editing;
   // On a side edge the open panel reaches across the screen as far as the page is wide.
   const sticky = useStickyHitZone(status, side ? size.w : size.h, edge);
