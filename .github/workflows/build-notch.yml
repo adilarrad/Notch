@@ -57,13 +57,13 @@ jobs:
             if (-not (Test-Path "$release/$name")) { throw "Missing $name" }
           }
           New-Item -ItemType Directory -Path artifacts | Out-Null
-          ./scripts/portable-package.ps1 -Exe "$release/crest.exe" -Destination artifacts/Crest-Portable-x64.zip
-          Expand-Archive artifacts/Crest-Portable-x64.zip -DestinationPath "$env:RUNNER_TEMP/notch-package-check"
-          foreach ($name in 'Crest.exe', 'crest-notify.exe', 'Crest.portable', 'LICENSE', 'README-portable.txt') {
-            if (-not (Test-Path "$env:RUNNER_TEMP/notch-package-check/Crest/$name")) { throw "Missing portable file $name" }
+          ./scripts/portable-package.ps1 -Exe "$release/crest.exe" -Destination artifacts/Notch-Portable-x64.zip
+          Expand-Archive artifacts/Notch-Portable-x64.zip -DestinationPath "$env:RUNNER_TEMP/notch-package-check"
+          foreach ($name in 'Crest.exe', 'crest-notify.exe', 'Notch.portable', 'LICENSE', 'README-portable.txt') {
+            if (-not (Test-Path "$env:RUNNER_TEMP/	notch-package-check/Notch/$name")) { throw "Missing portable file $name" }
           }
           foreach ($license in Get-ChildItem licenses -File) {
-            if (-not (Test-Path "$env:RUNNER_TEMP/notch-package-check/Crest/licenses/$($license.Name)")) { throw "Missing license $($license.Name)" }
+            if (-not (Test-Path "$env:RUNNER_TEMP/	notch-package-check/Notch/licenses/$($license.Name)")) { throw "Missing license $($license.Name)" }
           }
           $installers = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe")
           if ($installers.Count -ne 1) { throw 'Expected one x64 NSIS installer' }
