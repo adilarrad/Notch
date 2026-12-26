@@ -415,7 +415,11 @@ export function Notch() {
   // viewport stands in for the monitor and the window is only imagined, so the same rules place the panel.
   const workTop = monitorMetrics().workTop;
   const viewH = window.innerHeight / viewZoom(), viewW = window.innerWidth / viewZoom();
-  const capY = capsuleY(drag.y, sizes.capsuleHeight, isNative ? monitorMetrics().height : viewH);
+  const capY = capsuleY(
+  drag.y,
+  notchLayout.pillHeight,
+  isNative ? monitorMetrics().height : viewH
+);
   const bridged = hasBridge(style, capY, workTop);
   // The capsule a line previews floats below the edge where the pointer is: its hit zone reaches up to the edge, as a bridged capsule's does,
   // or the pointer would leave it as it comes and the line would come back under the pointer, over and over.
@@ -458,6 +462,25 @@ const shape = !lineShape && surface === "capsule"
     }
   : baseShape;
   const tightHit = lineShape && !editing;
+  const anchored =
+  !isNative &&
+  style === "capsule" &&
+  !lineShape &&
+  !editing;
+
+const anchor = notchLayout.anchor;
+
+const anchorX = anchor.endsWith("-left")
+  ? 0
+  : anchor.endsWith("-right")
+    ? 1
+    : 0.5;
+
+const anchorY = anchor.startsWith("top-")
+  ? 0
+  : anchor.startsWith("bottom-")
+    ? 1
+    : 0.5;
   // On a side edge the open panel reaches across the screen as far as the page is wide.
   const sticky = useStickyHitZone(status, side ? size.w : size.h, edge);
   // Hidden with nothing to show, the notch draws nothing (display.rs `sync` waits for that frame before hiding the window).
@@ -800,7 +823,27 @@ const shape = !lineShape && surface === "capsule"
         // Closed, nothing below the shape: tab close buttons and title bars sit right there (#181). Open, the margin keeps a small overshoot from closing it.
         className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : status === "open" ? "px-4 pb-3" : "px-4"}`}
         // Bridged, the strip up to the screen edge is part of the zone (pushing the pointer up opens it); floating, only the capsule is (CollapsedHover.cs).
-        style={{ minHeight: sticky.minHeight, cursor: drag.dragging ? "grabbing" : undefined, paddingTop: reachEdge ? topValue : 0, marginTop: reachEdge ? 0 : topValue }}
+        style={
+  anchored
+    ? {
+        position: "absolute",
+        left: `calc(50% + ${
+          (anchorX - 0.5) *
+          Math.min(notchLayout.pillWidth, span)
+        }px)`,
+        top: capY + anchorY * notchLayout.pillHeight,
+        translate: `${-anchorX * 100}% ${-anchorY * 100}%`,
+        padding: 0,
+        minHeight: 0,
+        cursor: drag.dragging ? "grabbing" : undefined,
+      }
+    : {
+        minHeight: sticky.minHeight,
+        cursor: drag.dragging ? "grabbing" : undefined,
+        paddingTop: reachEdge ? topValue : 0,
+        marginTop: reachEdge ? 0 : topValue,
+      }
+}
         onPointerMove={(e) => {
           visited();
           sticky.onPointerMove(e);
