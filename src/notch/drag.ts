@@ -186,7 +186,7 @@ export function useDragToMove(status: NotchStatus, shape: () => { w: number; h: 
           m.width,
           m.height,
           { top: m.workTop, height: m.workHeight },
-          false
+          settings.get().notchLayout.snapping
         );
         current = { offset: Math.round(c.x - left), y: Math.round(c.y), dock: from.dock };
       } else {
