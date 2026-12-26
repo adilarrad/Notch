@@ -5,6 +5,18 @@
 export const CAPSULE = { gap: 5, snapReach: 12, bridgeMax: 20, windowH: 560, panelLift: 6 } as const;
 
 type Style = "notch" | "capsule" | "line";
+export type ExpansionAnchor =
+  | "top-left"
+  | "top-center"
+  | "top-right"
+  | "center-left"
+  | "center"
+  | "center-right"
+  | "bottom-left"
+  | "bottom-center"
+  | "bottom-right";
+
+export const DEFAULT_EXPANSION_ANCHOR: ExpansionAnchor = "bottom-left";
 /** The monitor's work area, from the monitor's top edge. */
 export interface WorkArea { top: number; height: number }
 
@@ -65,4 +77,37 @@ export function snapCapsule(x: number, y: number, w: number, h: number, monitorW
 /** The panel's top inside the window: from the capsule's top, moved up as far as it takes to fit (0 for a panel taller than the window). */
 export function panelTop(capsuleTopInWindow: number, panelH: number): number {
   return clamp(Number.isFinite(capsuleTopInWindow) ? capsuleTopInWindow : 0, 0, Math.max(0, CAPSULE.windowH - safe(panelH)));
+}
+/**
+ * Returns the expanded panel position relative to
+ * the collapsed capsule while preserving its anchor.
+ */
+export function anchoredPanelPosition(
+  capsuleX: number,
+  capsuleY: number,
+  capsuleW: number,
+  capsuleH: number,
+  panelW: number,
+  panelH: number,
+  anchor: ExpansionAnchor = DEFAULT_EXPANSION_ANCHOR,
+): { x: number; y: number } {
+  const dw = safe(panelW) - safe(capsuleW);
+  const dh = safe(panelH) - safe(capsuleH);
+
+  const horizontal = anchor.endsWith("-left")
+    ? 0
+    : anchor.endsWith("-right")
+      ? 1
+      : 0.5;
+
+  const vertical = anchor.startsWith("top-")
+    ? 0
+    : anchor.startsWith("bottom-")
+      ? 1
+      : 0.5;
+
+  return {
+    x: capsuleX - dw * horizontal,
+    y: capsuleY - dh * vertical,
+  };
 }
