@@ -178,7 +178,16 @@ export function useDragToMove(status: NotchStatus, shape: () => { w: number; h: 
       const m = dragArea();
       if (capsule) {
         const size = shape(), left = m.width / 2 - size.w / 2;
-        const c = snapCapsule(left + from.offset + dx, from.y + dy, size.w, size.h, m.width, m.height, { top: m.workTop, height: m.workHeight });
+        const c = snapCapsule(
+          left + from.offset + dx,
+          from.y + dy,
+          size.w,
+          size.h,
+          m.width,
+          m.height,
+          { top: m.workTop, height: m.workHeight },
+          false
+        );
         current = { offset: Math.round(c.x - left), y: Math.round(c.y), dock: from.dock };
       } else {
         const p = { x: grab.x + dx, y: grab.y + dy }, work = workOf(m), open = status === "open";
