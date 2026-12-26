@@ -25,11 +25,11 @@ import {
   type Work,
 } from "./edge";
 import { windowAlong } from "./collapsed";
-import { closedLive } from "./ClosedResize";
+import { closedEdit, closedLive } from "./ClosedResize";
 import { focusMode } from "./focus";
 import { spotFor } from "./follow";
 import { roomMonitors, roomReach } from "./room";
-import { noWinApis } from "../platform/native";
+import { isNative, noWinApis } from "../platform/native";
 import { monitorMetrics, monitors, placedMonitor, reloadMonitor, sharedSpan } from "./monitor";
 import { viewZoom } from "./viewZoom";
 import { holdOpen, type NotchStatus } from "./useNotchState";
@@ -38,6 +38,9 @@ import { holdOpen, type NotchStatus } from "./useNotchState";
 const THRESHOLD = 6;
 /** The notch snaps to the center when close to it. */
 const SNAP = 24;
+
+/** Enable only after Notch.tsx renders using the same native window coordinates. */
+export const NATIVE_FLOATING_ENABLED: boolean = false;
 
 /**
  * display.offset and display.y are saved at 100 % scale; the page works in CSS px of the current scale. Windows' Text size is not taken
@@ -55,6 +58,13 @@ export function shownStyle(s = settings.get()): Style {
 /** The edge in use: the notch and the line hang from the chosen one, the capsule always floats on the top frame. */
 export const edgeOf = (style: Style, dock: Dock): Edge => (style === "capsule" ? "top" : dock.edge);
 
+/** Shared activation predicate for the native display service and renderer. */
+export function nativeFloatingActive(s = settings.get()): boolean {
+  return NATIVE_FLOATING_ENABLED && isNative && !noWinApis &&
+    shownStyle(s) === "capsule" && s.display.monitorMode === "chosen" &&
+    !closedEdit.get() && !s.themes.glass && !s.closed.pet.id;
+}
+
 type Metrics = ReturnType<typeof monitorMetrics>;
 const workOf = (m: Metrics): Work => ({ x: m.workLeft, y: m.workTop, width: m.workWidth, height: m.workHeight });
 export function floatingLayout(
@@ -67,16 +77,18 @@ export function floatingLayout(
   const clamp = (v: number, min: number, max: number) =>
     Math.min(Math.max(min, max), Math.max(min, v));
 
-  const w = Math.min(layout.pillWidth, m.width);
-  const h = Math.min(layout.pillHeight, m.height);
+  const width = Number.isFinite(m.width) ? Math.max(1, m.width) : 1;
+  const height = Number.isFinite(m.height) ? Math.max(1, m.height) : 1;
+  const w = Math.min(layout.pillWidth, width);
+  const h = Math.min(layout.pillHeight, height);
 
   const pill = {
     x: clamp(
-      (m.width - w) / 2 + offset,
+      (width - w) / 2 + (Number.isFinite(offset) ? offset : 0),
       0,
-      m.width - w
+      width - w
     ),
-    y: clamp(y, 0, m.height - h),
+    y: clamp(Number.isFinite(y) ? y : 0, 0, height - h),
     w,
     h,
   };
@@ -101,13 +113,13 @@ export function floatingLayout(
   const maxW = Math.min(
     PANEL_MAX.w,
     ax > 0 ? fixedX / ax : Infinity,
-    ax < 1 ? (m.width - fixedX) / (1 - ax) : Infinity
+    ax < 1 ? (width - fixedX) / (1 - ax) : Infinity
   );
 
   const maxH = Math.min(
     PANEL_MAX.h,
     ay > 0 ? fixedY / ay : Infinity,
-    ay < 1 ? (m.height - fixedY) / (1 - ay) : Infinity
+    ay < 1 ? (height - fixedY) / (1 - ay) : Infinity
   );
 
   const capacity = {
@@ -131,11 +143,11 @@ export function dockLine(dock = settings.get().dock, style = shownStyle(), m: Me
 export function windowY(y = pageCss(settings.get().display.y)): number {
   const s = settings.get(), m = monitorMetrics();
   const top = windowYFor(
-  shownStyle(s),
-  capsuleY(y, s.notchLayout.pillHeight, m.height),
-  m.height,
-  m.workTop
-);
+    shownStyle(s),
+    capsuleY(y, s.notchLayout.pillHeight, m.height),
+    m.height,
+    m.workTop
+  );
   return Number.isFinite(top) ? top : 0;
 }
 
@@ -165,6 +177,7 @@ export const placementKey = () => {
     layout.anchor,
     layout.pillWidth,
     layout.pillHeight,
+    nativeFloatingActive(s) ? JSON.stringify(floatingLayout().window) : "legacy",
     all,
   ].join("|");
 };
@@ -196,16 +209,23 @@ export function applyDisplay(offset = pageCss(settings.get().display.offset), y?
   const s = settings.get(), b = s.behavior, style = shownStyle(s), edge = edgeOf(style, dock), mode = s.display.monitorMode;
   const capsuleTop = y ?? pageCss(s.display.y);
 
-const spot = (m: Metrics) =>
-  spotFor(
-    m,
-    dock,
-    style,
-    capsuleTop,
-    s.notchLayout.pillHeight,
-    stale
-  );
-  const here = spot(monitorMetrics());
+  const spot = (m: Metrics) =>
+    spotFor(m, dock, style, capsuleTop, s.notchLayout.pillHeight, stale);
+  const metrics = monitorMetrics();
+  const here = spot(metrics);
+  // During a scale handoff, convert old monitor metrics into new CSS px.
+  const factor = Number.isFinite(stale) && stale > 0 ? stale : 1;
+  const floating = nativeFloatingActive(s)
+    ? floatingLayout(offset, capsuleTop, {
+        ...metrics,
+        width: metrics.width / factor,
+        height: metrics.height / factor,
+        workLeft: metrics.workLeft / factor,
+        workTop: metrics.workTop / factor,
+        workWidth: metrics.workWidth / factor,
+        workHeight: metrics.workHeight / factor,
+      })
+    : null;
   // With "all" each monitor's copy hangs from that monitor's own edge and taskbar.
   const spots = mode === "all" ? monitors.get().map((m) => ({ monitor: m.name, ...spot(m) })) : [];
   display.apply({
@@ -214,9 +234,9 @@ const spot = (m: Metrics) =>
     monitorBehavior: s.display.monitorBehavior,
     spots,
     offset,
-    floating: false,
-capsuleWidth: s.notchLayout.pillWidth,
-floatingRect: null,
+    floating: floating !== null,
+    capsuleWidth: s.notchLayout.pillWidth,
+    floatingRect: floating?.window ?? null,
     y: here.y,
     gaming: gamingKeepsVisible(s.gaming.mode, s.display.monitorMode === "all" ? "fullscreen" : s.gaming.monitor),
     rules: { ...b.rules, apps: b.apps },
@@ -296,12 +316,11 @@ export function useDragToMove(status: NotchStatus, _shape: () => { w: number; h:
       if (capsule) {
         const layout = settings.get().notchLayout;
 
-const size = {
-  w: Math.min(layout.pillWidth, m.width),
-  h: Math.min(layout.pillHeight, m.height),
-};
-
-const left = m.width / 2 - size.w / 2;
+        const size = {
+          w: Math.min(layout.pillWidth, m.width),
+          h: Math.min(layout.pillHeight, m.height),
+        };
+        const left = m.width / 2 - size.w / 2;
         const c = snapCapsule(
           left + from.offset + dx,
           from.y + dy,
@@ -332,12 +351,14 @@ const left = m.width / 2 - size.w / 2;
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       if (!moved.current) return;
+      cancelAnimationFrame(frame);
       holdOpen(false);
       // Back to 100 % units; the notch only moves along its edge, so its y is left as saved.
       updateSettings((cur) => ({
         display: { ...cur.display, offset: toSaved(current.offset, scale), y: capsule ? toSaved(current.y, scale) : cur.display.y },
         dock: current.dock,
       }));
+      applyDisplay(current.offset, current.y, current.dock);
       setLive(null);
       // The click right after releasing shouldn't open anything.
       setTimeout(() => (moved.current = false), 0);
