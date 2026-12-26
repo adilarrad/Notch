@@ -1,5 +1,9 @@
 import { createStore, setAside } from "../lib/store";
 import type { LinePeek } from "../notch/preview";
+import {
+  DEFAULT_EXPANSION_ANCHOR,
+  type ExpansionAnchor,
+} from "../notch/capsule";
 import { isMac, isLinux, noWinApis } from "../platform/native";
 import { isLanguage, type LanguageSetting } from "../i18n/core";
 import type { AlarmDuration, AlarmSound } from "../lib/sound";
@@ -40,8 +44,31 @@ export interface AskProviderConfig {
   /** Only for "custom": OpenAI-compatible base, e.g. https://…/v1 */
   baseUrl: string;
 }
+export interface NotchLayoutSettings {
+  anchor: ExpansionAnchor;
+  snapping: boolean;
+  adaptiveSize: boolean;
+  pillWidth: number;
+  pillHeight: number;
+  pillRadius: number;
+  panelRadius: number;
+  mediaWidth: number;
+  mediaHeight: number;
+}
 
+export const NOTCH_LAYOUT_DEFAULTS: NotchLayoutSettings = {
+  anchor: DEFAULT_EXPANSION_ANCHOR,
+  snapping: false,
+  adaptiveSize: true,
+  pillWidth: 220,
+  pillHeight: 44,
+  pillRadius: 12,
+  panelRadius: 24,
+  mediaWidth: 720,
+  mediaHeight: 240,
+};
 export interface Settings {
+  notchLayout: NotchLayoutSettings;
   /** Open on hover or only on click. */
   openMode: "hover" | "click";
   hoverDelay: "fast" | "normal" | "patient";
@@ -232,6 +259,7 @@ export interface Settings {
 }
 
 const defaults: Settings = {
+  notchLayout: NOTCH_LAYOUT_DEFAULTS,
   openMode: "hover",
   hoverDelay: "normal",
   fullscreenOpen: "normal",
@@ -252,7 +280,7 @@ const defaults: Settings = {
   },
   weather: null,
   rainRadius: 15,
-  display: { visibility: "always", monitor: null, monitorMode: "chosen", monitorBehavior: "independent", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", linePeek: "line", lineColor: "notch", keepMotion: false, bounce: true, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
+  display: { visibility: "always", monitor: null, monitorMode: "chosen", monitorBehavior: "independent", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "capsule", linePeek: "line", lineColor: "notch", keepMotion: false, bounce: true, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
   closed: CLOSED_DEFAULTS,
   closedSize: CLOSED_SIZE_DEFAULTS,
   gaming: { mode: "off", monitor: "fullscreen" },
@@ -313,7 +341,51 @@ const defaults: Settings = {
   files: { outDir: "" },
   pomelo: { wheel: false },
 };
+function normalizeNotchLayout(
+  value?: Partial<NotchLayoutSettings> | null
+): NotchLayoutSettings {
+  const d = NOTCH_LAYOUT_DEFAULTS;
 
+  const anchors: ExpansionAnchor[] = [
+    "top-left",
+    "top-center",
+    "top-right",
+    "center-left",
+    "center",
+    "center-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+  ];
+
+  const number = (
+    v: unknown,
+    fallback: number,
+    min: number,
+    max: number
+  ): number =>
+    typeof v === "number" && Number.isFinite(v)
+      ? Math.min(max, Math.max(min, Math.round(v)))
+      : fallback;
+
+  return {
+    anchor:
+      value?.anchor && anchors.includes(value.anchor)
+        ? value.anchor
+        : d.anchor,
+
+    snapping: value?.snapping === true,
+    adaptiveSize: value?.adaptiveSize !== false,
+
+    pillWidth: number(value?.pillWidth, d.pillWidth, 120, 600),
+    pillHeight: number(value?.pillHeight, d.pillHeight, 24, 100),
+    pillRadius: number(value?.pillRadius, d.pillRadius, 0, 50),
+    panelRadius: number(value?.panelRadius, d.panelRadius, 0, 64),
+
+    mediaWidth: number(value?.mediaWidth, d.mediaWidth, 320, 1600),
+    mediaHeight: number(value?.mediaHeight, d.mediaHeight, 120, 1000),
+  };
+}
 /** °F and 12 h where the Windows region uses them (US & co.), otherwise °C and 24 h. */
 function regionUnits(): Settings["units"] {
   const loc = navigator.language || "en-US";
@@ -381,6 +453,7 @@ function migrate({ language: _old, fullscreenClick: legacyFullscreenClick, ...s 
   return besideBar({
     ...defaults,
     ...s,
+    notchLayout: normalizeNotchLayout(s.notchLayout),
     // The old `language` was forced to English, never a choice: those settings start from the system language.
     lang: s.lang === "system" || isLanguage(s.lang) ? s.lang : "system",
     fullscreenOpen: normalizeFullscreenOpen(s.fullscreenOpen, legacyFullscreenClick),
@@ -483,4 +556,14 @@ export function updateAsk(provider: AskProvider, patch: Partial<AskProviderConfi
 
 export function updateSettings(patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) {
   settings.set((s) => besideBar({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
+}
+export function updateNotchLayout(
+  patch: Partial<NotchLayoutSettings>
+) {
+  updateSettings((s) => ({
+    notchLayout: normalizeNotchLayout({
+      ...s.notchLayout,
+      ...patch,
+    }),
+  }));
 }
