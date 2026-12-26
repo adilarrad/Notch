@@ -168,7 +168,7 @@ use windows::ApplicationModel::{StartupTask, StartupTaskState};
 
 /// The TaskId in the manifest.
 #[cfg(feature = "store")]
-const TASK: &str = "CrestStartup";
+const TASK: &str = "NotchStartup";
 
 /// Shown (translated) when Windows keeps the task off: the user or a policy switched it off, and no app can override that.
 #[cfg(feature = "store")]
