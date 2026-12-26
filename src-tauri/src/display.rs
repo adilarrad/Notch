@@ -125,10 +125,7 @@ impl DisplayState {
     }
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Config {
-    /// Explicit floating window geometry in monitor-relative CSS px.
+/// Explicit floating window geometry in monitor-relative CSS px.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct FloatingRect {
     x: f64,
@@ -148,7 +145,10 @@ impl FloatingRect {
             && self.h <= 8060.0
     }
 }
-    /// Monitor name ("\\.\DISPLAY2"); None = primary monitor.
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {    /// Monitor name ("\\.\DISPLAY2"); None = primary monitor.
     pub(crate) monitor: Option<String>,
     /// "follow" (the notch goes where the pointer is) or "all" (a mirror on every other monitor); empty = the chosen monitor.
     #[serde(default)]
