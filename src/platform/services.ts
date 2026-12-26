@@ -544,6 +544,11 @@ export const display = {
     monitorBehavior?: string;
     spots?: { monitor: string; line: number; y: number }[];
     offset: number;
+        /** Enable independent floating capsule placement. */
+    floating?: boolean;
+
+    /** Collapsed capsule width in CSS px. */
+    capsuleWidth?: number;
     y?: number;
     gaming: boolean;
     rules: RulesPayload;
