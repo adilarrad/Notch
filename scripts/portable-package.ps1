@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Destination,
     [string]$Notify = (Join-Path (Split-Path -Parent $Exe) 'crest-notify.exe'),
-    [string]$Folder = 'Crest'
+    [string]$Folder = 'Notch'
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
@@ -53,7 +53,7 @@ try {
         $name = if ($file.Name -eq 'LICENSE') { 'LICENSE' } else { "licenses/$($file.Name)" }
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, "$Folder/$name", [IO.Compression.CompressionLevel]::Optimal)
     }
-    foreach ($entry in @(@{ Name = 'Crest.portable'; Text = $marker }, @{ Name = 'README-portable.txt'; Text = $readme -replace "`r?`n", "`r`n" })) {
+    foreach ($entry in @(@{ Name = 'Notch.portable'; Text = $marker }, @{ Name = 'README-portable.txt'; Text = $readme -replace "`r?`n", "`r`n" })) {
         $writer = [IO.StreamWriter]::new($zip.CreateEntry("$Folder/$($entry.Name)").Open(), [Text.UTF8Encoding]::new($false))
         try { $writer.Write($entry.Text) } finally { $writer.Dispose() }
     }
