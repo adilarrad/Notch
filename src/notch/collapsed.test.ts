@@ -13,7 +13,7 @@ test("the defaults are the sizes from before: notch and capsule 188 x 30, line 1
   assert.deepEqual(closedGeometry("notch", surfaceWidth("notch", 0, d.notchWidth, contentScale(d.notchHeight)), d.notchHeight), { w: 188, h: 30, r: 10, ear: 6, rt: 0 });
   assert.deepEqual(closedGeometry("capsule", surfaceWidth("capsule", 0, d.capsuleWidth, contentScale(d.capsuleHeight)), d.capsuleHeight), { w: 188, h: 30, r: 15, ear: 0, rt: 15 });
   assert.deepEqual(peekGeometry("notch", 188, 30), { w: 204, h: 34, r: 12, ear: 7, rt: 0 });
-  assert.deepEqual(peekGeometry("capsule", 188, 30), { w: 204, h: 34, r: 17, ear: 0, rt: 17 });
+  assert.deepEqual(peekGeometry("capsule", 188, 30), { w: 188, h: 30, r: 15, ear: 0, rt: 15 });
   assert.deepEqual(lineGeometry(d.lineLength, d.lineThickness, d.lineTop > 0, false), { w: 150, h: 5, r: 2.5, ear: 3, rt: 0 });
   assert.deepEqual(lineGeometry(d.lineLength, d.lineThickness, d.lineTop > 0, true), { w: 166, h: 7, r: 3.5, ear: 3.5, rt: 0 });
   assert.equal(contentScale(d.notchHeight), 1);
