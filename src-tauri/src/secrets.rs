@@ -19,11 +19,10 @@ use windows::Win32::Security::Credentials::{
 /// Allowed names, so the frontend can't create arbitrary entries.
 const ALLOWED: &[&str] = &["t212.key", "t212.secret", "ai.anthropic", "ai.openai", "ai.openrouter", "ai.gemini", "ai.custom", "translate.deepl", "discord.secret", "discord.token", "usage.deepseek", "usage.zai", "usage.claude-web", "github.token", "stripe.key", "cloudflare.token", "kraken.key", "kraken.secret", "coinbase.key", "coinbase.secret", "binance.key", "binance.secret", "bitpanda.key", "etoro.key", "etoro.user", "ibkr.token", "ibkr.query"];
 
-const PREFIX: &str = "Crest/";
+const PREFIX: &str = "io.github.adilarrad.notch/";
 /// Shared with L4-Notchbar, only ever read (and only by `migrate_legacy`).
 const LEGACY_PREFIX: &str = "Notch/";
-/// In the app data folder: the one-time copy from the legacy prefix has run.
-const MIGRATED_MARKER: &str = "credentials-migrated";
+
 
 /// Calendar sources keep their ICS link or CalDAV password as `calendar.<source id>` (src-tauri/src/calendar.rs).
 fn calendar_name(name: &str) -> bool {
@@ -77,7 +76,7 @@ fn delete_target(target: &str) {
 }
 
 #[cfg(target_os = "macos")]
-const SERVICE: &str = "Crest";
+const SERVICE: &str = "io.github.adilarrad.notch";
 
 #[cfg(target_os = "macos")]
 fn read_target(target: &str) -> Option<String> {
@@ -116,31 +115,10 @@ pub fn read(name: &str) -> Option<String> {
 
 /// Copies "Notch/<name>" to "Crest/<name>" where Crest has none yet, once per install
 /// (the marker keeps a key deleted in Crest from coming back). The originals stay.
-pub fn migrate_legacy(data_dir: &Path) {
-    // L4-Notchbar is a Windows and Mac app: there is nothing to copy on Linux, and each lookup is a call to the secret service.
-    if cfg!(target_os = "linux") {
-        return;
-    }
-    let marker = data_dir.join(MIGRATED_MARKER);
-    if marker.exists() {
-        return;
-    }
-    for name in ALLOWED {
-        let (Ok(new), Ok(old)) = (target_name(name), legacy_target_name(name)) else { continue };
-        if read_target(&new).is_some() {
-            continue;
-        }
-        if let Some(value) = read_target(&old) {
-            // A failed copy is retried on the next start.
-            if write_target(&new, &value).is_err() {
-                return;
-            }
-        }
-    }
-    let _ = std::fs::create_dir_all(data_dir);
-    let _ = std::fs::write(marker, "");
+pub fn migrate_legacy(_data_dir: &Path) {
+    // Notch uses independent credentials.
+    // Do not import credentials from other applications.
 }
-
 #[tauri::command]
 pub fn secret_set(name: String, value: String) -> Result<(), String> {
     let target = target_name(&name)?;
@@ -167,9 +145,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn targets_use_the_crest_prefix() {
-        assert_eq!(target_name("ai.openai").unwrap(), "Crest/ai.openai");
-        assert_eq!(target_name("discord.token").unwrap(), "Crest/discord.token");
+    fn targets_use_the_notch_prefix() {
+        assert_eq!(target_name("ai.openai").unwrap(), "io.github.adilarrad.notch/ai.openai");
+        assert_eq!(target_name("discord.token").unwrap(), "io.github.adilarrad.notch/discord.token");
     }
 
     #[test]
@@ -182,7 +160,7 @@ mod tests {
         assert!(target_name("ai.other").is_err());
         assert!(legacy_target_name("Notch/ai.openai").is_err());
         assert!(target_name("").is_err());
-        assert_eq!(target_name("calendar.k3x9a").unwrap(), "Crest/calendar.k3x9a");
+        assert_eq!(target_name("calendar.k3x9a").unwrap(), "io.github.adilarrad.notch/calendar.k3x9a");
         assert!(target_name("calendar.").is_err());
         assert!(target_name("calendar.A/b").is_err());
     }
