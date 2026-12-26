@@ -3,9 +3,27 @@ import { display } from "../platform/services";
 import { barEdge, settings, updateSettings } from "../settings/store";
 import { gamingKeepsVisible } from "../features/system/gamingRules";
 import { effectiveIdleStyle } from "../features/window/store";
-import { toPageCss, toSaved } from "../features/window/panelSize";
+import {
+  PANEL_MAX,
+  toPageCss,
+  toSaved,
+} from "../features/window/panelSize";
 import { capsuleY, snapCapsule, windowYFor } from "./capsule";
-import { across, alongOf, anchorAt, edgeLine, frameFor, nearestEdge, pointToScreen, pointerIn, span, type Dock, type Edge, type Work } from "./edge";
+import {
+  across,
+  alongOf,
+  anchorAt,
+  edgeLine,
+  floatingPlacement,
+  frameFor,
+  nearestEdge,
+  pointToScreen,
+  pointerIn,
+  span,
+  type Dock,
+  type Edge,
+  type Work,
+} from "./edge";
 import { windowAlong } from "./collapsed";
 import { closedLive } from "./ClosedResize";
 import { focusMode } from "./focus";
@@ -39,6 +57,70 @@ export const edgeOf = (style: Style, dock: Dock): Edge => (style === "capsule" ?
 
 type Metrics = ReturnType<typeof monitorMetrics>;
 const workOf = (m: Metrics): Work => ({ x: m.workLeft, y: m.workTop, width: m.workWidth, height: m.workHeight });
+export function floatingLayout(
+  offset = pageCss(settings.get().display.offset),
+  y = pageCss(settings.get().display.y),
+  m: Metrics = monitorMetrics()
+) {
+  const layout = settings.get().notchLayout;
+
+  const clamp = (v: number, min: number, max: number) =>
+    Math.min(Math.max(min, max), Math.max(min, v));
+
+  const w = Math.min(layout.pillWidth, m.width);
+  const h = Math.min(layout.pillHeight, m.height);
+
+  const pill = {
+    x: clamp(
+      (m.width - w) / 2 + offset,
+      0,
+      m.width - w
+    ),
+    y: clamp(y, 0, m.height - h),
+    w,
+    h,
+  };
+
+  const anchor = layout.anchor;
+
+  const ax = anchor.endsWith("-left")
+    ? 0
+    : anchor.endsWith("-right")
+      ? 1
+      : 0.5;
+
+  const ay = anchor.startsWith("top-")
+    ? 0
+    : anchor.startsWith("bottom-")
+      ? 1
+      : 0.5;
+
+  const fixedX = pill.x + pill.w * ax;
+  const fixedY = pill.y + pill.h * ay;
+
+  const maxW = Math.min(
+    PANEL_MAX.w,
+    ax > 0 ? fixedX / ax : Infinity,
+    ax < 1 ? (m.width - fixedX) / (1 - ax) : Infinity
+  );
+
+  const maxH = Math.min(
+    PANEL_MAX.h,
+    ay > 0 ? fixedY / ay : Infinity,
+    ay < 1 ? (m.height - fixedY) / (1 - ay) : Infinity
+  );
+
+  const capacity = {
+    w: Math.max(w, Math.floor(maxW)),
+    h: Math.max(h, Math.floor(maxH)),
+  };
+
+  return {
+    ...floatingPlacement(pill, capacity, anchor),
+    capacity,
+    anchor,
+  };
+}
 
 /** Where the frame of the notch's edge starts on its monitor (CSS px from its top or left); 0 for the capsule. */
 export function dockLine(dock = settings.get().dock, style = shownStyle(), m: Metrics = monitorMetrics()): number {
@@ -133,7 +215,8 @@ const spot = (m: Metrics) =>
     spots,
     offset,
     floating: false,
-    capsuleWidth: s.notchLayout.pillWidth,
+capsuleWidth: s.notchLayout.pillWidth,
+floatingRect: null,
     y: here.y,
     gaming: gamingKeepsVisible(s.gaming.mode, s.display.monitorMode === "all" ? "fullscreen" : s.gaming.monitor),
     rules: { ...b.rules, apps: b.apps },
