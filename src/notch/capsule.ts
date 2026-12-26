@@ -58,11 +58,14 @@ function nearest(value: number, places: Place[]): Place | null {
 }
 
 /** The capsule's top-left corner for the corner the pointer asks for. guideX is the vertical line its centre is held on, guideY the horizontal line its middle or one of its edges is held at; null where nothing holds it that way (a side needs no guide, the edge is the guide). */
-export function snapCapsule(x: number, y: number, w: number, h: number, monitorW: number, monitorH: number, work: WorkArea): { x: number; y: number; guideX: number | null; guideY: number | null } {
+export function snapCapsule(x: number, y: number, w: number, h: number, monitorW: number, monitorH: number, work: WorkArea, snapping = true): { x: number; y: number; guideX: number | null; guideY: number | null } {
   w = safe(w); h = safe(h);
   const mw = safe(monitorW), mh = safe(monitorH), top = safe(work.top), wb = top + safe(work.height), right = Math.max(0, mw - w), bottom = Math.max(top, mh - h), gap = CAPSULE.gap;
   x = clamp(Number.isFinite(x) ? x : 0, 0, right);
   y = clamp(Number.isFinite(y) ? y : top, top, bottom);
+  if (!snapping) {
+    return { x, y, guideX: null, guideY: null };
+  }
   let guideX: number | null = null, guideY: number | null = null;
   const sx = nearest(x, [[mw / 2 - w / 2, mw / 2], [gap, null], [right - gap, null]]);
   if (sx) { x = clamp(sx[0], 0, right); guideX = sx[1]; }
