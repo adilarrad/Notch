@@ -549,6 +549,13 @@ export const display = {
 
     /** Collapsed capsule width in CSS px. */
     capsuleWidth?: number;
+    /** Explicit floating window bounds in monitor-relative CSS px. */
+floatingRect?: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} | null;
     y?: number;
     gaming: boolean;
     rules: RulesPayload;
