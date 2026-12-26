@@ -143,6 +143,13 @@ pub struct Config {
     /// Horizontal offset from the center in CSS px.
     #[serde(default)]
     offset: f64,
+    /// Whether the window hosts a freely positioned capsule.
+    #[serde(default)]
+    floating: bool,
+    
+    /// Width of the collapsed floating capsule in CSS px.
+    #[serde(default)]
+    capsule_width: f64,
     /// Window top below the monitor's top edge in CSS px (the frontend computes it).
     #[serde(default)]
     y: f64,
@@ -204,6 +211,8 @@ impl Default for Config {
             monitor_behavior: String::new(),
             spots: Vec::new(),
             offset: 0.0,
+            floating: false,
+            capsule_width: 220.0,
             y: 0.0,
             gaming: false,
             rules: Rules::default(),
@@ -321,7 +330,14 @@ pub fn display_apply(mut config: Config, window: WebviewWindow, state: State<'_,
     let (moved, zoomed, mirrored, behind) = {
         let cur = state.config.lock().unwrap();
         (
-            cur.monitor != config.monitor || cur.offset != config.offset || cur.y != config.y || cur.edge != config.edge || cur.line != config.line || cur.along != config.along,
+            cur.monitor != config.monitor
+    || cur.offset != config.offset
+    || cur.y != config.y
+    || cur.edge != config.edge
+    || cur.line != config.line
+    || cur.along != config.along
+    || cur.floating != config.floating
+    || cur.capsule_width != config.capsule_width,
             cur.zoom != config.zoom,
             cur.mode != config.mode || cur.spots != config.spots,
             cur.behind != config.behind,
@@ -855,7 +871,24 @@ pub(crate) fn put(window: &WebviewWindow, wanted: Option<&str>, c: &Config, line
     let Some(monitor) = monitor else { return Ok(()) };
     let logical = if side { (SIDE_DEPTH * zoom, along * zoom) } else { (along * zoom, DEPTH * zoom) };
     let monitor_px = (monitor.size().width as i32, monitor.size().height as i32);
-    let at = Placement { edge, offset, y, line, keep: kept_along(along), scale: monitor.scale_factor() * zoom };
+    let keep = if c.floating && !side && edge != "bottom" {
+    if c.capsule_width.is_finite() {
+        c.capsule_width.clamp(120.0, 600.0)
+    } else {
+        220.0
+    }
+} else {
+    kept_along(along)
+};
+
+let at = Placement {
+    edge,
+    offset,
+    y,
+    line,
+    keep,
+    scale: monitor.scale_factor() * zoom,
+};
     let move_to = |size| {
         let (x, top) = at.position(monitor_px, size);
         window.set_position(PhysicalPosition::new(monitor.position().x + x, monitor.position().y + top))
