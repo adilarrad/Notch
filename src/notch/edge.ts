@@ -7,6 +7,10 @@
 // Pure (no DOM, no React). CSS px, relative to the monitor's top-left corner (screen) or to the frame's origin (frame).
 
 export type Edge = "top" | "bottom" | "left" | "right";
+import {
+  anchoredPanelPosition,
+  type ExpansionAnchor,
+} from "./capsule";
 /** What the notch hangs from: the screen's edge (over a taskbar there) or the taskbar's inner edge; auto = the screen on top, the taskbar elsewhere. */
 export type Anchor = "auto" | "screen" | "taskbar";
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -21,7 +25,76 @@ export const WINDOW = { along: 760, depth: 560, sideDepth: 760 } as const;
 
 const fin = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export interface FloatingPlacement {
+  window: Rect;
+  pill: Rect;
+  panel: Rect;
+}
 
+export function floatingPlacement(
+  pill: Rect,
+  panelSize: { w: number; h: number },
+  anchor: ExpansionAnchor,
+  margin = 32
+): FloatingPlacement {
+  const position = anchoredPanelPosition(
+    pill.x,
+    pill.y,
+    pill.w,
+    pill.h,
+    panelSize.w,
+    panelSize.h,
+    anchor
+  );
+
+  const panel: Rect = {
+    x: position.x,
+    y: position.y,
+    w: panelSize.w,
+    h: panelSize.h,
+  };
+
+  const left = Math.floor(
+    Math.min(pill.x, panel.x) - margin
+  );
+
+  const top = Math.floor(
+    Math.min(pill.y, panel.y) - margin
+  );
+
+  const right = Math.ceil(
+    Math.max(
+      pill.x + pill.w,
+      panel.x + panel.w
+    ) + margin
+  );
+
+  const bottom = Math.ceil(
+    Math.max(
+      pill.y + pill.h,
+      panel.y + panel.h
+    ) + margin
+  );
+
+  return {
+    window: {
+      x: left,
+      y: top,
+      w: right - left,
+      h: bottom - top,
+    },
+    pill: {
+      ...pill,
+      x: pill.x - left,
+      y: pill.y - top,
+    },
+    panel: {
+      ...panel,
+      x: panel.x - left,
+      y: panel.y - top,
+    },
+  };
+}
 export const across = (edge: Edge) => edge === "left" || edge === "right";
 export const isEdge = (v: unknown): v is Edge => EDGES.includes(v as Edge);
 export const isAnchor = (v: unknown): v is Anchor => v === "auto" || v === "screen" || v === "taskbar";
