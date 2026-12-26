@@ -41,8 +41,8 @@ export const LIMITS = {
 export const CLOSED_SIZE_DEFAULTS: ClosedSize = {
   notchWidth: ROW.minSurface,
   notchHeight: BASE_HEIGHT,
-  capsuleWidth: 220,
-  capsuleHeight: 44,
+  capsuleWidth: ROW.minSurface,
+  capsuleHeight: BASE_HEIGHT,
   lineLength: 150,
   lineThickness: 5,
   lineTop: 0,
