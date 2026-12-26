@@ -1,6 +1,7 @@
 import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { animate, motion, useMotionValue, useTransform, type MotionValue, type Transition } from "motion/react";
 import type { NotchGeometry } from "./geometry";
+import type { ExpansionAnchor } from "./capsule";
 import { across, uprightCss, type Edge } from "./edge";
 import { GlassLayer, type GlassMode } from "./glass/GlassLayer";
 
@@ -9,6 +10,10 @@ export const ShapeHeight = createContext<{ h: MotionValue<number>; target: numbe
 
 interface Props {
   geometry: NotchGeometry;
+
+  expansionAnchor?: ExpansionAnchor;
+  collapsedWidth?: number;
+  collapsedHeight?: number;
   transition: Transition;
   /** Shadow only when the notch "floats" over content (open). */
   elevated: boolean;
@@ -42,7 +47,24 @@ interface Props {
  * re-render per frame. Animations are interruptible and keep their velocity
  * (important when hovering in and out quickly).
  */
-export function NotchShape({ geometry, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children }: Props) {
+export function NotchShape({
+  geometry,
+  transition,
+  elevated,
+  edge = "top",
+  thin = false,
+  glass = "off",
+  look = "panel",
+  top,
+  hangs,
+  hud = false,
+  plus = false,
+  fill,
+  expansionAnchor,
+  collapsedWidth = 220,
+  collapsedHeight = 44,
+  children,
+}: Props) {
   const w = useMotionValue(geometry.w);
   const h = useMotionValue(geometry.h);
   const r = useMotionValue(geometry.r);
@@ -55,6 +77,37 @@ export function NotchShape({ geometry, transition, elevated, edge = "top", thin 
   // (and the cover pinned to them) on subpixels that shift every frame, which reads as jitter.
   const wPx = useTransform(w, snap);
   const hPx = useTransform(h, thin ? whole : snap);
+  const anchorX = useTransform(wPx, (width) => {
+  if (!expansionAnchor) return 0;
+
+  const difference = width - collapsedWidth;
+
+  if (expansionAnchor.endsWith("-left")) {
+    return difference / 2;
+  }
+
+  if (expansionAnchor.endsWith("-right")) {
+    return -difference / 2;
+  }
+
+  return 0;
+});
+
+const anchorY = useTransform(hPx, (height) => {
+  if (!expansionAnchor) return 0;
+
+  const difference = height - collapsedHeight;
+
+  if (expansionAnchor.startsWith("bottom-")) {
+    return -difference;
+  }
+
+  if (expansionAnchor.startsWith("top-")) {
+    return 0;
+  }
+
+  return -difference / 2;
+});
   const height = useMemo(() => ({ h: hPx, target: geometry.h }), [hPx, geometry.h]);
 
   const first = useRef(true);
@@ -99,6 +152,8 @@ export function NotchShape({ geometry, transition, elevated, edge = "top", thin 
       style={{
         width: wPx,
         height: hPx,
+        x: anchorX,
+        y: anchorY,
         ["--shape" as string]: glass === "shown" && (elevated || look === "closed") ? "transparent" : elevated ? "var(--color-notch)" : (fill ?? "var(--notch-closed)"),
       }}
     >
