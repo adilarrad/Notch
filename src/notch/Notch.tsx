@@ -15,6 +15,7 @@ import {
   dragArea,
   edgeOf,
   floatingLayout,
+  nativeFloatingActive,
   placementKey,
   useDragToMove,
   viewLine,
@@ -256,7 +257,7 @@ export function Notch() {
   fontEpoch.use();
   const font = behavior.toolNames ? getComputedStyle(document.body).fontFamily : "";
   const nameW = behavior.toolNames ? nameRoom([...visible, settingsTab].map((tool) => textWidth(t(tool.label), font))) : 0;
-  const size = { w: openWidth(own.w, visible.length, monitorMetrics().width, nameW), h: own.h };
+  const requestedSize = { w: openWidth(own.w, visible.length, monitorMetrics().width, nameW), h: own.h };
   // Focus mode as a line draws the line whatever the look; outside it, the look a window rule may have turned into the line.
   const style = line ? "line" : idleStyle;
   const hiddenForFullscreen = screenBehavior === "hide";
@@ -436,10 +437,35 @@ export function Notch() {
   const winTop = isNative ? windowY(capY) : windowYFor(style, capY, viewH, workTop);
   const capsuleTop = style === "capsule" ? capY - winTop : surface === "capsule" ? lineCapsuleY(capY, workTop) - winTop : 0;
   const lineShape = line || (status !== "open" && (lineIdle || (focus && focusLine(displaySettings.focusStyle, idleStyle === "line", noticeTime))));
+  // The renderer and display service must use the same activation predicate.
+  const nativeAnchored = nativeFloatingActive();
+  const useAnchoredPosition = isNative
+    ? nativeAnchored
+    : style === "capsule" && !lineShape && !editing;
+  const floating = useAnchoredPosition
+    ? floatingLayout(drag.offset, drag.y, area)
+    : null;
+  const anchor = notchLayout.anchor;
+  const anchorX = anchor.endsWith("-left") ? 0 : anchor.endsWith("-right") ? 1 : 0.5;
+  const anchorY = anchor.startsWith("top-") ? 0 : anchor.startsWith("bottom-") ? 1 : 0.5;
+  const anchorLeft = floating
+    ? floating.pill.x + floating.pill.w * anchorX + (nativeAnchored ? 0 : floating.window.x)
+    : 0;
+  const anchorTop = floating
+    ? floating.pill.y + floating.pill.h * anchorY + (nativeAnchored ? 0 : floating.window.y)
+    : 0;
+  const size = floating
+    ? {
+        w: Math.min(requestedSize.w, floating.capacity.w),
+        h: Math.min(requestedSize.h, floating.capacity.h),
+      }
+    : requestedSize;
   // Open, a bridged capsule hangs from the edge like the notch; a floating one opens from its top, moved up as far as the panel needs (a notice card the same, so it stays in the window).
   // The line's distance from the edge is a place on the screen, saved at 100 % like display.y.
   const shapeTop = status !== "open" ? (lineShape ? toPageCss(sizes.lineTop, behavior.scale) : notice ? panelTop(capsuleTop, shapeH) : capsuleTop) : bridged ? 0 : panelTop(capsuleTop, size.h);
-  const top = (isNative ? 0 : winTop) + shapeTop;
+  const top = floating
+    ? anchorTop - anchorY * (status === "open" ? size.h : Math.min(shapeH, floating.capacity.h))
+    : (isNative ? 0 : winTop) + shapeTop;
 
   const baseShape = lineShape
   ? lineGeometry(
@@ -458,7 +484,7 @@ export function Notch() {
       sideSize
     );
 
-const shape = !lineShape && surface === "capsule"
+const roundedShape = !lineShape && surface === "capsule"
   ? {
       ...baseShape,
       ear: 0,
@@ -470,43 +496,12 @@ const shape = !lineShape && surface === "capsule"
         : notchLayout.pillRadius,
     }
   : baseShape;
+  const shape = floating ? {
+    ...roundedShape,
+    w: Math.min(roundedShape.w, floating.capacity.w),
+    h: Math.min(roundedShape.h, floating.capacity.h),
+  } : roundedShape;
   const tightHit = lineShape && !editing;
-  const anchored =
-  style === "capsule" &&
-  !lineShape &&
-  !editing;
-
-const floating = anchored
-  ? floatingLayout(drag.offset, drag.y, area)
-  : null;
-
-const anchor = notchLayout.anchor;
-
-const anchorX = anchor.endsWith("-left")
-  ? 0
-  : anchor.endsWith("-right")
-    ? 1
-    : 0.5;
-
-const anchorY = anchor.startsWith("top-")
-  ? 0
-  : anchor.startsWith("bottom-")
-    ? 1
-    : 0.5;
-
-const nativeAnchored = false;
-
-const anchorLeft = floating
-  ? floating.pill.x +
-    floating.pill.w * anchorX +
-    (nativeAnchored ? 0 : floating.window.x)
-  : 0;
-
-const anchorTop = floating
-  ? floating.pill.y +
-    floating.pill.h * anchorY +
-    (nativeAnchored ? 0 : floating.window.y)
-  : 0;
   // On a side edge the open panel reaches across the screen as far as the page is wide.
   const sticky = useStickyHitZone(status, side ? size.w : size.h, edge);
   // Hidden with nothing to show, the notch draws nothing (display.rs `sync` waits for that frame before hiding the window).
@@ -548,6 +543,12 @@ const anchorTop = floating
   // take the card away first. Open, the enter still has to run: it cancels the close timer a leave started.
   const hoverOff = editing || focus || ((asking || pop?.source === "windows") && status !== "open");
   useNativeBridge(hitRef, topValue, hoverOff ? NOOP : onPointerEnter, onPointerLeave, edge);
+  // Position-only changes do not trigger ResizeObserver.
+  useLayoutEffect(() => {
+    if (!isNative || !hitRef.current) return;
+    const r = hitRef.current.getBoundingClientRect();
+    setHitRect({ x: r.x, y: r.y, w: r.width, h: r.height });
+  }, [nativeAnchored, anchorLeft, anchorTop, anchorX, anchorY]);
   // Focus mode is click-through, except while a card to click shows (a question, a finished timer, a reminder, a refused power action, the recording): it needs the pointer.
   useEffect(() => setPassthrough(focus && !noticeTime), [focus, noticeTime]);
   // Starting the resize mode from the settings closes the panel onto the closed shape it changes.
@@ -724,7 +725,7 @@ const anchorTop = floating
   const resizing = useResizing();
   // WebView2 can briefly report the wrong width during a DPI change. Let the viewport centre the notch again
   // as soon as it catches up, or when the handoff ends if the window was clamped.
-  const requested = view.dpiHandoff && edge === "top" ? windowLength(drag.dock) : undefined;
+  const requested = !nativeAnchored && view.dpiHandoff && edge === "top" ? windowLength(drag.dock) : undefined;
   const handoffWidth = requested !== view.width ? requested : undefined;
   const at = { mid: (handoffWidth ?? view.width) / 2 + (isNative ? 0 : drag.offset * viewZoom()), zoom: viewZoom(), dpr: view.dpr };
   // The panel heights of the tools on the bar, shortest and tallest, the one open as it is now: the zone holds the bar for each (#155).
@@ -822,14 +823,8 @@ const anchorTop = floating
   }, [status, visible, tab]);
 
   // Off the top edge everything below is drawn in the edge's frame (edge.ts): as long as the window along the edge, mapped onto it.
-  const frame = frameCss(edge, isNative ? windowLine(edge) : viewLine(drag.dock));
-  const useAnchoredPosition =
-  anchored && (!isNative || nativeAnchored);
-
-const slide =
-  isNative || useAnchoredPosition
-    ? undefined
-    : `translateX(${drag.offset}px)`;
+  const frame = useAnchoredPosition ? undefined : frameCss(edge, isNative ? windowLine(edge) : viewLine(drag.dock));
+  const slide = isNative || useAnchoredPosition ? undefined : `translateX(${drag.offset}px)`;
   return (
     <div
       ref={rootRef}
@@ -901,7 +896,7 @@ const slide =
           glass={glass}
           look={closedLook ? "closed" : "panel"}
           top={topValue}
-          hangs={bridged}
+          hangs={!useAnchoredPosition && bridged}
           hud={hud && themes.glassAlerts}
           plus={plusDock}
         >
@@ -913,7 +908,7 @@ const slide =
               <AnimatePresence presenceAffectsLayout={false}>
                 {side
                   ? showColumn && <CompactColumn key="column" parts={showRow && !windowHidden} room={columnRoom(scale, span)} onSize={setColumn} hidden={outOfSight} refusal={refusalShown} />
-                  : showRow && <Row key="row" room={rowRoom(surface, scale, span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />}
+                  : showRow && <Row key="row" room={rowRoom(surface, scale, surface === "capsule" && !notice ? closedW : span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
               <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
@@ -943,11 +938,18 @@ const slide =
                 key="open"
                 data-open-panel
                 // Anchored at the edge it hangs from, so it stays put while the shape grows from there.
-                className={`absolute isolate flex flex-col ${PANEL_ANCHOR[edge]}`}
+                className={`absolute isolate flex flex-col ${useAnchoredPosition ? "" : PANEL_ANCHOR[edge]}`}
                 style={{
                   width: size.w,
                   height: size.h,
-                  ...(side ? { marginTop: -size.h / 2 } : { marginLeft: -size.w / 2 }),
+                  ...(useAnchoredPosition
+                    ? {
+                        left: `${anchorX * 100}%`,
+                        top: `${anchorY * 100}%`,
+                        marginLeft: -size.w * anchorX,
+                        marginTop: -size.h * anchorY,
+                      }
+                    : side ? { marginTop: -size.h / 2 } : { marginLeft: -size.w / 2 }),
                   ...(glass === "shown" && GLASS_STATUS),
                   ...(glass !== "off" && !reduced && { transition: GLASS_STATUS_FADE }),
                   ...(backdrop && darkInk()),
@@ -967,7 +969,7 @@ const slide =
                 <Header title={t(tab.label)} showDots={!line && !idleLine} />
                 {/* Moved in the tree, not by CSS order, so Tab reaches the tools in the order they show (#76). */}
                 {dockTop && dock}
-                <EdgeRider clip on={!dockTop && edge === "top"} className="relative min-h-0 flex-1 overflow-clip">
+                <EdgeRider clip on={!useAnchoredPosition && !dockTop && edge === "top"} className="relative min-h-0 flex-1 overflow-clip">
                   {/* Its context is renewed: a tool's rows and marks (`layout`) move along when the panel changes size around them. */}
                   <AnimatePresence mode="popLayout" initial={false}>
                     <motion.div
@@ -982,10 +984,10 @@ const slide =
                     </motion.div>
                   </AnimatePresence>
                 </EdgeRider>
-                {!dockTop && (edge === "top" ? <EdgeRider on>{dock}</EdgeRider> : dock)}
+                {!dockTop && (edge === "top" && !useAnchoredPosition ? <EdgeRider on>{dock}</EdgeRider> : dock)}
                 {/* The grips and their sizes assume a panel hanging from the top edge. */}
                 {/* The grips size the user's own size; an extra height (sizeExtra) stays on top of it. */}
-                {!overridden && edge === "top" && behavior.resizeEdges && <ResizeHandles id={tab.id} def={tab.size} size={toolSize} shownW={size.w} />}
+                {!useAnchoredPosition && !overridden && edge === "top" && behavior.resizeEdges && <ResizeHandles id={tab.id} def={tab.size} size={toolSize} shownW={size.w} />}
               </motion.div>
             )}
           </AnimatePresence>
