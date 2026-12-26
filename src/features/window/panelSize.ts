@@ -34,6 +34,44 @@ export interface Limits {
 }
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export function adaptivePanelSize(
+  content: Size,
+  navigationWidth: number,
+  available: Size,
+  maximum: Size = PANEL_MAX
+): Size {
+  const safe = (v: number) =>
+    Number.isFinite(v) ? Math.max(0, v) : 0;
+
+  const maxW = Math.min(
+    safe(available.w),
+    safe(maximum.w)
+  );
+
+  const maxH = Math.min(
+    safe(available.h),
+    safe(maximum.h)
+  );
+
+  return {
+    w: Math.floor(
+      Math.min(
+        maxW,
+        Math.max(
+          safe(content.w),
+          safe(navigationWidth)
+        )
+      )
+    ),
+
+    h: Math.floor(
+      Math.min(
+        maxH,
+        safe(content.h)
+      )
+    ),
+  };
+}
 
 /** `monitorH`: the monitor's height in CSS px; the panel keeps 20 px free below it. */
 export function limits(def: ToolSize, monitorH?: number): Limits {
