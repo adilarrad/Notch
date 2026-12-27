@@ -1,13 +1,13 @@
 # Translated from BrimDeck (Apache-2.0, github.com/MoFeng2223/BrimDeck), scripts/PortablePackage.ps1.
-# Builds the portable zip from the release executables: one folder with Crest.exe, crest-notify.exe, the Crest.portable marker
-# (with it the app keeps its data in a data folder next to the exe and updates itself in place, see
+# Builds the portable zip from the release executables: one folder with Notch.exe, notch-notify.exe, the Notch.portable marker
+# (with it the app keeps its data in a data folder next to the exe and is updated manually, see
 # src-tauri/src/portable.rs) and a short note about the WebView2 runtime.
-#   pwsh scripts/portable-package.ps1 -Exe src-tauri/target/release/crest.exe -Destination Crest-0.3.0-Portable-x64.zip
-# crest-notify.exe is taken from the same folder as -Exe unless -Notify names it.
+#   pwsh scripts/portable-package.ps1 -Exe src-tauri/target/release/Notch.exe -Destination Notch-Portable-x64.zip
+# notch-notify.exe is taken from the same folder as -Exe unless -Notify names it.
 param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Destination,
-    [string]$Notify = (Join-Path (Split-Path -Parent $Exe) 'crest-notify.exe'),
+    [string]$Notify = (Join-Path (Split-Path -Parent $Exe) 'notch-notify.exe'),
     [string]$Folder = 'Notch'
 )
 $ErrorActionPreference = 'Stop'
@@ -20,7 +20,7 @@ Notch portable
 Notch is a customized fork of Crest.
 Original project: https://github.com/andrealo20/crest
 
-Extract the entire folder before running Crest.exe.
+Extract the entire folder before running Notch.exe.
 No installation is required.
 
 Settings and application data stay in the data folder
@@ -44,8 +44,8 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination }
 $zip = [IO.Compression.ZipFile]::Open([IO.Path]::GetFullPath($Destination), [IO.Compression.ZipArchiveMode]::Create)
 try {
-    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Resolve-Path -LiteralPath $Exe).Path, "$Folder/Crest.exe", [IO.Compression.CompressionLevel]::Optimal)
-    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Resolve-Path -LiteralPath $Notify).Path, "$Folder/crest-notify.exe", [IO.Compression.CompressionLevel]::Optimal)
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Resolve-Path -LiteralPath $Exe).Path, "$Folder/Notch.exe", [IO.Compression.CompressionLevel]::Optimal)
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Resolve-Path -LiteralPath $Notify).Path, "$Folder/notch-notify.exe", [IO.Compression.CompressionLevel]::Optimal)
     # The licence texts the GPL and the bundled fonts and libraries ask to travel with a copy.
     $root = Split-Path -Parent $PSScriptRoot
     foreach ($file in @(Get-Item -LiteralPath (Join-Path $root 'LICENSE')) + @(Get-ChildItem -LiteralPath (Join-Path $root 'licenses') -File)) {
