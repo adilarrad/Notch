@@ -15,7 +15,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Prepare isolation changes
+      - name: Prepare final isolation changes
         shell: python
         run: |
           from pathlib import Path
@@ -24,80 +24,102 @@ jobs:
 
           output = Path("isolation-files")
 
-          def edit(path, changes):
-              source = Path(path)
-              text = source.read_text(encoding="utf-8")
-              for old, new in changes:
-                  if old not in text:
-                      raise RuntimeError(f"Missing expected text in {path}: {old}")
-                  text = text.replace(old, new)
+          def write(path, text):
               destination = output / path
               destination.parent.mkdir(parents=True, exist_ok=True)
               destination.write_text(text, encoding="utf-8")
               print(f"Prepared {path}")
 
-          edit("src-tauri/src/startup.rs", [
-              (".set_app_name(&app.package_info().name)",
-               '.set_app_name("Notch")'),
-              ("let name = &app.package_info().name;",
-               'let name = "Notch";')
+          def edit(path, changes):
+              text = Path(path).read_text(encoding="utf-8")
+              for old, new in changes:
+                  if old not in text:
+                      raise RuntimeError(
+                          f"Missing expected text in {path}: {old}"
+                      )
+                  text = text.replace(old, new)
+              write(path, text)
+
+          # 1. Disable registration of Crest's URL protocol.
+          path = "src-tauri/tauri.windows.conf.json"
+          config = json.loads(Path(path).read_text(encoding="utf-8"))
+          config.get("plugins", {}).pop("deep-link", None)
+          write(path, json.dumps(config, indent=2) + "\n")
+
+          # 2. Preserve manual license activation without
+          # registering Crest's URL protocol.
+          edit("src-tauri/src/pomelo_engine/link.rs", [
+              ("    register(&app);",
+               "    let _ = &app;")
           ])
 
-          edit("src-tauri/src/banners.rs", [
-              ("CrestHidBanner", "NotchHidBanner"),
-              ("CrestMutedSound", "NotchMutedSound")
+          # 3. Disable native update checks and counting.
+          edit("src/lib/update.ts", [
+              ("external: isLinux,",
+               "external: isNative || isLinux,"),
+              ("  if (isLinux || (await build.info()).store) return;",
+               "  if (isNative || isLinux || (await build.info()).store) return;"),
+              ("external: store || isLinux",
+               "external: isNative || store || isLinux"),
+              ("  if (!isNative || import.meta.env.DEV) return;",
+               "  if (isNative || import.meta.env.DEV) return;")
           ])
 
-          edit("src-tauri/src/osd.rs", [
-              ("CrestHiddenOsd", "NotchHiddenOsd")
-          ])
+          # 4. Disable reporting to Crest's statistics.
+          path = "src-tauri/src/count.rs"
+          text = Path(path).read_text(encoding="utf-8")
+          start = text.index("pub async fn daily_count() -> bool {")
+          end = text.index("\n}", start) + 2
 
-          edit("src-tauri/src/backup.rs", [
-              ('.join("Crest")', '.join("Notch")'),
-              ("Crest backup", "Notch backup"),
-              ("Crest before restore", "Notch before restore")
-          ])
-
-          edit("src-tauri/src/shell.rs", [
-              ('"Open Crest"', '"Open Notch"'),
-              ("[{stamp}] Crest", "[{stamp}] Notch")
-          ])
-
-          edit("src/settings/store.ts", [
-              ("updates: { auto: true, count: true }",
-               "updates: { auto: false, count: false }")
-          ])
-
-          edit("src-tauri/src/portable.rs", [
-              ('use tauri_plugin_updater::UpdaterExt;\n', ''),
-              (".crest-write-test", ".notch-write-test")
-          ])
-
-          path = Path("src-tauri/tauri.conf.json")
-          config = json.loads(path.read_text(encoding="utf-8"))
-          config.get("plugins", {}).pop("updater", None)
-          destination = output / path
-          destination.parent.mkdir(parents=True, exist_ok=True)
-          destination.write_text(
-              json.dumps(config, indent=2) + "\n",
-              encoding="utf-8"
+          text = (
+              text[:start]
+              + "pub async fn daily_count() -> bool {\n"
+              + "    false\n"
+              + "}"
+              + text[end:]
           )
+          write(path, text)
 
-          path = Path("src-tauri/capabilities/default.json")
-          config = json.loads(path.read_text(encoding="utf-8"))
-          config["permissions"] = [
-              p for p in config["permissions"]
-              if p != "updater:default"
-          ]
-          destination = output / path
-          destination.parent.mkdir(parents=True, exist_ok=True)
-          destination.write_text(
-              json.dumps(config, indent=2) + "\n",
-              encoding="utf-8"
-          )
+          # 5. Update the portable package documentation.
+          path = "scripts/portable-package.ps1"
+          text = Path(path).read_text(encoding="utf-8")
+
+          start = text.index("$marker =")
+          end = text.index('\n"@', start) + 3
+
+          replacement = '''$marker = "Portable copy of Notch. Data is stored beside the executable when the folder is writable.`r`n"
+          $readme = @"
+          Notch portable
+
+          Notch is a customized fork of Crest.
+          Original project: https://github.com/andrealo20/crest
+
+          Extract the entire folder before running Crest.exe.
+          No installation is required.
+
+          Settings and application data stay in the data folder
+          when the portable directory is writable.
+
+          API keys are stored separately in Windows Credential Manager.
+          The vault remains protected by Windows DPAPI.
+
+          Updates are managed manually through the Notch repository:
+          https://github.com/adilarrad/Notch
+
+          Do not install original Crest updates over Notch.
+
+          For initial testing, quit Crest before launching Notch.
+          Simultaneous operation has not yet been validated.
+
+          Notch requires Microsoft Edge WebView2 Runtime:
+          https://developer.microsoft.com/microsoft-edge/webview2/
+          "@'''
+
+          text = text[:start] + replacement + text[end:]
+          write(path, text)
 
           shutil.make_archive(
-              "Notch-Isolation-Files",
+              "Notch-Final-Isolation",
               "zip",
               output
           )
@@ -105,6 +127,6 @@ jobs:
       - name: Upload replacement files
         uses: actions/upload-artifact@v4
         with:
-          name: Notch-Isolation-Files
-          path: Notch-Isolation-Files.zip
+          name: Notch-Final-Isolation
+          path: Notch-Final-Isolation.zip
           retention-days: 7
