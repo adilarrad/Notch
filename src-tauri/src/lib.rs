@@ -384,9 +384,7 @@ pub fn run() {
     // The Store build starts with Windows through its package (startup.rs) and only the Store may update it.
     #[cfg(not(feature = "store"))]
     let builder = builder
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        // Updates: signed installers from GitHub, only on click in the settings.
-        .plugin(tauri_plugin_updater::Builder::new().build());
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None));
     #[cfg(all(windows, not(feature = "store")))]
     let builder = builder.plugin(tauri_plugin_deep_link::init());
     #[cfg(target_os = "linux")]
@@ -1152,13 +1150,13 @@ pub fn run() {
             #[cfg(windows)]
             launcher::read_icons_ahead(app.handle());
 
-            enable_autostart_once(app.handle());
+            // Notch starts with Windows only when explicitly enabled by the user.
             startup::refresh(app.handle());
             build_tray(app)?;
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("failed to start Crest")
+        .expect("failed to start Notch")
         .run(|app, event| {
             // tao turns WM_ENDSESSION(TRUE) into RunEvent::Exit, so this also runs at sign-out, Store updates and the installer's
             // Restart Manager close.
@@ -1442,33 +1440,6 @@ fn web_search(engine: String, query: String) -> Result<(), String> {
     open_url(&search_url(&engine, &query).ok_or("bad-search")?)
 }
 
-/// Enables autostart on the very first launch; after that the tray check and settings decide.
-fn enable_autostart_once(app: &AppHandle) {
-    // A portable copy writes nothing outside its folder unless asked to (tray or settings); in the Store build the user turns it on.
-    if portable::is_portable() || cfg!(feature = "store") {
-        return;
-    }
-    // The login item stores the running binary's path: one run from a dmg or Downloads would leave it dead after the move.
-    #[cfg(target_os = "macos")]
-    {
-        let home = std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join("Applications"));
-        let installed = std::env::current_exe()
-            .is_ok_and(|p| p.starts_with("/Applications") || home.is_some_and(|h| p.starts_with(h)));
-        if !installed {
-            return;
-        }
-    }
-    let Ok(dir) = crate::portable::app_data_dir(app) else { return };
-    let marker = dir.join("autostart-initialized");
-    if marker.exists() {
-        return;
-    }
-    if startup::set(app, true).is_ok() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(marker, "");
-    }
-}
-
 /// The tray items whose check state or text changes at runtime ("Open Crest" lives in shell.rs with its shortcut).
 #[derive(Default)]
 struct TrayItems(Mutex<Option<Tray>>);
@@ -1530,7 +1501,7 @@ fn build_tray(app: &App) -> tauri::Result<()> {
     shell::set_tray_open(app, open.clone());
     let settings = MenuItem::with_id(app, "settings", "Settings …", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, enabled, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Crest", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Notch", true, None::<&str>)?;
     *app.state::<TrayItems>().0.lock().unwrap() =
         Some(Tray { settings: settings.clone(), autostart: autostart.clone(), quit: quit.clone() });
     let menu = Menu::with_items(
@@ -1541,7 +1512,7 @@ fn build_tray(app: &App) -> tauri::Result<()> {
     let autostart_item = autostart.clone();
     TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("Crest")
+        .tooltip("Notch")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
