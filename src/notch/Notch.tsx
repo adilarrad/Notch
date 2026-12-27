@@ -100,6 +100,8 @@ const MEMORY_LOW_AFTER_MS = 20_000;
 const DROP_WAIT_MS = 500;
 /** The wrapper's opacity fade (`duration-200`): a bare notch's shape keeps an alert's size this long, so it never shrinks in sight. */
 const BARE_FADE_S = 0.2;
+/** Clear vertical separation between the floating dashboard and its persistent pill (CSS px). */
+const DASHBOARD_GAP = 8;
 /** A tool dragged off the open panel's tool bar (Dock), by its id, and the pointer, in client px; null while none is (DockDrop). */
 const toolDrag = createStore<{ id: string; x: number; y: number; pointerId: number } | null>(null);
 
@@ -454,10 +456,15 @@ export function Notch() {
   const anchorTop = floating
     ? floating.pill.y + floating.pill.h * anchorY + (nativeAnchored ? 0 : floating.window.y)
     : 0;
+  // A bottom-anchored dashboard sits above the unchanged pill, with a clear gap.
+  // The native window already reserves the anchored capacity; keep both surfaces inside it.
+  const detachedRoom = floating ? floating.capacity.h - floating.pill.h - DASHBOARD_GAP : 0;
+  const detachedOpen = !!floating && anchorY === 1 && status === "open" &&
+    detachedRoom >= Math.min(requestedSize.h, 150);
   const size = floating
     ? {
         w: Math.min(requestedSize.w, floating.capacity.w),
-        h: Math.min(requestedSize.h, floating.capacity.h),
+        h: Math.min(requestedSize.h, detachedOpen ? detachedRoom : floating.capacity.h),
       }
     : requestedSize;
   // Open, a bridged capsule hangs from the edge like the notch; a floating one opens from its top, moved up as far as the panel needs (a notice card the same, so it stays in the window).
@@ -465,6 +472,7 @@ export function Notch() {
   const shapeTop = status !== "open" ? (lineShape ? toPageCss(sizes.lineTop, behavior.scale) : notice ? panelTop(capsuleTop, shapeH) : capsuleTop) : bridged ? 0 : panelTop(capsuleTop, size.h);
   const top = floating
     ? anchorTop - anchorY * (status === "open" ? size.h : Math.min(shapeH, floating.capacity.h))
+      - (detachedOpen ? floating.pill.h + DASHBOARD_GAP : 0)
     : (isNative ? 0 : winTop) + shapeTop;
 
   const baseShape = lineShape
@@ -548,7 +556,7 @@ const roundedShape = !lineShape && surface === "capsule"
     if (!isNative || !hitRef.current) return;
     const r = hitRef.current.getBoundingClientRect();
     setHitRect({ x: r.x, y: r.y, w: r.width, h: r.height });
-  }, [nativeAnchored, anchorLeft, anchorTop, anchorX, anchorY]);
+  }, [nativeAnchored, anchorLeft, anchorTop, anchorX, anchorY, detachedOpen]);
   // Focus mode is click-through, except while a card to click shows (a question, a finished timer, a reminder, a refused power action, the recording): it needs the pointer.
   useEffect(() => setPassthrough(focus && !noticeTime), [focus, noticeTime]);
   // Starting the resize mode from the settings closes the panel onto the closed shape it changes.
@@ -858,6 +866,12 @@ const roundedShape = !lineShape && surface === "capsule"
         top: anchorTop,
         translate: `${-anchorX * 100}% ${-anchorY * 100}%`,
         width: "max-content",
+        ...(detachedOpen && {
+          display: "flex",
+          flexDirection: "column" as const,
+          alignItems: anchorX === 0 ? "flex-start" : anchorX === 1 ? "flex-end" : "center",
+          gap: DASHBOARD_GAP,
+        }),
         padding: 0,
         minHeight: 0,
         cursor: drag.dragging ? "grabbing" : undefined,
@@ -992,6 +1006,32 @@ const roundedShape = !lineShape && surface === "capsule"
             )}
           </AnimatePresence>
         </NotchShape>
+
+        {detachedOpen && floating && (
+          <div data-persistent-pill className="relative shrink-0" style={{ width: floating.pill.w, height: floating.pill.h }}>
+            <NotchShape
+              geometry={{ ...closedGeometry("capsule", floating.pill.w, floating.pill.h), ear: 0, r: notchLayout.pillRadius, rt: notchLayout.pillRadius }}
+              transition={{ duration: 0 }}
+              elevated={false}
+              edge={edge}
+              thin={false}
+              glass="off"
+              look="closed"
+              top={topValue}
+              hangs={false}
+              hud={false}
+              plus={false}
+            >
+              {!focus && !line && !hiddenForFullscreen && !editing && (
+                <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk }}>
+                  <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: "50% 0" }}>
+                    <Row room={rowRoom("capsule", scale, floating.pill.w)} scale={scale} covered={false} onWidth={setRowWidth} lang={language} dpr={view.dpr} />
+                  </div>
+                </div>
+              )}
+            </NotchShape>
+          </div>
+        )}
 
         {editing && status !== "open" && <ClosedResizeBar style={style} edge={edge} />}
       </motion.div>
