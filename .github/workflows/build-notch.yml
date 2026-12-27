@@ -41,7 +41,7 @@ jobs:
         run: cargo test --locked --lib --target x86_64-pc-windows-msvc
       - name: Build notification helper
         working-directory: src-tauri
-        run: cargo build --locked --release --bin crest-notify --target x86_64-pc-windows-msvc
+        run: cargo build --locked --release --bin notch-notify --target x86_64-pc-windows-msvc
       - name: Build unsigned installer
         run: |
           # Keep the upstream configuration intact. Only updater signature generation is disabled.
@@ -54,13 +54,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
 
-          foreach ($name in 'crest.exe', 'crest-notify.exe') {
+          foreach ($name in 'Notch.exe', 'notch-notify.exe') {
             if (-not (Test-Path "$release/$name")) { throw "Missing $name" }
           }
 
           New-Item -ItemType Directory -Path artifacts | Out-Null
 
-          ./scripts/portable-package.ps1 -Exe "$release/crest.exe" -Destination artifacts/Notch-Portable-x64.zip
+          ./scripts/portable-package.ps1 -Exe "$release/Notch.exe" -Destination artifacts/Notch-Portable-x64.zip
 
           $checkDir = Join-Path $env:RUNNER_TEMP 'notch-package-check'
 
@@ -68,7 +68,7 @@ jobs:
 
           $portableDir = Join-Path $checkDir 'Notch'
 
-          foreach ($name in 'Crest.exe', 'crest-notify.exe', 'Notch.portable', 'LICENSE', 'README-portable.txt') {
+          foreach ($name in 'Notch.exe', 'notch-notify.exe', 'Notch.portable', 'LICENSE', 'README-portable.txt') {
             if (-not (Test-Path (Join-Path $portableDir $name))) {
               throw "Missing portable file $name"
             }
