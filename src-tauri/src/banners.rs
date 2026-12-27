@@ -2,14 +2,14 @@
 //!
 //! Per app, Windows keeps `ShowBanner` under `Notifications\Settings\<app id>` (the "Show notification banners"
 //! switch in Settings). With it at 0 the notification still goes to the notification centre, which is where Crest
-//! reads it. Crest marks every banner it turns off with `CrestHidBanner`, so turning them back on restores only
+//! reads it. Crest marks every banner it turns off with `NotchHidBanner`, so turning them back on restores only
 //! those and leaves the banners the user switched off alone. Only apps Windows already has a key for are touched.
 //! A banner the user turns on in Windows and off again stays marked and comes back with the others: the value alone
 //! cannot tell it from the one Crest wrote.
 //!
 //! Windows' notification sound goes the same way while Crest plays its own (issue #31): `SoundFile` in the same key is
 //! the "Play a sound" switch, with no value Windows' sound and an empty one silence. Crest marks what it empties with
-//! `CrestMutedSound`; a sound the user already turned off or replaced with a file of their own is left alone.
+//! `NotchMutedSound`; a sound the user already turned off or replaced with a file of their own is left alone.
 //!
 //! Both come back when Crest exits (lib.rs) and when it is uninstalled (`windows/hooks.nsh`); after a crash, at the
 //! next start.
@@ -26,9 +26,9 @@ use windows::Win32::System::Registry::{
 
 const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
 const BANNER: PCWSTR = w!("ShowBanner");
-const MARK: PCWSTR = w!("CrestHidBanner");
+const MARK: PCWSTR = w!("NotchHidBanner");
 const SOUND: PCWSTR = w!("SoundFile");
-const SOUND_MARK: PCWSTR = w!("CrestMutedSound");
+const SOUND_MARK: PCWSTR = w!("NotchMutedSound");
 
 /// A per-app setting Crest turns off for the apps whose notices it shows: the value Windows reads, Crest's mark on what
 /// it changed, whether the app still has Windows' default (one the user set is not Crest's to mark), and turning it off.

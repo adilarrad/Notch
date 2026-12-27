@@ -22,7 +22,6 @@ use std::sync::OnceLock;
 
 use serde::Serialize;
 use tauri::{App, AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_updater::UpdaterExt;
 
 pub const MARKER: &str = "Notch.portable";
 pub const DATA: &str = "data";
@@ -154,7 +153,7 @@ pub(crate) fn wait_for_exit(pid: u32) {
 fn wait_for_exit(_: u32) {}
 
 fn can_write(dir: &Path) -> bool {
-    let probe = dir.join(".crest-write-test");
+    let probe = dir.join(".notch-write-test");
     let ok = fs::OpenOptions::new().write(true).create_new(true).open(&probe).is_ok();
     let _ = fs::remove_file(&probe);
     ok

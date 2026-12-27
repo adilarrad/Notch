@@ -290,7 +290,7 @@ const defaults: Settings = {
   lang: "system",
   units: regionUnits(),
   presentation: { manual: false, auto: true, hideFromCapture: false },
-  updates: { auto: true, count: true },
+  updates: { auto: false, count: false },
   timer: { look: "clean", clockLook: "standard", color: "orange", clockColor: "white", focusSound: "off", focusVolume: 0.3, longBreak: false },
   productivity: { reminderSound: true, nlDates: true, quotes: false, search: "off", water: WATER_DEFAULTS, overview: OVERVIEW_PARTS_DEFAULT, overviewPowerButtons: normalizeOverviewPowerButtons(undefined) },
   terminal: { shell: "pwsh", fontSize: 13, startDir: "", endOnClose: false },

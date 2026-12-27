@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetLayeredWindowAttributes, SetPropW, SetWindowLongW, GWL_EXSTYLE, LWA_ALPHA, SM_CXSCREEN, SM_CYSCREEN, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
 };
 
-const PROP: PCWSTR = w!("CrestHiddenOsd");
+const PROP: PCWSTR = w!("NotchHiddenOsd");
 /// Set above the 32-bit style, so a stored style of 0 is still a property.
 const MARK: usize = 1 << 32;
 /// The flyout appears with the change or shortly after; scans run every `SCAN_MS` until `BURST_MS` after the last change.

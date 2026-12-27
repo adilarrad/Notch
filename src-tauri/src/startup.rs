@@ -23,7 +23,7 @@ pub fn set(app: &AppHandle, enabled: bool) -> Result<(), String> {
 fn run_key(app: &AppHandle) -> Result<auto_launch::AutoLaunch, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     auto_launch::AutoLaunchBuilder::new()
-        .set_app_name(&app.package_info().name)
+        .set_app_name("Notch")
         .set_app_path(&quoted_path(&exe))
         .set_windows_enable_mode(auto_launch::WindowsEnableMode::CurrentUser)
         .build()
@@ -104,7 +104,7 @@ pub fn refresh(app: &AppHandle) {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
-    let name = &app.package_info().name;
+    let name = "Notch";
     let Some(registered) = read_hkcu_run(name) else { return };
     if needs_refresh(&registered, &exe, |p| p.exists()) {
         write_hkcu_run(name, &quoted_path(&exe));

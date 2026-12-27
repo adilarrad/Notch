@@ -51,7 +51,7 @@ struct Bound {
     launch: Vec<(Shortcut, String)>,
     /// The bar's Windows keys (taskbar/keys.rs) and the name of each.
     taskbar: Vec<(Shortcut, String)>,
-    /// The tray's "Open Crest" item, which shows the open shortcut.
+    /// The tray's "Open Notch" item, which shows the open shortcut.
     tray_open: Option<MenuItem<Wry>>,
     /// Its text in the interface language ("" = English) and the shortcut shown after it.
     open_text: String,
@@ -108,7 +108,7 @@ fn parse(text: &str) -> Option<Shortcut> {
 }
 
 fn label_text(text: &str, label: &str) -> String {
-    let text = if text.is_empty() { "Open Crest" } else { text };
+    let text = if text.is_empty() { "Open Notch" } else { text };
     if label.is_empty() { text.into() } else { format!("{text}\t{label}") }
 }
 
@@ -327,7 +327,7 @@ pub fn set_tray_open(app: &App, item: MenuItem<Wry>) {
     app.state::<Hotkeys>().0.lock().unwrap().tray_open = Some(item);
 }
 
-/// The "Open Crest" item in the interface language (lib.rs `tray_texts`).
+/// The "Open Notch" item in the interface language (lib.rs `tray_texts`).
 pub fn set_open_text(app: &AppHandle, text: String) {
     let state = app.state::<Hotkeys>();
     let mut b = state.0.lock().unwrap();
@@ -355,7 +355,7 @@ pub fn init(app: &App) {
     b.open_label = DEFAULT_OPEN.into();
 }
 
-/// The tray's "Open Crest" text before the frontend has sent the saved shortcut.
+/// The tray's "Open Notch" text before the frontend has sent the saved shortcut.
 pub fn default_open_label() -> String {
     label_text("", DEFAULT_OPEN)
 }
@@ -398,5 +398,5 @@ fn write_entry(dir: &Path, text: &str) -> std::io::Result<()> {
     let stamp = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     #[cfg(not(windows))]
     let stamp = jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string();
-    writeln!(file, "[{stamp}] Crest {} {}", env!("CARGO_PKG_VERSION"), text.trim_end())
+    writeln!(file, "[{stamp}] Notch {} {}", env!("CARGO_PKG_VERSION"), text.trim_end())
 }
