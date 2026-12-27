@@ -5,6 +5,15 @@ edition = "2021"
 license = "GPL-3.0-only"
 # src/bin/crest-notify.rs is a second binary; `cargo run` and the app mean this one.
 default-run = "crest"
+autobins = false
+
+[[bin]]
+name = "crest"
+path = "src/main.rs"
+
+[[bin]]
+name = "notch-notify"
+path = "src/bin/crest-notify.rs"
 
 [lib]
 name = "crest_lib"
