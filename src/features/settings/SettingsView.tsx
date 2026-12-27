@@ -104,7 +104,7 @@ import { keyText } from "../window/keyText";
 import { hotkeyStatus } from "../window/store";
 import { TradingSettings } from "../trading/TradingSettings";
 import { detectPlace } from "../weather/store";
-import { checkForUpdate, installUpdate, update } from "../../lib/update";
+import { update } from "../../lib/update";
 import { across } from "../../notch/edge";
 import { EdgeSettings } from "../../notch/EdgeSettings";
 import { SizeSettings } from "../../notch/SizeSettings";
@@ -566,12 +566,12 @@ export function SettingsView({ chrome }: { chrome?: Chrome }) {
       {/* Still the last item, the way people reach Andrea; its name wraps in the long languages. */}
       <button
         onClick={openBugReport}
-        aria-label={compact ? t("Fehler melden") : undefined}
-        title={compact ? t("Fehler melden") : t("Öffnet das Formular auf GitHub, mit deiner Crest-Version schon eingetragen")}
+        aria-label={compact ? `${t("Fehler melden")} (Crest)` : undefined}
+        title={compact ? `${t("Fehler melden")} (Crest)` : "Opens the original Crest issue form on GitHub"}
         className={`pressable relative flex items-center rounded-full text-label-2 ${item}`}
       >
         <Bug size={20} weight="bold" className="relative shrink-0" style={iconColors ? { color: hueVar("rose") } : undefined} />
-        {!compact && <span className="relative">{t("Fehler melden")}</span>}
+        {!compact && <span className="relative">{t("Fehler melden")} (Crest)</span>}
       </button>
     </>
   );
@@ -713,12 +713,12 @@ export function SettingsView({ chrome }: { chrome?: Chrome }) {
           {/* Not a page: opens GitHub's form, with this version filled in. */}
           <button
             onClick={openBugReport}
-            title={t("Öffnet das Formular auf GitHub, mit deiner Crest-Version schon eingetragen")}
+            title={"Opens the original Crest issue form on GitHub"}
             className="pressable relative flex min-h-8 shrink-0 items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-start text-body text-label-3 transition-colors duration-150 hover:text-label-2"
           >
             <Bug size={15} weight="bold" className="relative shrink-0" style={iconColors ? { color: hueVar("rose") } : undefined} />
             {/* Longer in some languages than the pages' names: it wraps rather than being cut. */}
-            <span className="relative leading-tight">{t("Fehler melden")}</span>
+            <span className="relative leading-tight">{t("Fehler melden")} (Crest)</span>
           </button>
         </nav>
         {pageArea}
@@ -834,6 +834,7 @@ const PageContent = memo(function PageContent({ page }: { page: PageId; lang: st
           <Weather />
           <Updates />
           <BackupSettings />
+          <AboutNotch />
           <Support />
         </>
       )}
@@ -904,59 +905,22 @@ const PageContent = memo(function PageContent({ page }: { page: PageId; lang: st
   );
 });
 
-/** Version, update check and install on click. Nothing downloads unasked. */
+/** Notch releases are installed manually; the original Crest changelog remains available. */
 function Updates() {
-  const auto = settings.use().updates.auto;
   const u = update.use();
   const unseen = useUnseen();
-  // Remember what was new when the section opened, so the labels stay while reading.
   const [fresh] = useState(() => new Set(unseen.map((e) => e.version)));
   const [showLog, setShowLog] = useState(false);
-  const busy = u.phase === "checking" || u.phase === "downloading";
-  const status = {
-    idle: undefined,
-    checking: t("Suche …"),
-    current: t("Du hast die neueste Version"),
-    available: u.installFailed ? t("Download fehlgeschlagen, später noch einmal versuchen") : t("Neue Version gefunden"),
-    downloading: t("Wird geladen … {n} %", { n: Math.round(u.progress * 100) }),
-    error: t("Prüfung fehlgeschlagen, später erneut versuchen"),
-  }[u.phase];
-  const upcoming = u.notes && u.version && u.current ? between(u.notes, u.current, u.version) : [];
-
   return (
     <Group title={t("Updates")} id="settings-updates">
-      <Row icon="info" label={t("Version {v}", { v: u.current ?? "–" })} hint={status}>
-        {!u.external && (
-          <Button disabled={busy} onClick={() => void checkForUpdate()}>
-            {t("Jetzt suchen")}
-          </Button>
-        )}
-      </Row>
-      {u.external && <Row icon={u.store ? "storefront" : "update"} label={u.store ? t("Updates kommen über den Microsoft Store") : t("Updates kommen von dort, wo du Crest installiert hast")} />}
+      <Row icon="info" label={t("Version {v}", { v: u.current ?? "–" })} />
+      <Row icon="update" label="Manual Notch updates" hint="github.com/adilarrad/Notch/releases" />
       <DiagnosticsRow />
       <PortableNote />
-      <AnimatePresence initial={false}>
-        {(u.phase === "available" || u.phase === "downloading") && u.version && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={fade} className="overflow-hidden">
-            <Row icon="download" label={t("Version {v} verfügbar", { v: u.version })} hint={t("Lädt, installiert und startet neu")}>
-              {u.phase === "downloading" ? (
-                <div className="h-1.5 w-28 overflow-hidden rounded-full bg-fill-2">
-                  <div className="h-full origin-left rtl:origin-right rounded-full bg-primary transition-transform duration-150 ease-linear" style={{ transform: `scaleX(${u.progress})` }} />
-                </div>
-              ) : (
-                <Button primary onClick={() => void installUpdate()}>
-                  {t("Jetzt aktualisieren")}
-                </Button>
-              )}
-            </Row>
-            {upcoming.length > 0 && <ChangelogList entries={upcoming} />}
-          </motion.div>
-        )}
-      </AnimatePresence>
       <Row icon="campaign"
         label={
           <span className="flex items-center gap-1.5">
-            {t("Neuerungen")}
+            Crest — {t("Neuerungen")}
             {unseen.length > 0 && !showLog && <span className="size-[7px] rounded-full bg-link" />}
           </span>
         }
@@ -978,12 +942,27 @@ function Updates() {
           </motion.div>
         )}
       </AnimatePresence>
-      {!u.external && (
-        <Row icon="update" label={t("Automatisch suchen")} hint={t("Alle 4 Stunden, anonym bei GitHub, ohne deine Daten")}>
-          <Switch label={t("Automatisch suchen")} checked={auto} onChange={(on) => updateSettings((cur) => ({ updates: { ...cur.updates, auto: on } }))} />
-        </Row>
-      )}
-      <CountRow />
+    </Group>
+  );
+}
+
+function AboutNotch() {
+  return (
+    <Group title="About Notch" id="settings-about-notch">
+      <div className="flex items-center gap-3 px-3 py-3">
+        <svg viewBox="0 0 100 100" width={56} height={56} className="shrink-0" aria-hidden="true">
+          <rect width="100" height="100" rx="20" fill="#101010" />
+          <rect x="14" y="17" width="72" height="47" rx="13" fill="white" />
+          <rect x="14" y="72" width="29" height="11" rx="4" fill="white" />
+        </svg>
+        <div className="min-w-0">
+          <div className="text-body font-semibold text-label">Notch</div>
+          <div className="text-caption text-label-2">A customized fork of Crest by andrealo20.</div>
+          <div className="text-caption text-label-3">GPL-3.0-only</div>
+        </div>
+      </div>
+      <Row icon="info" label="Notch source" hint="github.com/adilarrad/Notch" />
+      <Row icon="info" label="Original Crest project" hint="github.com/andrealo20/crest" />
     </Group>
   );
 }
@@ -1435,7 +1414,7 @@ function Display() {
       )}
       <EdgeSettings />
       {(d.offset !== 0 || d.y !== 5) && (
-        <Row icon="open_with" label={t("Position")} hint={t("Notch an der Kopfzeile oder geschlossen ziehen, um sie zu verschieben")}>
+        <Row icon="open_with" label={t("Position")} hint="Hold Alt and drag the closed pill to reposition it.">
           <Button onClick={() => updateSettings((cur) => ({ display: { ...cur.display, offset: 0, y: 5 } }))}>
             <span className="flex items-center gap-1.5">
               <ArrowsInLineHorizontal size={13} weight="bold" /> {t("Zur Mitte")}
@@ -1593,7 +1572,7 @@ export function ClosedStyle() {
           style === "line"
             ? t("Nur eine dünne Linie, ein abgelaufener Timer klappt trotzdem auf")
             : style === "capsule"
-              ? t("Schwebt frei, zum Verschieben ziehen")
+              ? "Floating pill — Alt + drag to reposition"
               : t("Die Notch zeigt Musik, Timer und Co.")
         }
       />
