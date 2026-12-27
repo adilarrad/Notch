@@ -1,4 +1,4 @@
-//! Portable copy: a `Crest.portable` file next to the executable keeps every file the app writes
+//! Portable copy: a `Notch.portable` file next to the executable keeps every file the app writes
 //! (the WebView2 profile with settings and notes, the vault, caches) in a `data` folder beside it.
 //! Secrets stay in Windows Credential Manager on purpose. The installer never ships the marker, so
 //! an installed copy or a build output is never portable.
@@ -6,10 +6,10 @@
 //! Updating in place: the release's latest.json has a `windows-x86_64-portable` and a `windows-aarch64-portable`
 //! entry for the portable zips with their minisign signatures; a copy reads the one of the architecture it was
 //! built for. The updater plugin checks that entry and verifies the
-//! download; the new executable is written as `Crest.exe.new`, the running one is renamed to
-//! `Crest.exe.old` (Windows allows renaming a running executable), the new one takes its name and is
+//! download; the new executable is written as `Notch.exe.new`, the running one is renamed to
+//! `Notch.exe.old` (Windows allows renaming a running executable), the new one takes its name and is
 //! started with `--after-update <pid>`, which waits for this process to exit before it runs (the
-//! single-instance lock) and removes the old file. crest-notify.exe next to it is swapped the same way first. A folder the user cannot write to (checked once
+//! single-instance lock) and removes the old file. notch-notify.exe next to it is swapped the same way first. A folder the user cannot write to (checked once
 //! at start) keeps its data in the installed location and gets the download page instead.
 //!
 //! The Store build (feature `store`) is never portable and never updates itself: the Microsoft Store does that.
@@ -30,8 +30,8 @@ pub const DATA: &str = "data";
 const TARGET: &str = if cfg!(target_arch = "aarch64") { "windows-aarch64-portable" } else { "windows-x86_64-portable" };
 const DOWNLOAD_PAGE: &str = "https://github.com/andrealo20/crest/releases/latest";
 const AFTER_UPDATE: &str = "--after-update";
-/// The command-line tool shipped next to Crest.exe (src/bin/crest-notify.rs), updated with it.
-pub const NOTIFY_EXE: &str = "crest-notify.exe";
+/// The command-line tool shipped next to Notch.exe (src/bin/crest-notify.rs), updated with it.
+pub const NOTIFY_EXE: &str = "notch-notify.exe";
 
 static EXE: OnceLock<Option<PathBuf>> = OnceLock::new();
 
@@ -100,7 +100,7 @@ pub fn app_data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     }
 }
 
-/// `Crest.exe` → `Crest.exe.<suffix>`.
+/// `Notch.exe` → `Notch.exe.<suffix>`.
 pub fn sibling(exe: &Path, suffix: &str) -> PathBuf {
     let mut name = exe.as_os_str().to_owned();
     name.push(".");
@@ -257,9 +257,9 @@ mod tests {
 
     #[test]
     fn siblings_keep_the_name() {
-        let exe = Path::new(r"C:\a\Crest.exe");
-        assert_eq!(sibling(exe, "new"), PathBuf::from(r"C:\a\Crest.exe.new"));
-        assert_eq!(sibling(exe, "old"), PathBuf::from(r"C:\a\Crest.exe.old"));
+        let exe = Path::new(r"C:\a\Notch.exe");
+        assert_eq!(sibling(exe, "new"), PathBuf::from(r"C:\a\Notch.exe.new"));
+        assert_eq!(sibling(exe, "old"), PathBuf::from(r"C:\a\Notch.exe.old"));
     }
 
     #[test]
@@ -267,7 +267,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("crest-portable-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("Crest.exe");
+        let exe = dir.join("Notch.exe");
         fs::write(&exe, b"old").unwrap();
         swap(&exe, b"new").unwrap();
         assert_eq!(fs::read(&exe).unwrap(), b"new");
@@ -285,11 +285,11 @@ mod tests {
         {
             let mut zip = zip::ZipWriter::new(&mut buf);
             let options = zip::write::SimpleFileOptions::default();
-            zip.start_file("Crest/README-portable.txt", options).unwrap();
+            zip.start_file("Notch/README-portable.txt", options).unwrap();
             std::io::Write::write_all(&mut zip, b"note").unwrap();
-            zip.start_file("Crest/crest-notify.exe", options).unwrap();
+            zip.start_file("Notch/notch-notify.exe", options).unwrap();
             std::io::Write::write_all(&mut zip, b"notify").unwrap();
-            zip.start_file("Crest/Crest.exe", options).unwrap();
+            zip.start_file("Notch/Notch.exe", options).unwrap();
             std::io::Write::write_all(&mut zip, b"binary").unwrap();
             zip.finish().unwrap();
         }
