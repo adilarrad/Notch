@@ -60,8 +60,8 @@ export const NOTCH_LAYOUT_DEFAULTS: NotchLayoutSettings = {
   anchor: DEFAULT_EXPANSION_ANCHOR,
   snapping: false,
   adaptiveSize: true,
-  pillWidth: 220,
-  pillHeight: 44,
+  pillWidth: 230,
+  pillHeight: 43,
   pillRadius: 12,
   panelRadius: 24,
   mediaWidth: 720,
@@ -453,7 +453,11 @@ function migrate({ language: _old, fullscreenClick: legacyFullscreenClick, ...s 
   return besideBar({
     ...defaults,
     ...s,
-    notchLayout: normalizeNotchLayout(s.notchLayout),
+    notchLayout: normalizeNotchLayout(
+      s.notchLayout?.pillWidth === 220 && s.notchLayout?.pillHeight === 44
+        ? { ...s.notchLayout, pillWidth: 230, pillHeight: 43 }
+        : s.notchLayout
+    ),
     // The old `language` was forced to English, never a choice: those settings start from the system language.
     lang: s.lang === "system" || isLanguage(s.lang) ? s.lang : "system",
     fullscreenOpen: normalizeFullscreenOpen(s.fullscreenOpen, legacyFullscreenClick),

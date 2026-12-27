@@ -101,7 +101,7 @@ const DROP_WAIT_MS = 500;
 /** The wrapper's opacity fade (`duration-200`): a bare notch's shape keeps an alert's size this long, so it never shrinks in sight. */
 const BARE_FADE_S = 0.2;
 /** Clear vertical separation between the floating dashboard and its persistent pill (CSS px). */
-const DASHBOARD_GAP = 8;
+const DASHBOARD_GAP = 10;
 /** A tool dragged off the open panel's tool bar (Dock), by its id, and the pointer, in client px; null while none is (DockDrop). */
 const toolDrag = createStore<{ id: string; x: number; y: number; pointerId: number } | null>(null);
 
@@ -459,8 +459,12 @@ export function Notch() {
   // A bottom-anchored dashboard sits above the unchanged pill, with a clear gap.
   // The native window already reserves the anchored capacity; keep both surfaces inside it.
   const detachedRoom = floating ? floating.capacity.h - floating.pill.h - DASHBOARD_GAP : 0;
-  const detachedOpen = !!floating && anchorY === 1 && status === "open" &&
+  // Keep the same pill mounted across closed, peek and open states.
+  // Urgent alerts and app notification cards retain their original presentation.
+  const detachedMode = !!floating && anchorY === 1 &&
+    !(status !== "open" && (urgent || statusOn || popped || breakOut)) &&
     detachedRoom >= Math.min(requestedSize.h, 150);
+  const detachedOpen = detachedMode && status === "open";
   const size = floating
     ? {
         w: Math.min(requestedSize.w, floating.capacity.w),
@@ -556,7 +560,7 @@ const roundedShape = !lineShape && surface === "capsule"
     if (!isNative || !hitRef.current) return;
     const r = hitRef.current.getBoundingClientRect();
     setHitRect({ x: r.x, y: r.y, w: r.width, h: r.height });
-  }, [nativeAnchored, anchorLeft, anchorTop, anchorX, anchorY, detachedOpen]);
+  }, [nativeAnchored, anchorLeft, anchorTop, anchorX, anchorY, detachedMode, detachedOpen, shape.w, shape.h]);
   // Focus mode is click-through, except while a card to click shows (a question, a finished timer, a reminder, a refused power action, the recording): it needs the pointer.
   useEffect(() => setPassthrough(focus && !noticeTime), [focus, noticeTime]);
   // Starting the resize mode from the settings closes the panel onto the closed shape it changes.
@@ -865,12 +869,11 @@ const roundedShape = !lineShape && surface === "capsule"
         left: anchorLeft,
         top: anchorTop,
         translate: `${-anchorX * 100}% ${-anchorY * 100}%`,
-        width: "max-content",
-        ...(detachedOpen && {
-          display: "flex",
-          flexDirection: "column" as const,
-          alignItems: anchorX === 0 ? "flex-start" : anchorX === 1 ? "flex-end" : "center",
-          gap: DASHBOARD_GAP,
+        width: detachedMode && floating
+          ? Math.max(floating.pill.w, detachedOpen ? shape.w : 0)
+          : "max-content",
+        ...(detachedMode && floating && {
+          height: floating.pill.h + (detachedOpen ? shape.h + DASHBOARD_GAP : 0),
         }),
         padding: 0,
         minHeight: 0,
@@ -900,6 +903,11 @@ const roundedShape = !lineShape && surface === "capsule"
         onContextMenu={onContextMenu}
         onWheel={onWheel}
       >
+        {(!detachedMode || detachedOpen) && (
+        <div style={detachedOpen && floating ? {
+          position: "absolute", bottom: floating.pill.h + DASHBOARD_GAP,
+          left: `${anchorX * 100}%`, translate: `${-anchorX * 100}% 0`,
+        } : { display: "contents" }}>
         <NotchShape
           geometry={shape}
           transition={transition}
@@ -922,7 +930,7 @@ const roundedShape = !lineShape && surface === "capsule"
               <AnimatePresence presenceAffectsLayout={false}>
                 {side
                   ? showColumn && <CompactColumn key="column" parts={showRow && !windowHidden} room={columnRoom(scale, span)} onSize={setColumn} hidden={outOfSight} refusal={refusalShown} />
-                  : showRow && <Row key="row" room={rowRoom(surface, scale, surface === "capsule" && !notice ? closedW : span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />}
+                  : showRow && <Row key="row" fixedWidth={surface === "capsule" && !notice} room={rowRoom(surface, scale, surface === "capsule" && !notice ? closedW : span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
               <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
@@ -1006,9 +1014,14 @@ const roundedShape = !lineShape && surface === "capsule"
             )}
           </AnimatePresence>
         </NotchShape>
+        </div>
+        )}
 
-        {detachedOpen && floating && (
-          <div data-persistent-pill className="relative shrink-0" style={{ width: floating.pill.w, height: floating.pill.h }}>
+        {detachedMode && floating && (
+          <div data-persistent-pill className="absolute shrink-0" style={{
+            width: floating.pill.w, height: floating.pill.h,
+            bottom: 0, left: `${anchorX * 100}%`, translate: `${-anchorX * 100}% 0`,
+          }}>
             <NotchShape
               geometry={{ ...closedGeometry("capsule", floating.pill.w, floating.pill.h), ear: 0, r: notchLayout.pillRadius, rt: notchLayout.pillRadius }}
               transition={{ duration: 0 }}
@@ -1022,13 +1035,25 @@ const roundedShape = !lineShape && surface === "capsule"
               hud={false}
               plus={false}
             >
-              {!focus && !line && !hiddenForFullscreen && !editing && (
-                <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk }}>
-                  <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: "50% 0" }}>
-                    <Row room={rowRoom("capsule", scale, floating.pill.w)} scale={scale} covered={false} onWidth={setRowWidth} lang={language} dpr={view.dpr} />
-                  </div>
+              <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk }}>
+                <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: "50% 0" }}>
+                  {!focus && !line && !hiddenForFullscreen && !editing && (
+                    <Row fixedWidth room={rowRoom("capsule", scale, floating.pill.w)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />
+                  )}
+                  <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("capsule", scale, floating.pill.w)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
                 </div>
-              )}
+              </div>
+          {status === "peek" && hold !== null && (
+            <div className={`pointer-events-none absolute z-30 overflow-hidden rounded-full ${side ? (edge === "left" ? "inset-y-3 left-0 w-[2px]" : "inset-y-3 right-0 w-[2px]") : "inset-x-3 top-0 h-[2px]"}`}>
+              <motion.div
+                key={`${hold.run}:${hold.ms}`}
+                className="h-full w-full origin-center rounded-full bg-white/45"
+                initial={side ? { scaleY: 0, opacity: 0.7 } : { scaleX: 0, opacity: 0.7 }}
+                animate={side ? { scaleY: 1, opacity: 1 } : { scaleX: 1, opacity: 1 }}
+                transition={{ duration: hold.ms / 1000, ease: "linear" }}
+              />
+            </div>
+          )}
             </NotchShape>
           </div>
         )}
