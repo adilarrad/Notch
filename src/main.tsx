@@ -46,6 +46,8 @@ import { startShowcase } from "./dev/showcase";
 import { startDemo } from "./dev/demo";
 import { language, startLanguage, t } from "./i18n";
 import { setTrayTexts } from "./platform/native";
+import { updater } from "./platform/services";
+import { update } from "./lib/update";
 import { findOnScreenTab, preloadViews, whatsNewTab } from "./notch/tabs";
 import { nav } from "./notch/nav";
 
@@ -124,8 +126,10 @@ settings.subscribe(syncClipboardMode);
 
 // The tray menu is Rust's; its texts follow the language from here.
 language.subscribe(() =>
-  setTrayTexts({ open: t("Crest öffnen"), settings: t("Einstellungen …"), autostart: noWinApis ? t("Bei der Anmeldung öffnen") : t("Mit Windows starten"), quit: t("Crest beenden") }),
+  setTrayTexts({ open: t("Crest öffnen").replaceAll("Crest", "Notch"), settings: t("Einstellungen …"), autostart: noWinApis ? t("Bei der Anmeldung öffnen") : t("Mit Windows starten"), quit: t("Crest beenden").replaceAll("Crest", "Notch") }),
 );
+// Read the installed version without starting the upstream update watcher.
+void updater.current().then((current) => update.set((s) => ({ ...s, current }))).catch(() => {});
 const languageReady = startLanguage(settings);
 // The Pomelo wheel, only once its switch is on; it starts in the interface language.
 void languageReady.then(startPomeloWheel);
