@@ -40,7 +40,7 @@ const THRESHOLD = 6;
 const SNAP = 24;
 
 /** Enable only after Notch.tsx renders using the same native window coordinates. */
-export const NATIVE_FLOATING_ENABLED: boolean = false;
+export const NATIVE_FLOATING_ENABLED: boolean = true;
 
 /**
  * display.offset and display.y are saved at 100 % scale; the page works in CSS px of the current scale. Windows' Text size is not taken
