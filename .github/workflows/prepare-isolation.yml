@@ -1,0 +1,110 @@
+
+name: Prepare Notch isolation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Prepare isolation changes
+        shell: python
+        run: |
+          from pathlib import Path
+          import json
+          import shutil
+
+          output = Path("isolation-files")
+
+          def edit(path, changes):
+              source = Path(path)
+              text = source.read_text(encoding="utf-8")
+              for old, new in changes:
+                  if old not in text:
+                      raise RuntimeError(f"Missing expected text in {path}: {old}")
+                  text = text.replace(old, new)
+              destination = output / path
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              destination.write_text(text, encoding="utf-8")
+              print(f"Prepared {path}")
+
+          edit("src-tauri/src/startup.rs", [
+              (".set_app_name(&app.package_info().name)",
+               '.set_app_name("Notch")'),
+              ("let name = &app.package_info().name;",
+               'let name = "Notch";')
+          ])
+
+          edit("src-tauri/src/banners.rs", [
+              ("CrestHidBanner", "NotchHidBanner"),
+              ("CrestMutedSound", "NotchMutedSound")
+          ])
+
+          edit("src-tauri/src/osd.rs", [
+              ("CrestHiddenOsd", "NotchHiddenOsd")
+          ])
+
+          edit("src-tauri/src/backup.rs", [
+              ('.join("Crest")', '.join("Notch")'),
+              ("Crest backup", "Notch backup"),
+              ("Crest before restore", "Notch before restore")
+          ])
+
+          edit("src-tauri/src/shell.rs", [
+              ('"Open Crest"', '"Open Notch"'),
+              ("[{stamp}] Crest", "[{stamp}] Notch")
+          ])
+
+          edit("src/settings/store.ts", [
+              ("updates: { auto: true, count: true }",
+               "updates: { auto: false, count: false }")
+          ])
+
+          edit("src-tauri/src/portable.rs", [
+              ('use tauri_plugin_updater::UpdaterExt;\n', ''),
+              (".crest-write-test", ".notch-write-test")
+          ])
+
+          path = Path("src-tauri/tauri.conf.json")
+          config = json.loads(path.read_text(encoding="utf-8"))
+          config.get("plugins", {}).pop("updater", None)
+          destination = output / path
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          destination.write_text(
+              json.dumps(config, indent=2) + "\n",
+              encoding="utf-8"
+          )
+
+          path = Path("src-tauri/capabilities/default.json")
+          config = json.loads(path.read_text(encoding="utf-8"))
+          config["permissions"] = [
+              p for p in config["permissions"]
+              if p != "updater:default"
+          ]
+          destination = output / path
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          destination.write_text(
+              json.dumps(config, indent=2) + "\n",
+              encoding="utf-8"
+          )
+
+          shutil.make_archive(
+              "Notch-Isolation-Files",
+              "zip",
+              output
+          )
+
+      - name: Upload replacement files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notch-Isolation-Files
+          path: Notch-Isolation-Files.zip
+          retention-days: 7
