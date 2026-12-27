@@ -44,7 +44,7 @@ import { presentingNow, usePresenting } from "../../features/privacy/store";
 import { detectReset, newResetTracker, resetAlertAllowed } from "../../features/usage/reset";
 import { finishedDownload } from "../../features/downloads/store";
 import { downloadNotice } from "../../features/downloads/DownloadNotice";
-import { noticeCard } from "./NoticeCard";
+import { CompactNoticeWidth, noticeCard } from "./NoticeCard";
 import { powerTimer, type PowerRefusal } from "../../features/overview/store";
 import { powerNotice, powerRefusedNotice, usePowerWarning } from "../../features/overview/PowerNotice";
 import { alertsRevealNow, reveal as revealNotch } from "../revealer";
@@ -134,7 +134,7 @@ function useTrackCaption(on: boolean): string | null {
  * `refusal`: the power action the system refused, while it may show (Notch.tsx).
  * Drawn `scale` times its designed size like the row; `max` is the widest it gets at that size.
  */
-export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = false, mono = false, hidden = false, refusal }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean; hidden?: boolean; refusal: PowerRefusal | null }) {
+export function NoticeLayer({ max, compactWidth, scale, onSize, urgentOnly, breakAnyway = false, mono = false, hidden = false, refusal }: { max: number; compactWidth?: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean; hidden?: boolean; refusal: PowerRefusal | null }) {
   fontEpoch.use();
   const still = useStill();
   const timerHover = useNoticeHover();
@@ -236,7 +236,12 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
       max,
     ));
   } else if (kind === "download" && download) {
-    ({ width, height, key, body } = downloadNotice(download, max));
+    ({ width, height, key, body } = downloadNotice(download, compactWidth ?? max));
+    if (compactWidth !== undefined) {
+      width = compactWidth;
+      height = ROW_H;
+      body = <CompactNoticeWidth.Provider value={compactWidth}>{body}</CompactNoticeWidth.Provider>;
+    }
   } else if (kind === "timer") {
     const label = t("Abgelaufen");
     width = ICON + GAP + measureText(label);
@@ -339,7 +344,7 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
     );
   } else if (kind === "track" && track) {
     const textW = measureText(track);
-    width = Math.min(textW, max);
+    width = Math.min(textW, compactWidth ?? max);
     key = `track:${track}`;
     body = (
       <span className="pointer-events-auto flex h-full items-center" data-open="media">
@@ -359,7 +364,8 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
   const k = exact ? 1 / scale : 1;
   const dpi = (window.devicePixelRatio || 1) * (exact ? 1 : scale);
   // An even number of device pixels, as the row, so the centred notice starts on a whole one.
-  width = Math.min(max, (Math.ceil((width * dpi) / 2 - 1e-9) * 2) / dpi);
+  const widthLimit = kind === "download" || kind === "track" ? (compactWidth ?? max) : max;
+  width = Math.min(widthLimit, (Math.ceil((width * dpi) / 2 - 1e-9) * 2) / dpi);
   useLayoutEffect(() => onSize(kind ? { width, height, exact } : null), [kind, width, height, exact, onSize]);
   // With the notch off and its alerts wanted (#137), a notice brings it out while it shows (src/notch/revealer.ts).
   useEffect(() => revealNotch("notice", !!kind && alertsRevealNow()), [kind]);

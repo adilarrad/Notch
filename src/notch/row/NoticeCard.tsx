@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { HUE_PALETTE } from "../../features/themes/themes";
 import type { Hue } from "../../features/themes/hues";
@@ -62,6 +62,45 @@ function CardText({ text, textWidth, width, read }: { text: string; textWidth: n
   );
 }
 
+/** A compact, single-line presentation for completed downloads in the fixed pill.
+ * The caller sets the available width; the original icon and action buttons are retained.
+ */
+export const CompactNoticeWidth = createContext<number | undefined>(undefined);
+
+function NoticeCardBody({ spec, children }: { spec: CardSpec; children: ReactNode }) {
+  const width = useContext(CompactNoticeWidth);
+  if (width === undefined) return children;
+  const gap = 6, pad = 3, iconBox = 24;
+  const lead = spec.image ? (spec.imageWidth ?? ICON_BOX) : iconBox;
+  const actionRoom = spec.actions ? gap + (spec.actionsWidth ?? 0) : 0;
+  const textRoom = Math.max(0, width - 2 * pad - lead - gap - actionRoom);
+  const caption = spec.text || spec.title;
+  const label = spec.text ? `${spec.title} — ${spec.text}` : spec.title;
+  const tint = spec.color ?? tintOf(spec.hue);
+  return (
+    <span className="relative flex h-full w-full items-center overflow-hidden" style={{ gap, paddingInline: pad }}>
+      <button
+        className="pointer-events-auto flex h-full min-w-0 items-center text-start"
+        style={{ gap }}
+        onClick={spec.onOpen}
+        tabIndex={spec.onOpen ? 0 : -1}
+        title={label}
+        aria-label={label}
+        data-notice-open={spec.hoverOpen ? "" : undefined}
+        ref={(el) => void (el && spec.hoverOpen && hoverOpens.set(el, spec.hoverOpen))}
+      >
+        {spec.image ?? (
+          <span className="flex shrink-0 items-center justify-center rounded-full" style={{ width: iconBox, height: iconBox, color: tint, background: `color-mix(in srgb, ${tint} 20%, transparent)` }}>
+            {spec.icon}
+          </span>
+        )}
+        {textRoom > 0 && <Marquee key={caption} text={caption} textWidth={measureText(caption, ROW_FONT)} width={textRoom} paused={false} endless />}
+      </button>
+      {spec.actions && <span className="flex shrink-0 items-center gap-1.5">{spec.actions}</span>}
+    </span>
+  );
+}
+
 export function noticeCard(spec: CardSpec, max: number): { width: number; height: number; key: string; body: ReactNode } {
   const lead = spec.image ? (spec.imageWidth ?? ICON_BOX) : ICON_BOX;
   const actions = spec.actions ? GAP + (spec.actionsWidth ?? 0) : 0;
@@ -75,6 +114,7 @@ export function noticeCard(spec: CardSpec, max: number): { width: number; height
     height: CARD_H,
     key: spec.key,
     body: (
+      <NoticeCardBody spec={spec}>
       <span className="relative flex h-full w-full items-center" style={{ gap: GAP, paddingInline: PAD }}>
         <button
           className="pointer-events-auto flex h-full min-w-0 items-center text-start"
@@ -107,6 +147,7 @@ export function noticeCard(spec: CardSpec, max: number): { width: number; height
           />
         )}
       </span>
+      </NoticeCardBody>
     ),
   };
 }

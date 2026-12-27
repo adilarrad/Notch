@@ -933,7 +933,7 @@ const roundedShape = !lineShape && surface === "capsule"
                   : showRow && <Row key="row" fixedWidth={surface === "capsule" && !notice} room={rowRoom(surface, scale, surface === "capsule" && !notice ? closedW : span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
-              <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
+              <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("notch", scale, span)} compactWidth={surface === "capsule" && !editing ? rowRoom("capsule", scale, Math.min(notchLayout.pillWidth, span)) : undefined} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
               {/* Closed, the dots are the row's last part; dimmed for focus there is no row, and under a notice the row is faded out, so they stand on their own (beside the notice, in the shape's inset). */}
               {(focus || (showRow && notice)) && status !== "open" && !line && (
                 <PrivacyDots centered={side} beside={!focus && notice ? (notice.width / 2 + (surface === "capsule" ? ROW.insetCapsule : ROW.insetNotch) / 2) / (exact ? scale : 1) : undefined} />
@@ -1040,7 +1040,7 @@ const roundedShape = !lineShape && surface === "capsule"
                   {!focus && !line && !hiddenForFullscreen && !editing && (
                     <Row fixedWidth room={rowRoom("capsule", scale, floating.pill.w)} scale={scale} covered={notice !== null} onWidth={setRowWidth} lang={language} dpr={view.dpr} />
                   )}
-                  <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("capsule", scale, floating.pill.w)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
+                  <AnimatePresence presenceAffectsLayout={false}>{showNotices && <Notices key="notices" max={rowRoom("capsule", scale, floating.pill.w)} compactWidth={rowRoom("capsule", scale, floating.pill.w)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} hidden={outOfSight} refusal={refusalShown} lang={language} dpr={view.dpr} />}</AnimatePresence>
                 </div>
               </div>
           {status === "peek" && hold !== null && (
