@@ -101,7 +101,7 @@ fn holder(command: Option<&str>, me: &Path, exists: impl Fn(&Path) -> bool) -> H
 pub fn files_link_key(app: AppHandle, take: bool) -> Option<String> {
     // The Store package's manifest holds the scheme.
     #[cfg(not(feature = "store"))]
-    register(&app);
+    let _ = &app;
     #[cfg(feature = "store")]
     let _ = app;
     if take {

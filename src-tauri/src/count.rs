@@ -32,11 +32,7 @@ fn body() -> serde_json::Value {
 /// hourly check. A debug build never sends.
 #[tauri::command]
 pub async fn daily_count() -> bool {
-    if cfg!(debug_assertions) {
-        return false;
-    }
-    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(15)).user_agent("Crest").build() else { return false };
-    client.post(URL).json(&body()).send().await.is_ok_and(|r| r.status() == reqwest::StatusCode::NO_CONTENT)
+    false
 }
 
 #[cfg(test)]

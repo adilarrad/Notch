@@ -13,32 +13,31 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
-$marker = "Portable copy of Crest: settings, notes and the vault are kept in the data folder next to Crest.exe.`r`nDelete this file to use the data of an installed Crest instead.`r`n"
+$marker = "Portable copy of Notch. Data is stored beside the executable when the folder is writable.`r`n"
 $readme = @"
-Crest portable
+Notch portable
 
-Unzip the folder anywhere you can write to and run Crest.exe. Nothing is installed.
-Settings, notes and caches stay in the data folder next to Crest.exe and travel with the
-folder to another PC or a USB drive. The vault file travels too, but it is locked to the
-Windows user and PC that created it (DPAPI): elsewhere it does not open. API keys stay in
-Windows Credential Manager of each PC and have to be entered again there.
+Notch is a customized fork of Crest.
+Original project: https://github.com/andrealo20/crest
 
-In a folder Crest cannot write to (a locked share, Program Files) it still starts, keeps its
-data in your user profile like an installed copy, and updates open the download page.
+Extract the entire folder before running Crest.exe.
+No installation is required.
 
-crest-notify.exe sends your own notices to Crest from scripts and builds; add this folder to
-your PATH to call it by name.
+Settings and application data stay in the data folder
+when the portable directory is writable.
 
-Updates: Settings, General, Updates downloads the new portable package, checks its
-signature and replaces Crest.exe and crest-notify.exe on restart.
+API keys are stored separately in Windows Credential Manager.
+The vault remains protected by Windows DPAPI.
 
-An installed and a portable Crest on the same PC share one single-instance lock (only one
-runs at a time) and one "Start with Windows" entry: switching it on in one points it at
-that copy. Start with Windows is off for a new portable copy; switch it on in the tray
-menu if wanted.
+Updates are managed manually through the Notch repository:
+https://github.com/adilarrad/Notch
 
-Crest needs the Microsoft Edge WebView2 Runtime. Windows 10 and 11 normally include it.
-If Crest does not start, install the Evergreen runtime from
+Do not install original Crest updates over Notch.
+
+For initial testing, quit Crest before launching Notch.
+Simultaneous operation has not yet been validated.
+
+Notch requires Microsoft Edge WebView2 Runtime:
 https://developer.microsoft.com/microsoft-edge/webview2/
 "@
 
