@@ -9,6 +9,7 @@ import { clampDuration, customsOf, remember } from "./duration";
 import { STOPWATCH_IDLE, lapAt, toggleAt, type Stopwatch } from "./stopwatch";
 import { logRound, roundsOf, roundsWanted, type FocusRound } from "./rounds";
 import { afterFocus, isLong, type FocusSet } from "./longBreak";
+import { focusTracking } from "./focusStore";
 
 export type TimerMode = "focus" | "break";
 
@@ -62,7 +63,7 @@ timer.subscribe(() => {
 /** The stopwatch, saved as when it started rather than as a count: it keeps counting while Crest is closed, as the timer does, and every window shows the same one. */
 export const stopwatch = createStore<Stopwatch>(STOPWATCH_IDLE, { persist: "stopwatch" });
 
-/** The focus rounds finished in the last 30 days, for the Day timeline; written only while it or Screen Time is in use (rounds.ts roundsWanted). */
+/** The focus rounds finished in the last 30 days, for the Day timeline; also used by the opt-in Focus dashboard. */
 export const focusLog = createStore<FocusRound[]>([], { persist: "focus-rounds" });
 
 /** Start or pause, a lap, and back to zero for the stopwatch. */
@@ -157,7 +158,7 @@ function checkEnd() {
   if (s.endsAt !== null && remainingOf(s) <= 0) {
     timer.set((t) => ({ ...t, remaining: 0, endsAt: null, finished: true }));
     // Before the stale return: a round that ended while Crest was closed counts too. A round stopped before its end does not.
-    if (s.mode === "focus" && roundsWanted(settings.get())) {
+    if (s.mode === "focus" && (focusTracking.get() === true || roundsWanted(settings.get()))) {
       const round = { end: s.endsAt, secs: s.duration };
       focusLog.set((l) => logRound(roundsOf(l), round, Date.now()));
     }
