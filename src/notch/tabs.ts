@@ -95,7 +95,19 @@ export const tabs: NotchTab[] = ([
     },
     View: lazyView(() => import("../features/overview/OverviewView").then((m) => m.OverviewView)),
   },
-  { id: "media", hue: "pink", label: "Wiedergabe", icon: MusicNotesSimple, size: { w: 520, h: 232, minH: MUSIC_MIN_H }, View: lazyView(() => import("../features/now-playing/NowPlayingView").then((m) => m.NowPlayingView)) },
+  {
+    id: "media", hue: "pink", label: "Wiedergabe", icon: MusicNotesSimple,
+    // One shared base size for the dashboard, artwork, and resize limits.
+    get size() {
+      const layout = settings.get().notchLayout;
+      return {
+        w: layout.adaptiveSize ? layout.mediaWidth : 520,
+        h: layout.adaptiveSize ? layout.mediaHeight : 232,
+        minH: MUSIC_MIN_H,
+      };
+    },
+    View: lazyView(() => import("../features/now-playing/NowPlayingView").then((m) => m.NowPlayingView)),
+  },
   { id: "timer", hue: "orange", label: "Timer", icon: Timer, size: { w: 520, h: 192 }, View: lazyView(() => import("../features/timer/TimerView").then((m) => m.TimerView)) },
   { id: "todos", hue: "green", label: "To-Dos", icon: CheckCircle, size: { w: 600, h: 276 }, View: lazyView(() => import("../features/todos/TodosView").then((m) => m.TodosView)) },
   { id: "notes", hue: "yellow", label: "Notiz", icon: NotePencil, size: { w: 520, h: 260 }, View: lazyView(() => import("../features/notes/NotesView").then((m) => m.NotesView)) },

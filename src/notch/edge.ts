@@ -20,6 +20,8 @@ export interface Work { x: number; y: number; width: number; height: number }
 export const EDGES: Edge[] = ["top", "bottom", "left", "right"];
 /** How much nearer than the current edge another one has to be before a dragged notch moves there. */
 export const EDGE_HYSTERESIS = 32;
+/** Separation between the persistent pill and a detached dashboard, in CSS px. */
+export const DASHBOARD_GAP = 10;
 /** The window in the frame: as long as on top (tauri.conf.json), and on a side edge as deep as long, so the widest panel (740) fits across. */
 export const WINDOW = { along: 760, depth: 560, sideDepth: 760 } as const;
 

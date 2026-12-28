@@ -35,7 +35,7 @@ import { ResizeHandles, stepToolSize, useResizing, useToolSize, wheelTaken } fro
 import { cycle, startTool } from "../features/window/model";
 import { display, windowShell } from "../platform/services";
 import { DOCK_HEIGHT, HEADER_HEIGHT, closedGeometry, columnGeometry, lineGeometry, NAME, dockWidth, nameRoom, openGeometry, revealScroll, openWidth, peekGeometry, type NotchGeometry } from "./geometry";
-import { across, frameCss, pointerIn, windowLine, type Edge } from "./edge";
+import { across, DASHBOARD_GAP, frameCss, pointerIn, windowLine, type Edge } from "./edge";
 import { linePreview } from "./preview";
 import { columnRoom, columnSurface } from "./column";
 import { capsuleY, hasBridge, lineCapsuleY, panelTop, surfaceOf, windowYFor } from "./capsule";
@@ -44,7 +44,7 @@ import { monitor, monitorMetrics, monitors, notchBusy, sharedSpan } from "./moni
 import { useMirror } from "./mirror";
 import { ROW, rowRoom, surfaceWidth } from "./row/layout";
 import { fontEpoch, measureText } from "./row/measure";
-import { limits, sizeFor, toPageCss } from "../features/window/panelSize";
+import { adaptivePanelSize, limits, sizeFor, toPageCss } from "../features/window/panelSize";
 import { HeaderButton, ToolScope, activeTool, headerSlot } from "./header";
 import { sizeExtra, sizeOverride } from "./size";
 import { NotchShape, ShapeHeight } from "./NotchShape";
@@ -100,8 +100,6 @@ const MEMORY_LOW_AFTER_MS = 20_000;
 const DROP_WAIT_MS = 500;
 /** The wrapper's opacity fade (`duration-200`): a bare notch's shape keeps an alert's size this long, so it never shrinks in sight. */
 const BARE_FADE_S = 0.2;
-/** Clear vertical separation between the floating dashboard and its persistent pill (CSS px). */
-const DASHBOARD_GAP = 10;
 /** A tool dragged off the open panel's tool bar (Dock), by its id, and the pointer, in client px; null while none is (DockDrop). */
 const toolDrag = createStore<{ id: string; x: number; y: number; pointerId: number } | null>(null);
 
@@ -235,15 +233,8 @@ export function Notch() {
   const extra = sizeExtra.use();
   const extraH = !overridden && extra?.tabId === tab.id ? extra.h : 0;
   const maxH = limits(tab.size, monitorMetrics().height).maxH;
-  const baseSize =
-  notchLayout.adaptiveSize &&
-  tab.id === "music" &&
-  !behavior.sizes[tab.id]
-    ? {
-        w: notchLayout.mediaWidth,
-        h: notchLayout.mediaHeight,
-      }
-    : toolSize;
+  // The registry provides the same base size to the dashboard and its tool view.
+  const baseSize = toolSize;
 
   const own = overridden
     ? {
@@ -466,10 +457,10 @@ export function Notch() {
     detachedRoom >= Math.min(requestedSize.h, 150);
   const detachedOpen = detachedMode && status === "open";
   const size = floating
-    ? {
-        w: Math.min(requestedSize.w, floating.capacity.w),
-        h: Math.min(requestedSize.h, detachedOpen ? detachedRoom : floating.capacity.h),
-      }
+    ? adaptivePanelSize(own, requestedSize.w, {
+        w: floating.capacity.w,
+        h: detachedOpen ? detachedRoom : floating.capacity.h,
+      })
     : requestedSize;
   // Open, a bridged capsule hangs from the edge like the notch; a floating one opens from its top, moved up as far as the panel needs (a notice card the same, so it stays in the window).
   // The line's distance from the edge is a place on the screen, saved at 100 % like display.y.
