@@ -38,7 +38,7 @@ type Panel = "mixer" | "sources" | "lyrics" | null;
  */
 export function NowPlayingView() {
   const np = useNowPlaying();
-  const music = settings.use().music;
+  const music = settings.use((s) => s.music);
   // The lyrics stay open from one visit to the next; the other panels close with the notch.
   const [panel, setPanelState] = useState<Panel>(() => (music.lyricsOpen ? "lyrics" : null));
   const setPanel = (p: Panel) => {
@@ -83,15 +83,18 @@ export function NowPlayingView() {
           <ImageSquare size={14} weight="bold" />
         </HeaderButton>
       </HeaderActions>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-4">
         <button
           onClick={() => void media.openSource()}
           // Opening the playing app is Windows only.
           disabled={noWinApis}
           title={noWinApis ? undefined : source ? t("In {app} öffnen", { app: source }) : t("App öffnen")}
-          className="group/source pressable flex min-w-0 flex-1 items-center gap-3 rounded-[12px] text-start"
+          className="group/source pressable flex shrink-0 items-center rounded-[12px] text-start"
         >
           <Artwork np={np} size={cover} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-3">
           <div className="relative min-w-0 flex-1">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
@@ -105,10 +108,11 @@ export function NowPlayingView() {
               </motion.div>
             </AnimatePresence>
           </div>
-        </button>
-        <Equalizer key={music.eqStyle} playing={np.isPlaying} height={16} look={music.eqStyle} />
-      </div>
+          <Equalizer key={music.eqStyle} playing={np.isPlaying} height={16} look={music.eqStyle} />
+          </div>
       <Progress np={np} wavy={music.progressStyle === "wavy"} />
+        </div>
+      </div>
       <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <div className="flex min-w-0 justify-start">
           <SourceToggle np={np} open={shown === "sources"} onToggle={() => toggle("sources")} />
