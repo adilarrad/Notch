@@ -26,7 +26,7 @@ export const useEffect = () => {};
 export const createStore = <T>(initial: T) => makeStore(initial, null);
 export const windowKind = "notch", isNotchWindow = true, isNative = true;
 export const settingsWindow = {}, setPinned = () => {};
-export const settings = { get: () => ({ behavior: { closeDelay: "normal" } }) };
+export const settings = { get: () => ({ behavior: { closeDelay: "normal" }, display: { idleStyle: "capsule" } }) };
 export const closeDelayMs = { normal: 250 }, hoverDelayMs = {}, fullscreen = createStore(false);
 
 const load = async () => {
