@@ -29,7 +29,8 @@ import type { Favorite } from "../features/launcher/apps";
 import type { WallFit, WallSource } from "../features/wallpapers/model";
 import type { License, Op, RunLine } from "../features/files/model";
 import { COLLECTION } from "../features/wallpapers/collection";
-import bundledChangelog from "../changelog.json";
+import bundledChangelog from "../notch-changelog.json";
+import { newerNotchRelease, NOTCH_RELEASES } from "../lib/notchReleases";
 import { demo, photo, sample, sampleAvatar, screenshot, showcaseCall, showcaseFileSizes } from "../dev/showcase-data";
 import { demoFiles, demoPaste } from "./drop";
 
@@ -451,28 +452,22 @@ export const updater = {
     const { getVersion } = await import("@tauri-apps/api/app");
     return getVersion();
   },
-  /** Fetches the signed latest.json from the newest GitHub release. null = up to date. */
+  /** Only Notch releases; installation is a manual download from GitHub. */
   check: async (): Promise<UpdateHandle | null> => {
     if (!isNative) return demoOffer.on || new URLSearchParams(location.search).has("update") ? mockUpdate : null;
-    if ((await portable.info()).portable) return portableUpdate();
-    const { check } = await import("@tauri-apps/plugin-updater");
-    const found = await check();
-    if (!found) return null;
+    const current = await updater.current();
+    const r = await fetch("https://api.github.com/repos/adilarrad/Notch/releases?per_page=100", {
+      headers: { Accept: "application/vnd.github+json" },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`Notch release check: HTTP ${r.status}`);
+    const version = newerNotchRelease(await r.json(), current);
+    if (!version) return null;
     return {
-      version: found.version,
-      install: async (onProgress) => {
-        let total = 0;
-        let done = 0;
-        // The installer ends the process without Tauri's exit event, so a running recording is finished first.
-        // A failed or hung stop never blocks the install: the fragmented MP4 plays as far as it got.
-        await Promise.race([invoke("capture_stop").catch(() => {}), new Promise((done) => setTimeout(done, 6000))]);
-        await found.downloadAndInstall((e) => {
-          if (e.event === "Started") total = e.data.contentLength ?? 0;
-          else if (e.event === "Progress" && total) onProgress(Math.min(1, (done += e.data.chunkLength) / total));
-        });
-        // Windows quits the app itself while installing; otherwise restart here.
-        const { relaunch } = await import("@tauri-apps/plugin-process");
-        await relaunch();
+      version,
+      install: async () => {
+        await openMeetingLink(`${NOTCH_RELEASES}/tag/v${version}`);
+        return "page";
       },
     };
   },
@@ -490,7 +485,7 @@ export async function fetchChangelog(version: string): Promise<ChangelogEntry[] 
     return [{ version, date: new Date().toISOString().slice(0, 10), items }, ...bundledChangelog];
   }
   try {
-    const r = await fetch(`https://raw.githubusercontent.com/andrealo20/crest/v${version}/src/changelog.json`, {
+    const r = await fetch(`https://raw.githubusercontent.com/adilarrad/Notch/v${version}/src/notch-changelog.json`, {
       signal: AbortSignal.timeout(8000),
     });
     return r.ok ? ((await r.json()) as ChangelogEntry[]) : null;
@@ -2385,22 +2380,6 @@ export const portable = {
     isNative ? invoke<{ portable: boolean; writable: boolean }>("portable_info") : Promise.resolve({ portable: false, writable: false }),
 };
 
-/** The portable package's update: verified and swapped in by Rust, which restarts the app; a folder that can't be written opens the download page. */
-async function portableUpdate(): Promise<UpdateHandle | null> {
-  const version = await invoke<string | null>("portable_check");
-  if (!version) return null;
-  return {
-    version,
-    install: async (onProgress) => {
-      const off = await listen<number>("portable://progress", (e) => onProgress(e.payload));
-      try {
-        return (await invoke<boolean>("portable_install")) ? "page" : undefined;
-      } finally {
-        off();
-      }
-    },
-  };
-}
 // ---------- Capture (src-tauri/src/capture) ----------
 
 export interface CaptureSource {
