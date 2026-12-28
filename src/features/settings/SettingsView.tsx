@@ -104,7 +104,9 @@ import { keyText } from "../window/keyText";
 import { hotkeyStatus } from "../window/store";
 import { TradingSettings } from "../trading/TradingSettings";
 import { detectPlace } from "../weather/store";
-import { update } from "../../lib/update";
+import { checkForUpdate, update } from "../../lib/update";
+import { NOTCH_RELEASES } from "../../lib/notchReleases";
+import { openMeetingLink } from "../../platform/services";
 import { across } from "../../notch/edge";
 import { EdgeSettings } from "../../notch/EdgeSettings";
 import { SizeSettings } from "../../notch/SizeSettings";
@@ -905,22 +907,31 @@ const PageContent = memo(function PageContent({ page }: { page: PageId; lang: st
   );
 });
 
-/** Notch releases are installed manually; the original Crest changelog remains available. */
+/** Independent Notch releases are downloaded manually. */
 function Updates() {
   const u = update.use();
+  const auto = settings.use((s) => s.updates.auto);
   const unseen = useUnseen();
   const [fresh] = useState(() => new Set(unseen.map((e) => e.version)));
   const [showLog, setShowLog] = useState(false);
   return (
     <Group title={t("Updates")} id="settings-updates">
       <Row icon="info" label={t("Version {v}", { v: u.current ?? "–" })} />
-      <Row icon="update" label="Manual Notch updates" hint="github.com/adilarrad/Notch/releases" />
+      <Row icon="update" label="Notch updates" hint={u.phase === "checking" ? "Checking…" : u.phase === "available" ? `Notch ${u.version} is available` : u.phase === "current" ? "Up to date" : u.phase === "error" ? "Could not check GitHub. Try again." : "Check your Notch release channel"}>
+        <Button disabled={u.phase === "checking" || u.external} onClick={() => void checkForUpdate()}>Check for updates</Button>
+      </Row>
+      <Row label="Automatically check for updates" hint="Every 4 hours while Notch is running">
+        <Switch label="Automatically check for updates" checked={auto} onChange={(auto) => updateSettings((s) => ({ updates: { ...s.updates, auto, count: false } }))} />
+      </Row>
+      <Row label="Manual download" hint="Published Windows portable releases on GitHub">
+        <Button onClick={() => void openMeetingLink(NOTCH_RELEASES).catch(() => {})}>Open releases</Button>
+      </Row>
       <DiagnosticsRow />
       <PortableNote />
       <Row icon="campaign"
         label={
           <span className="flex items-center gap-1.5">
-            Crest — {t("Neuerungen")}
+            Notch — {t("Neuerungen")}
             {unseen.length > 0 && !showLog && <span className="size-[7px] rounded-full bg-link" />}
           </span>
         }
@@ -947,6 +958,7 @@ function Updates() {
 }
 
 function AboutNotch() {
+  const current = update.use((s) => s.current);
   return (
     <Group title="About Notch" id="settings-about-notch">
       <div className="flex items-center gap-3 px-3 py-3">
@@ -957,6 +969,7 @@ function AboutNotch() {
         </svg>
         <div className="min-w-0">
           <div className="text-body font-semibold text-label">Notch</div>
+          <div className="text-caption text-label-2">Version {current ?? "–"} · Based on Crest 1.5.0</div>
           <div className="text-caption text-label-2">A customized fork of Crest by andrealo20.</div>
           <div className="text-caption text-label-3">GPL-3.0-only</div>
         </div>
