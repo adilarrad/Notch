@@ -53,7 +53,7 @@ import { lazyView } from "../lib/lazyView";
 /** Tools built on Windows APIs with no Mac version yet (src-tauri/src/macos/); a Mac doesn't list them. */
 /** Tools whose backend has no Linux version yet (wallpapers and screen time answer "unsupported" there). */
 const NOT_ON_LINUX = new Set(["wallpapers", "screentime"]);
-const WINDOWS_ONLY = new Set(["shelf", "system", "discord", "vault", "terminal", "launcher", "notices", "capture", "recorder", "camera", "files"]);
+const WINDOWS_ONLY = new Set(["shelf", "system", "discord", "vault", "terminal", "launcher", "notices", "capture", "recorder", "camera", "files", "sticky-notes"]);
 
 /** Of those, the ones that have a Linux version (src-tauri/src/linux/): Linux lists them. */
 const LINUX_TOOLS = new Set(["system", "notices", "capture", "camera"]);
@@ -111,6 +111,7 @@ export const tabs: NotchTab[] = ([
   { id: "timer", hue: "orange", label: "Timer", icon: Timer, size: { w: 520, h: 192 }, View: lazyView(() => import("../features/timer/TimerView").then((m) => m.TimerView)) },
   { id: "todos", hue: "green", label: "To-Dos", icon: CheckCircle, size: { w: 600, h: 276 }, View: lazyView(() => import("../features/todos/TodosView").then((m) => m.TodosView)) },
   { id: "notes", hue: "yellow", label: "Notiz", icon: NotePencil, size: { w: 520, h: 260 }, View: lazyView(() => import("../features/notes/NotesView").then((m) => m.NotesView)) },
+  { id: "sticky-notes", hue: "yellow", label: "Sticky Notes", icon: NotePencil, size: { w: 600, h: 320 }, View: lazyView(() => import("../features/notes/StickyNotesView").then((m) => m.StickyNotesView)) },
   { id: "clipboard", hue: "teal", label: "Zwischenablage", icon: ClipboardText, size: { w: 600, h: 236 }, View: lazyView(() => import("../features/clipboard/ClipboardView").then((m) => m.ClipboardView)) },
   { id: "shelf", hue: "amber", label: "Ablage", icon: Tray, size: { w: 560, h: 236 }, View: lazyView(() => import("../features/shelf/ShelfView").then((m) => m.ShelfView)) },
   { id: "ask", hue: "violet", label: "Ask", icon: Sparkle, size: { w: 560, h: 440 }, View: lazyView(() => import("../features/ask/AskView").then((m) => m.AskView)) },
