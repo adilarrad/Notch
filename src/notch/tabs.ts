@@ -144,7 +144,7 @@ export const tabs: NotchTab[] = ([
   { id: "screentime", hue: "purple", label: "Bildschirmzeit", icon: Hourglass, size: { w: 600, h: 340 }, View: lazyView(() => import("../features/screentime/ScreenTimeView").then((m) => m.ScreenTimeView)) },
   { id: "wallpapers", hue: "sky", label: "Hintergründe", icon: ImageSquare, size: { w: 620, h: 440 }, View: lazyView(() => import("../features/wallpapers/WallpapersView").then((m) => m.WallpapersView)) },
   { id: "translate", hue: "cyan", label: "Übersetzen", icon: Translate, size: { w: 640, h: 340 }, View: lazyView(() => import("../features/translate/TranslateView").then((m) => m.TranslateView)) },
-  { id: "files", hue: "lime", label: "Dateien", icon: Files, size: { w: 580, h: 340 }, View: lazyView(() => import("../features/files/FilesView").then((m) => m.FilesView)) },
+  { id: "files", hue: "lime", label: "Dateien", icon: Files, size: { w: 580, h: 340 }, View: lazyView(() => import("../features/files/FilesEnhancedView").then((m) => m.FilesEnhancedView)) },
 ] satisfies NotchTab[]).filter((t) => (!noWinApis || !WINDOWS_ONLY.has(t.id) || (isLinux && LINUX_TOOLS.has(t.id))) && !(isLinux && NOT_ON_LINUX.has(t.id)));
 
 /** Settings: reached via the gear, not in the tool bar. */
