@@ -50,7 +50,7 @@ test("a mid-grey custom background still gets readable hues", () => {
 test("every built-in tool has a hue of the palette", () => {
   const tabs = read("../../notch/tabs.ts");
   const list = tabs.slice(tabs.indexOf("export const tabs"), tabs.indexOf("satisfies NotchTab[]"));
-  const ids = [...list.matchAll(/id: "(\w+)"/g)].map((m) => m[1]);
+  const ids = [...list.matchAll(/id: "([\w-]+)"/g)].map((m) => m[1]);
   const hues = [...list.matchAll(/hue: "(\w+)"/g)].map((m) => m[1]);
   assert.ok(ids.length > 20);
   assert.equal(hues.length, ids.length);
