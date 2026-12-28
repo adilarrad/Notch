@@ -4,13 +4,14 @@
  * owns the in-memory state; the other windows read and ask (src/lib/bridge.ts).
  */
 
-export type WindowKind = "notch" | "timer" | "mirror" | "settings" | "taskbar";
+export type WindowKind = "notch" | "timer" | "mirror" | "settings" | "taskbar" | "sticky";
 
 export function kindOf(pathname: string): WindowKind {
   if (pathname.endsWith("/timer.html")) return "timer";
   if (pathname.endsWith("/mirror.html")) return "mirror";
   if (pathname.endsWith("/settings.html")) return "settings";
   if (pathname.endsWith("/taskbar.html")) return "taskbar";
+  if (pathname.endsWith("/sticky.html")) return "sticky";
   return "notch";
 }
 
