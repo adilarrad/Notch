@@ -1203,7 +1203,7 @@ function Header({ title, showDots }: { title: string; showDots: boolean }) {
  * Memo'd, as its buttons: a pointer moving to another tool draws only the two buttons it left and reached. `lang` as ToolBody's.
  */
 const Dock = memo(function Dock({ tabs, activeId, liquid, fades, top, plus, name }: { tabs: NotchTab[]; activeId: string; liquid: boolean; fades: boolean; top: boolean; plus: boolean; name: number; lang: Language }) {
-  const { toolBarFill: fill, toolNames } = settings.use().behavior;
+  const { toolBarFill: fill, toolNames } = settings.use((s) => s.behavior);
   // The shader draws the capsule and its drop only with the background on (GlassLayer.tsx uBar); under Liquid Glass + the capsule alone.
   const glassBar = liquid && fill;
   const inSettings = activeId === settingsTab.id;
@@ -1257,7 +1257,7 @@ const Dock = memo(function Dock({ tabs, activeId, liquid, fades, top, plus, name
   // Each store hook runs on every render, as for `urgent` in Notch().
   const theme = activeTheme.use();
   const hues = useIconColors();
-  const refraction = settings.use().themes.glassRefraction;
+  const refraction = settings.use((s) => s.themes.glassRefraction);
   const reduced = useReducedMotion() === true;
   // Under the drop the pointed icon grows as much as the lens shows; without the glass, where its sliders do not show, as at their
   // default; under Liquid Glass + the drop is the plain one.
@@ -1501,7 +1501,7 @@ const DockButton = memo(function DockButton(props: {
           the icon in that hue at 3:1 where a hue on secondary-container would not. */}
       {props.active && (
         <motion.span layoutId="dock-pill" layout="x" className="absolute inset-0" transition={springs.snappy}>
-          <span className="absolute bottom-[3px] left-1/2 h-[2px] w-3 -translate-x-1/2 rounded-full bg-label material:hidden" />
+          <span className="absolute inset-0 rounded-[12px] bg-fill-3 material:hidden" />
           <span
             className="absolute inset-0 hidden rounded-[18px] bg-secondary-container material:block"
             style={color ? { background: color, opacity: HUE_PILL } : undefined}

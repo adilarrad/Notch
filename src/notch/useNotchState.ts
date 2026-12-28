@@ -11,7 +11,12 @@ import { canClearVisitHoldOnLeave, canClearVisitHoldOnVisit } from "./visitHold"
 export type NotchStatus = "closed" | "peek" | "open";
 
 /** Grace period on leave, so slipping off briefly doesn't close it (the close delay in the settings). */
-const closeDelay = () => closeDelayMs[settings.get().behavior.closeDelay];
+const closeDelay = () => {
+  const s = settings.get();
+  const delay = closeDelayMs[s.behavior.closeDelay];
+  // Allow time to cross the separate dashboard's 10 px gap.
+  return s.display.idleStyle === "capsule" ? Math.max(350, delay) : delay;
+};
 
 /*
  * "Hold": while dragging (seeking, drag and drop) the notch stays open and
@@ -109,7 +114,9 @@ export function useNotchState(onOpening?: RefObject<(() => void) | null>) {
     (ms: number, s: NotchStatus) => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        if (s === "open" && statusRef.current === "peek" && noticeHover.get()) return;
+        // Recheck at expiry: a pin, input focus or drag may have started during the grace period.
+        if (s === "closed" && (hovering.current || !mayAutoClose())) return;
+        if (s === "open" && (!hovering.current || statusRef.current !== "peek" || noticeHover.get())) return;
         setStatus(s);
       }, ms);
     },
