@@ -1,0 +1,6 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "sticky",
+  "windows": ["sticky-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
