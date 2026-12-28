@@ -920,10 +920,10 @@ function Updates() {
       <Row icon="update" label="Notch updates" hint={u.phase === "checking" ? "Checking…" : u.phase === "available" ? `Notch ${u.version} is available` : u.phase === "current" ? "Up to date" : u.phase === "error" ? "Could not check GitHub. Try again." : "Check your Notch release channel"}>
         <Button disabled={u.phase === "checking" || u.external} onClick={() => void checkForUpdate()}>Check for updates</Button>
       </Row>
-      <Row label="Automatically check for updates" hint="Every 4 hours while Notch is running">
+      <Row icon="update" label="Automatically check for updates" hint="Every 4 hours while Notch is running">
         <Switch label="Automatically check for updates" checked={auto} onChange={(auto) => updateSettings((s) => ({ updates: { ...s.updates, auto, count: false } }))} />
       </Row>
-      <Row label="Manual download" hint="Published Windows portable releases on GitHub">
+      <Row icon="download" label="Manual download" hint="Published Windows portable releases on GitHub">
         <Button onClick={() => void openMeetingLink(NOTCH_RELEASES).catch(() => {})}>Open releases</Button>
       </Row>
       <DiagnosticsRow />
