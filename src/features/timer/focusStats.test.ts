@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayKey, focusDuration, focusSummary, goalMinutes } from "./focusStats.ts";
+import { dayKey, focusDuration, focusSummary, goalMinutes, focusHistory, focusGoalDays } from "./focusStats.ts";
 const now = new Date(2026, 11, 28, 12).getTime();
 const at = (d: number, h = 9) => new Date(2026, 11, d, h).getTime();
 test("daily and weekly totals group completed rounds by local date", () => {
@@ -20,4 +20,14 @@ test("empty history and bounded daily goal", () => {
 });
 test("calendar labels and duration formatting", () => {
   assert.equal(dayKey(at(28)),"2026-12-28"); assert.equal(focusDuration(25),"<1 min"); assert.equal(focusDuration(3660),"1h 1m"); assert.equal(focusDuration(0),"0 min");
+});
+
+test("history ranges include today and local calendar boundaries", () => {
+  const rounds = [{end:at(28),secs:60},{end:at(22,0),secs:60},{end:at(21),secs:60},{end:now+1,secs:60}];
+  assert.deepEqual(focusHistory(rounds, now, 7), rounds.slice(0,2));
+  assert.deepEqual(focusHistory(rounds, now, 30), rounds.slice(0,3));
+});
+test("goal days use the current goal and include exact matches", () => {
+  assert.equal(focusGoalDays([{seconds:0},{seconds:1799},{seconds:1800},{seconds:3600}],30),2);
+  assert.equal(focusGoalDays([],30),0);
 });

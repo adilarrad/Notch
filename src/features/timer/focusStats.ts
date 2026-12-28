@@ -38,3 +38,13 @@ export function focusDuration(seconds: number): string {
   if (!minutes) return seconds > 0 ? "<1 min" : "0 min";
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
+
+/** Filter validated history by local calendar days, including today. */
+export function focusHistory(rounds: readonly CompletedRound[], now: number, days: 7 | 30): CompletedRound[] {
+  const start = midnight(now, 1 - days);
+  return rounds.filter(r => r.end >= start && r.end <= now);
+}
+export function focusGoalDays(days: readonly { seconds: number }[], goal: number): number {
+  const target = goalMinutes(goal) * 60;
+  return days.filter(d => d.seconds >= target).length;
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { focusLog } from "./store";
 import { roundsOf } from "./rounds";
 import { focusGoal, focusTracking } from "./focusStore";
-import { focusDuration, focusSummary, goalMinutes } from "./focusStats";
+import { focusDuration, focusSummary, goalMinutes, focusHistory, focusGoalDays } from "./focusStats";
 
 /** Statistics from the existing shared focus log. No polling unless this page is displayed. */
 export function FocusDashboard() {
@@ -11,11 +11,14 @@ export function FocusDashboard() {
   const goal = goalMinutes(focusGoal.use());
   const [now, setNow] = useState(Date.now);
   const [history, setHistory] = useState(false);
+  const [historyDays, setHistoryDays] = useState<7 | 30>(30);
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
   const stats = useMemo(() => focusSummary(roundsOf(log), now), [log, now]);
+  const visibleHistory = useMemo(() => focusHistory(stats.recent, now, historyDays), [stats, now, historyDays]);
+  const goalDays = focusGoalDays(stats.days, goal);
   const progress = Math.min(100, Math.round(stats.today.seconds / (goal * 60) * 100));
   const peak = Math.max(60, goal * 60, ...stats.days.map((d) => d.seconds));
   return (
@@ -32,14 +35,14 @@ export function FocusDashboard() {
         </div>
         <div className="rounded-[12px] bg-fill-1 p-2">
           <div className="text-caption text-label-3">Last 7 days · {stats.weekCount} sessions</div>
-          <div className="mt-0.5 text-body font-semibold text-label tabular">{focusDuration(stats.weekSeconds)}</div>
+          <div className="mt-0.5 text-body font-semibold text-label tabular">{focusDuration(stats.weekSeconds)} <span className="text-caption font-normal text-label-3" title="Days meeting your current daily goal">· {goalDays}/7 goal days</span></div>
           <div className="mt-1.5 flex h-7 items-end gap-1.5" role="img" aria-label={stats.days.map(d=>`${d.key}: ${focusDuration(d.seconds)}`).join(", ")}>
             {stats.days.map(d => <div key={d.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5" title={`${d.key}: ${focusDuration(d.seconds)}`}><div className={`w-full rounded-[3px] ${d.seconds ? "bg-orange" : "bg-fill-2"}`} style={{ height: `${Math.max(6, d.seconds / peak * 100)}%` }} /><span className="text-[9px] text-label-3">{new Date(d.at).toLocaleDateString(undefined, { weekday: "narrow" })}</span></div>)}
           </div>
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2 text-caption text-label-3"><span>{enabled ? "Completed timer durations, not measured activity." : "Tracking off here; other enabled tools may still log rounds."}</span><button type="button" aria-expanded={history} className="shrink-0 rounded-[6px] bg-fill-2 px-2 py-1 text-label-2" onClick={() => setHistory(v=>!v)}>{history ? "Hide history" : "History"}</button></div>
-      {history && <div className="shrink-0 rounded-[12px] bg-fill-1 p-2 text-caption text-label-2"><div className="mb-1 font-medium text-label">Last 30 days (up to 400 sessions)</div>{stats.recent.length ? stats.recent.map(r=><div key={r.end} className="flex justify-between gap-2 py-1"><span>{new Date(r.end).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span><span className="tabular">{focusDuration(r.secs)}</span></div>) : <div>No completed focus sessions recorded yet.</div>}</div>}
+      {history && <div className="shrink-0 rounded-[12px] bg-fill-1 p-2 text-caption text-label-2"><div className="mb-1 flex flex-wrap items-center justify-between gap-1 font-medium text-label"><span>{visibleHistory.length} sessions · {focusDuration(visibleHistory.reduce((sum, r) => sum + r.secs, 0))}</span><label className="flex items-center gap-1 text-label-2">History range <select className="rounded-[6px] bg-fill-2 px-1 py-0.5" value={historyDays} onChange={e => setHistoryDays(e.target.value === "7" ? 7 : 30)}><option value={7}>7 days</option><option value={30}>30 days</option></select></label></div>{visibleHistory.length ? visibleHistory.map(r=><div key={r.end} className="flex justify-between gap-2 py-1"><span>{new Date(r.end).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span><span className="tabular">{focusDuration(r.secs)}</span></div>) : <div>No completed focus sessions in this range.</div>}</div>}
     </div>
   );
 }
