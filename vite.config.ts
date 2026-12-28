@@ -47,7 +47,7 @@ export default defineConfig(({ mode }) => ({
   // taskbar (the demo has none of them).
   build: {
     rollupOptions: {
-      input: { main: "index.html", ...(mode === "demo" ? {} : { timer: "timer.html", mirror: "mirror.html", settings: "settings.html", taskbar: "taskbar.html" }) } as Record<string, string>,
+      input: { main: "index.html", ...(mode === "demo" ? {} : { timer: "timer.html", mirror: "mirror.html", settings: "settings.html", taskbar: "taskbar.html", sticky: "sticky.html" }) } as Record<string, string>,
     },
   },
   server: {
