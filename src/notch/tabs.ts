@@ -108,7 +108,7 @@ export const tabs: NotchTab[] = ([
     },
     View: lazyView(() => import("../features/now-playing/NowPlayingView").then((m) => m.NowPlayingView)),
   },
-  { id: "timer", hue: "orange", label: "Timer", icon: Timer, size: { w: 520, h: 192 }, View: lazyView(() => import("../features/timer/TimerView").then((m) => m.TimerView)) },
+  { id: "timer", hue: "orange", label: "Timer", icon: Timer, size: { w: 520, h: 192 }, View: lazyView(() => import("../features/timer/FocusTimerView").then((m) => m.FocusTimerView)) },
   { id: "todos", hue: "green", label: "To-Dos", icon: CheckCircle, size: { w: 600, h: 276 }, View: lazyView(() => import("../features/todos/AdvancedTodosView").then((m) => m.AdvancedTodosView)) },
   { id: "notes", hue: "yellow", label: "Notiz", icon: NotePencil, size: { w: 520, h: 260 }, View: lazyView(() => import("../features/notes/NotesView").then((m) => m.NotesView)) },
   { id: "sticky-notes", hue: "yellow", label: "Sticky Notes", icon: NotePencil, size: { w: 600, h: 320 }, View: lazyView(() => import("../features/notes/StickyNotesView").then((m) => m.StickyNotesView)) },
