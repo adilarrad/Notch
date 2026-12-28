@@ -1,20 +1,14 @@
-import bundled from "../changelog.json";
+import bundled from "../notch-changelog.json";
 import { firstRun } from "../settings/store";
 import type { ChangelogEntry } from "../platform/services";
 import { createStore } from "./store";
 import { update } from "./update";
 
-/*
- * "What's new": the changelog ships with the app (src/changelog.json). After an update,
- * every version since the last one you saw is new (skipped updates included) and a dot
- * on the gear and a line in the closed notch (features/whatsnew) point to it. Nothing opens by itself.
- */
 export const changelog: ChangelogEntry[] = bundled;
+// Separate from the inherited Crest version history.
+const seen = createStore<string | null>(null, { persist: "notch-changelog-seen" });
 
-/** Last version whose changes were seen. */
-const seen = createStore<string | null>(null, { persist: "changelog-seen" });
-
-/** -1 / 0 / 1, numeric per part ("1.10.0" > "1.9.0"). */
+/** -1 / 0 / 1, numeric per part. */
 export function compareVersions(a: string, b: string): number {
   const pa = a.split(".").map(Number);
   const pb = b.split(".").map(Number);
@@ -24,16 +18,9 @@ export function compareVersions(a: string, b: string): number {
   }
   return 0;
 }
-
-/** Entries after `from` up to and including `to`. */
 export function between(entries: ChangelogEntry[], from: string | null, to: string): ChangelogEntry[] {
   return entries.filter((e) => compareVersions(e.version, to) <= 0 && (!from || compareVersions(e.version, from) > 0));
 }
-
-/**
- * First start of a version with changelog support: a fresh install has nothing new;
- * an update from an older version (no "seen" yet) gets the current version's changes.
- */
 function initSeen() {
   const current = update.get().current;
   if (!current || seen.get() !== null) return;
@@ -41,15 +28,12 @@ function initSeen() {
 }
 update.subscribe(initSeen);
 initSeen();
-
-/** Versions not seen yet (newest first). Empty = no dot. */
 export function useUnseen(): ChangelogEntry[] {
   const from = seen.use();
   const current = update.use().current;
   if (!current || from === null) return [];
   return between(changelog, from, current);
 }
-
 export function markSeen() {
   const current = update.get().current;
   if (current) seen.set(current);
