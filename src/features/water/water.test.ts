@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WATER_DEFAULTS, dayStart, formatMinutes, hourly, nextWaterAlert, normalizeWater, progress, prune, todayTotal, undoLast } from "./water.ts";
+import { WATER_DEFAULTS, dayStart, formatMinutes, hourly, nextWaterAlert, normalizeWater, progress, prune, todayTotal, undoLast, waterHistory } from "./water.ts";
 
 const at = (d: number, h = 0, m = 0) => new Date(2026, 9, d, h, m).getTime(); // October 2026
 const cfg = { ...WATER_DEFAULTS, remind: true }; // 09:00 to 21:00, every 60 min
@@ -101,4 +101,19 @@ test("config is repaired", () => {
   assert.equal(c.from, 24 * 60 - 1);
   assert.equal(c.everyMin, 30);
   assert.equal(formatMinutes(9 * 60 + 5), "09:05");
+});
+
+
+test("water history includes seven local days and ignores future and invalid drinks", () => {
+  const now = at(31, 12);
+  const days = waterHistory([
+    { at: at(24, 23), ml: 900 }, { at: at(25), ml: 100 },
+    { at: at(30, 23, 59), ml: 250 }, { at: at(31, 10), ml: 500 },
+    { at: at(31, 13), ml: 900 }, { at: at(31, 11), ml: -100 },
+    { at: at(31, 11), ml: NaN },
+  ], now);
+  assert.equal(days.length, 7);
+  assert.deepEqual(days.map(d => d.ml), [100, 0, 0, 0, 0, 250, 500]);
+  assert.equal(days[0].at, at(25));
+  assert.equal(days[6].at, at(31));
 });

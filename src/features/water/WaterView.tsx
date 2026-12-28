@@ -7,7 +7,7 @@ import { navigate } from "../../notch/nav";
 import { settings } from "../../settings/store";
 import { formatTime } from "../../lib/format";
 import { t } from "../../i18n";
-import { hourly, nextWaterAlert, progress, todayTotal } from "./water";
+import { hourly, nextWaterAlert, progress, todayTotal, waterHistory } from "./water";
 import { water, waterActions, waterDue } from "./store";
 import { formatMl } from "./format";
 
@@ -25,6 +25,9 @@ export function WaterView() {
   const cfg = settings.use().productivity.water;
   const due = waterDue.use();
   const now = useNow();
+  const [weekly, setWeekly] = useState(false);
+  const history = waterHistory(log, now);
+  const historyPeak = Math.max(1, cfg.goalMl, ...history.map(d => d.ml));
   const total = todayTotal(log, now);
   const p = progress(total, cfg.goalMl);
   const next = nextWaterAlert(now, lastAt, cfg, log);
@@ -43,7 +46,7 @@ export function WaterView() {
           : "";
 
   return (
-    <div className="flex h-full flex-col gap-2.5 px-4 pt-1 pb-3">
+    <div className="flex h-full min-h-0 flex-col gap-2.5 overflow-y-auto px-4 pt-1 pb-3">
       <HeaderActions>
         <HeaderButton label={t("Einstellungen")} onClick={() => navigate("settings", "water")}>
           <GearSix size={14} weight="bold" />
@@ -73,7 +76,21 @@ export function WaterView() {
         <motion.div className="h-full origin-left rtl:origin-right rounded-full bg-link" initial={false} animate={{ transform: `scaleX(${p})` }} transition={springs.snappy} />
       </div>
 
-      <div className="flex flex-1 flex-col justify-end">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-caption">
+        {[150, 250, 500].filter(ml => ml !== cfg.bottleMl).map(ml => (
+          <button key={ml} type="button" aria-label={`Log ${ml} ml of water`} onClick={() => waterActions.drink(ml)} className="pressable rounded-[6px] bg-fill-2 px-2 py-1 text-label">+{ml} ml</button>
+        ))}
+        <button type="button" aria-pressed={weekly} onClick={() => setWeekly(v => !v)} className="ms-auto rounded-[6px] bg-fill-2 px-2 py-1 text-label">{weekly ? "Show today" : "7-day history"}</button>
+      </div>
+      {weekly ? <div className="flex min-h-0 flex-1 flex-col justify-end gap-1">
+        <div className="text-caption text-label-2">7-day average: {formatMl(Math.round(history.reduce((sum, d) => sum + d.ml, 0) / history.length))} · {history.filter(d => d.ml >= cfg.goalMl).length}/7 at current goal</div>
+        <div className="flex min-h-0 items-end gap-1" style={{ height: CHART_H }} role="img" aria-label={history.map(d => `${new Date(d.at).toLocaleDateString()}: ${formatMl(d.ml)}`).join(", ")}>
+          {history.map(d => <div key={d.at} title={`${new Date(d.at).toLocaleDateString()}: ${formatMl(d.ml)}`} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1 text-center">
+            <div className={`w-full rounded-[3px] ${d.ml ? "bg-link" : "bg-fill-2"}`} style={{ height: Math.max(3, d.ml / historyPeak * (CHART_H - 16)) }} />
+            <span className="text-caption text-label-3">{new Date(d.at).toLocaleDateString(undefined, { weekday: "short" })}</span>
+          </div>)}
+        </div>
+      </div> : <div className="flex min-h-0 flex-1 flex-col justify-end">
         <div className="flex items-end gap-1" style={{ height: CHART_H }} role="img" aria-label={t("Getrunken pro Stunde")}>
           {bars.map((b) => (
             <div key={b.hour} className="flex h-full flex-1 flex-col justify-end" title={`${String(b.hour).padStart(2, "0")}:00 · ${formatMl(b.ml)}`}>
@@ -91,7 +108,7 @@ export function WaterView() {
             </span>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

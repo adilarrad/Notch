@@ -104,3 +104,13 @@ export function undoLast(log: Drink[], lastAt: number | null, now: number): { lo
 
 /** "09:00" ⇄ minutes after midnight. */
 export const formatMinutes = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+/** Daily totals for the retained calendar days, excluding future or invalid entries. */
+export function waterHistory(log: readonly Drink[], now: number) {
+  return Array.from({ length: KEEP_DAYS }, (_, i) => {
+    const at = dayStart(now, i - KEEP_DAYS + 1);
+    const end = dayStart(now, i - KEEP_DAYS + 2);
+    const ml = log.reduce((sum, d) => d.at >= at && d.at < end && d.at <= now && Number.isFinite(d.ml) && d.ml > 0 ? sum + d.ml : sum, 0);
+    return { at, ml };
+  });
+}
