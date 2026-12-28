@@ -2525,5 +2525,11 @@
  "Alle GPUs zeigen": "सभी GPU दिखाएँ",
  "Eine Zeile pro GPU im Tool, statt per Klick zu wechseln": "क्लिक से बदलने के बजाय टूल में हर GPU की एक पंक्ति",
  "Schalte die Leiste aus, bevor du Crest deinstallierst. Sonst kommt die Windows-Taskleiste erst bei der nächsten Anmeldung zurück, und blendet sie sich dann automatisch aus, schaltest du das in den Windows-Einstellungen unter Taskleiste aus": "Crest अनइंस्टॉल करने से पहले बार बंद करें। वरना Windows टास्कबार अगली बार साइन इन करने पर ही लौटेगा, और अगर वह फिर अपने-आप छिपने लगे, तो उसे Windows सेटिंग्स में टास्कबार के तहत बंद करें",
- "Sprechende": "बोलने वाले"
+ "Sprechende": "बोलने वाले",
+ "10 Sekunden zurück": "10 सेकंड पीछे",
+ "10 Sekunden vor": "10 सेकंड आगे",
+ "Audiogerät wird gewechselt": "ऑडियो डिवाइस बदला जा रहा है",
+ "Audiogerät konnte nicht gelesen oder gewechselt werden": "ऑडियो डिवाइस को पढ़ा या बदला नहीं जा सका",
+ "Audiogeräte werden geladen": "ऑडियो डिवाइस लोड हो रहे हैं",
+ "Keine Audiogeräte": "कोई ऑडियो डिवाइस नहीं"
 }
