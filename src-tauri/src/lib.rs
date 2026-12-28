@@ -102,6 +102,7 @@ mod sysevents;
 mod taskbar;
 mod text_scale;
 mod timer_window;
+mod sticky_window;
 #[cfg(windows)]
 mod terminal;
 mod themes;
@@ -180,7 +181,7 @@ const SETTINGS_DENIED: &[&str] = &[
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
     "mirror_picture_set", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
-    "timer_window_open", "taskbar_apply", "taskbar_hit_rects", "taskbar_window", "taskbar_release", "taskbar_panel", "taskbar_ask",
+    "timer_window_open", "sticky_window_open", "sticky_window_close_note", "taskbar_apply", "taskbar_hit_rects", "taskbar_window", "taskbar_release", "taskbar_panel", "taskbar_ask",
     "taskbar_auto_hide", "taskbar_slid", "taskbar_shell", "taskbar_windows_pins", "taskbar_tray_on", "taskbar_tray_click",
     "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel",
     "taskbar_bt_devices", "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_own_pins_keep",
@@ -248,6 +249,7 @@ fn command_allowed(window: &str, command: &str) -> bool {
         "notch" => true,
         "settings" => !SETTINGS_DENIED.contains(&command),
         "timer" => command == "timer_window_close",
+        w if w.starts_with("sticky-") => matches!(command, "sticky_window_geometry" | "sticky_window_pin" | "sticky_window_close"),
         w if w.starts_with("mirror-") => command == "mirror_picture",
         w if w == "taskbar" || w.starts_with("taskbar-") => TASKBAR_ALLOWED.contains(&command),
         _ => false,
@@ -753,6 +755,11 @@ pub fn run() {
             phone_share::phone_share_stop,
             timer_window::timer_window_open,
             timer_window::timer_window_close,
+            sticky_window::sticky_window_open,
+            sticky_window::sticky_window_close_note,
+            sticky_window::sticky_window_geometry,
+            sticky_window::sticky_window_pin,
+            sticky_window::sticky_window_close,
             settings_window::settings_window_open,
             settings_window::settings_window_section,
             settings_window::settings_window_query,
@@ -1572,6 +1579,9 @@ mod tests {
         assert!(ok("timer", "timer_window_close") && !ok("timer", "terminal_write") && !ok("timer", "open_path"));
         assert!(ok("mirror-1", "mirror_picture") && !ok("mirror-1", "vault_reveal"));
         assert!(!ok("plugin", "secret_set") && !ok("", "mirror_picture"));
+        assert!(ok("sticky-quick", "sticky_window_geometry") && ok("sticky-quick", "sticky_window_pin") && ok("sticky-quick", "sticky_window_close"));
+        assert!(!ok("sticky-quick", "sticky_window_open") && !ok("sticky-quick", "vault_reveal") && !ok("sticky-quick", "terminal_write"));
+        assert!(!ok("settings", "sticky_window_open") && !ok("taskbar", "sticky_window_open"));
         assert!(ok("settings", "secret_set") && ok("settings", "settings_window_section") && ok("settings", "notch_open"));
         assert!(!ok("settings", "display_apply") && !ok("settings", "keyboard_focus") && !ok("settings", "hotkeys_apply"));
         // Focus mode makes the notch ignore the mouse: only the notch may turn that on.
