@@ -1,0 +1,29 @@
+[
+  {
+    "version": "0.2.0",
+    "date": "2026-12-28",
+    "items": [
+      {
+        "en": "Independent Notch identity and versioning."
+      },
+      {
+        "en": "Floating dashboard and fixed persistent pill."
+      },
+      {
+        "en": "Updated media layout, navigation and animations."
+      },
+      {
+        "en": "Independent GitHub release checks with manual downloads."
+      }
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Initial Notch design foundation."
+      }
+    ]
+  }
+]
