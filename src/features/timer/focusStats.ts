@@ -15,7 +15,7 @@ function midnight(now: number, offset: number): number {
 }
 export function focusSummary(rounds: readonly CompletedRound[], now: number) {
   const start = midnight(now, -6);
-  const oldest = now - 30 * 86_400_000;
+  const oldest = midnight(now, -29);
   const seen = new Set<number>();
   const recent = rounds.filter((r) => {
     if (!Number.isFinite(r.end) || r.end < oldest || r.end > now || !Number.isFinite(r.secs) || r.secs < 5 || r.secs > 86_400 || seen.has(r.end)) return false;

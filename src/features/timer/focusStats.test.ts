@@ -31,3 +31,11 @@ test("goal days use the current goal and include exact matches", () => {
   assert.equal(focusGoalDays([{seconds:0},{seconds:1799},{seconds:1800},{seconds:3600}],30),2);
   assert.equal(focusGoalDays([],30),0);
 });
+
+test("summary and 30-day history share the same local calendar cutoff", () => {
+  const boundary = new Date(2026, 10, 29, 0).getTime();
+  const rounds = [{ end: boundary - 1, secs: 60 }, { end: boundary, secs: 120 }];
+  const summary = focusSummary(rounds, now);
+  assert.deepEqual(summary.recent, [rounds[1]]);
+  assert.deepEqual(focusHistory(summary.recent, now, 30), summary.recent);
+});
