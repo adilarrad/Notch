@@ -342,49 +342,10 @@ const defaults: Settings = {
   pomelo: { wheel: false },
 };
 function normalizeNotchLayout(
-  value?: Partial<NotchLayoutSettings> | null
+  _value?: Partial<NotchLayoutSettings> | null
 ): NotchLayoutSettings {
-  const d = NOTCH_LAYOUT_DEFAULTS;
-
-  const anchors: ExpansionAnchor[] = [
-    "top-left",
-    "top-center",
-    "top-right",
-    "center-left",
-    "center",
-    "center-right",
-    "bottom-left",
-    "bottom-center",
-    "bottom-right",
-  ];
-
-  const number = (
-    v: unknown,
-    fallback: number,
-    min: number,
-    max: number
-  ): number =>
-    typeof v === "number" && Number.isFinite(v)
-      ? Math.min(max, Math.max(min, Math.round(v)))
-      : fallback;
-
-  return {
-    anchor:
-      value?.anchor && anchors.includes(value.anchor)
-        ? value.anchor
-        : d.anchor,
-
-    snapping: value?.snapping === true,
-    adaptiveSize: value?.adaptiveSize !== false,
-
-    pillWidth: number(value?.pillWidth, d.pillWidth, 120, 600),
-    pillHeight: number(value?.pillHeight, d.pillHeight, 24, 100),
-    pillRadius: number(value?.pillRadius, d.pillRadius, 0, 50),
-    panelRadius: number(value?.panelRadius, d.panelRadius, 0, 64),
-
-    mediaWidth: number(value?.mediaWidth, d.mediaWidth, 320, 1600),
-    mediaHeight: number(value?.mediaHeight, d.mediaHeight, 120, 1000),
-  };
+  // The floating Notch design is fixed; old settings and backups cannot change it.
+  return { ...NOTCH_LAYOUT_DEFAULTS };
 }
 /** °F and 12 h where the Windows region uses them (US & co.), otherwise °C and 24 h. */
 function regionUnits(): Settings["units"] {
@@ -560,7 +521,7 @@ export function updateAsk(provider: AskProvider, patch: Partial<AskProviderConfi
 }
 
 export function updateSettings(patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) {
-  settings.set((s) => besideBar({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
+  settings.set((s) => besideBar({ ...s, ...(typeof patch === "function" ? patch(s) : patch), notchLayout: normalizeNotchLayout() }));
 }
 export function updateNotchLayout(
   patch: Partial<NotchLayoutSettings>
