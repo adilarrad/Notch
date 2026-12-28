@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { ArrowUpRight, ImageSquare, MicrophoneStage, MusicNoteSimple, MusicNotesSimple, Pause, Play, Repeat, RepeatOnce, Shuffle, SkipBack, SkipForward } from "../../ui/iconset";
+import { ArrowUpRight, ImageSquare, MicrophoneStage, MusicNoteSimple, MusicNotesSimple, Pause, Play, Repeat, RepeatOnce, Shuffle, SkipBack, SkipForward, SpeakerHigh } from "../../ui/iconset";
 import { artwork as artworkSwap, content, springs } from "../../design/motion";
 import { useSmoothArtwork, useTinyArtwork } from "./artwork";
 import { coverBackdrop } from "./CoverBackdrop";
@@ -20,13 +20,15 @@ import { offersSources } from "./sources";
 import { setMusic } from "./music";
 import { sinePath } from "./shapes";
 import { settings, updateSettings } from "../../settings/store";
-import { playbackTime } from "./playback";
+import { playbackTime, seekTarget } from "./playback";
+import { sliderKey } from "../../ui/sliderKey";
+import { AudioOutputPanel, AUDIO_OUTPUT_EXTRA } from "./AudioOutputPanel";
 import { design } from "../../design/design";
 import { filledPress } from "../../ui/press";
 import { Empty as EmptyState, M3Layers } from "../../ui/controls";
 import { t } from "../../i18n";
 
-type Panel = "mixer" | "sources" | "lyrics" | null;
+type Panel = "mixer" | "sources" | "lyrics" | "outputs" | null;
 
 /*
  * Layout like the expanded Dynamic Island:
@@ -65,8 +67,9 @@ export function NowPlayingView() {
 
   // A panel grows the notch by its rows (at most MIXER_MAX_ROWS, then it scrolls).
   const mixerRows = Math.min(MIXER_MAX_ROWS, (mix.system ? 1 : 0) + Math.max(1, mix.apps.length));
-  const extra = !np ? 0
-    : shown === "mixer" ? mixerRows * MIXER_ROW + 14
+  const extra = shown === "mixer" ? mixerRows * MIXER_ROW + 14
+    : shown === "outputs" ? AUDIO_OUTPUT_EXTRA
+    : !np ? 0
     : shown === "sources" ? sourcePanelRows(np, music.pinned) * MIXER_ROW + 14
     : shown === "lyrics" ? lyricsPanel(music.lyricRoman || music.lyricTranslation)
     : 0;
@@ -74,7 +77,19 @@ export function NowPlayingView() {
   useEffect(() => requestExtra("media", extra), [extra]);
   useEffect(() => () => requestExtra("media", 0), []);
 
-  if (!np) return <Empty />;
+  if (!np) return (
+    <div className="flex h-full min-h-0 flex-col px-5 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Empty action={!isMac && <div className="flex items-center justify-center gap-2">
+          <button type="button" onClick={() => toggle("outputs")} aria-expanded={shown === "outputs"} className="pressable pressable-fill rounded-full bg-fill-1 px-3 py-1.5 text-caption">{t("Ausgabegerät")}</button>
+          <button type="button" onClick={() => toggle("mixer")} aria-expanded={shown === "mixer"} className="pressable pressable-fill rounded-full bg-fill-1 px-3 py-1.5 text-caption">{t("Lautstärke pro App")}</button>
+        </div>} />
+      </div>
+      {!isMac && (shown === "outputs" || shown === "mixer") && <div className="flex min-h-0 shrink-0 flex-col" style={{ height: extra }}>
+        {shown === "outputs" ? <AudioOutputPanel /> : <MixerList data={mix} />}
+      </div>}
+    </div>
+  );
 
   return (
     <div className="flex h-full flex-col px-5 pt-1 pb-2">
@@ -110,7 +125,7 @@ export function NowPlayingView() {
           </div>
           <Equalizer key={music.eqStyle} playing={np.isPlaying} height={16} look={music.eqStyle} />
           </div>
-      <Progress np={np} wavy={music.progressStyle === "wavy"} />
+      <Progress key={`${np.appId}:${np.title}:${np.artist}`} np={np} wavy={music.progressStyle === "wavy"} />
         </div>
       </div>
       <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -130,11 +145,15 @@ export function NowPlayingView() {
           >
             <MicrophoneStage size={14} weight="bold" />
           </button>
+          {!isMac && <button type="button" onClick={() => toggle("outputs")} aria-expanded={shown === "outputs"} aria-label={t("Ausgabegerät")} title={t("Ausgabegerät")} className={`pressable pressable-fill flex size-7 shrink-0 items-center justify-center rounded-full ${shown === "outputs" ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"}`}>
+            <SpeakerHigh size={15} weight="bold" />
+          </button>}
           {!isMac && <MixerToggle open={shown === "mixer"} onToggle={() => toggle("mixer")} />}
         </div>
       </div>
       <AnimatePresence mode="popLayout">
         {shown === "mixer" && <MixerList key="mixer" data={mix} />}
+        {shown === "outputs" && <AudioOutputPanel key="outputs" />}
         {shown === "sources" && <SourcePanel key="sources" np={np} />}
         {shown === "lyrics" && <LyricsPanel key="lyrics" np={np} />}
       </AnimatePresence>
@@ -315,6 +334,12 @@ function Progress({ np, wavy }: { np: NowPlaying; wavy: boolean }) {
 
   const pos = scrub !== null ? scrub * np.duration : livePosition(np);
   const active = scrub !== null || (hover && np.canSeek);
+  const jump = (delta: number) => {
+    const current = media.get();
+    if (!current || current.appId !== np.appId || current.title !== np.title || current.artist !== np.artist) return;
+    const target = seekTarget(livePosition(current), delta, current.duration, current.canSeek);
+    if (target !== null) media.seek(target);
+  };
   // An hour or longer reads h:mm:ss (playback.ts): wider times, fixed per song so the bar never moves.
   const timeW = np.duration >= 3600 ? "w-14" : "w-9";
 
@@ -339,10 +364,26 @@ function Progress({ np, wavy }: { np: NowPlaying; wavy: boolean }) {
       <span className={`tabular ${timeW} text-caption font-medium transition-colors duration-150 ${scrub !== null ? "text-label" : "text-label-3"}`}>
         {playbackTime(pos, np.duration)}
       </span>
+      {np.canSeek && <button type="button" aria-label={t("10 Sekunden zurück")} title={t("10 Sekunden zurück")} onClick={() => jump(-10)} className="pressable shrink-0 rounded-full px-1 text-caption text-label-3 hover:text-label">−10</button>}
       {/* Hit area taller than the bar so it's easy to grab. */}
       <div
         ref={track}
-        className={`relative flex h-4 flex-1 items-center ${np.canSeek ? "touch-none" : ""}`}
+        role={np.canSeek ? "slider" : "progressbar"}
+        tabIndex={np.canSeek ? 0 : undefined}
+        aria-label={t("Wiedergabe")}
+        aria-valuemin={0}
+        aria-valuemax={np.duration}
+        aria-valuenow={Math.min(np.duration, Math.max(0, pos))}
+        aria-valuetext={playbackTime(pos, np.duration)}
+        onKeyDown={(e) => {
+          if (!np.canSeek) return;
+          const target = sliderKey(e.key, livePosition(np), e.shiftKey ? 30 : 5, 0, np.duration);
+          if (target === undefined) return;
+          e.preventDefault();
+          e.stopPropagation();
+          media.seek(target);
+        }}
+        className={`relative flex h-4 min-w-0 flex-1 items-center ${np.canSeek ? "touch-none rounded-full outline-none focus-visible:ring-1 focus-visible:ring-label-3" : ""}`}
         onPointerEnter={() => setHover(true)}
         onPointerLeave={() => setHover(false)}
         onPointerDown={(e) => {
@@ -379,6 +420,7 @@ function Progress({ np, wavy }: { np: NowPlaying; wavy: boolean }) {
           </div>
         )}
       </div>
+      {np.canSeek && <button type="button" aria-label={t("10 Sekunden vor")} title={t("10 Sekunden vor")} onClick={() => jump(10)} className="pressable shrink-0 rounded-full px-1 text-caption text-label-3 hover:text-label">+10</button>}
       {/* What is left, or with a click the whole length, as players do (#192). */}
       <button
         type="button"
@@ -503,10 +545,11 @@ function IconButton(props: { label: string; onClick: () => void; children: React
 }
 
 /** No player: what to check when one plays but Crest does not see it, the commonest reason first (Spotify's overlay, the Mac's Automation permission). */
-function Empty() {
+function Empty({ action }: { action?: React.ReactNode }) {
   return (
     <EmptyState
       icon={MusicNotesSimple}
+      action={action}
       title={t("Gerade läuft nichts")}
       text={
         isMac

@@ -8,3 +8,9 @@ export function playbackTime(seconds: number, duration: number): string {
   if (duration < 3600) return `${Math.floor(s / 60)}:${ss}`;
   return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${ss}`;
 }
+
+/** Relative seek for finite, seekable tracks; never send out-of-range positions. */
+export function seekTarget(position: number, delta: number, duration: number, canSeek: boolean): number | null {
+  if (!canSeek || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position) || !Number.isFinite(delta)) return null;
+  return Math.max(0, Math.min(duration, position + delta));
+}
