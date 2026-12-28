@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
 import { TodosView, dueLabel } from "./TodosView";
 import { todoActions, todos } from "./store";
@@ -46,28 +47,28 @@ function AdvancedList() {
   if (order === "newest") filtered.sort((a, b) => b.createdAt - a.createdAt);
   if (order === "due") filtered.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || 0);
   if (task) return <TaskEditor key={task.id} task={task} back={() => setSelected(null)} />;
-  return <div className="flex h-full min-h-0 flex-col gap-1.5 px-4 pb-2">
+  return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => setProject(e.target.value)}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => setQuery(e.target.value)} />
-      <select aria-label="Status" className={field} value={status} onChange={(e) => setStatus(e.target.value)}>{["all", "open", "done", "overdue", "recurring", "starred"].map((s) => <option key={s} value={s}>{s === "all" ? "All statuses" : s}</option>)}</select>
+      <select aria-label={translate("Status")} className={field} value={status} onChange={(e) => setStatus(e.target.value)}>{["all", "open", "done", "overdue", "recurring", "starred"].map((s) => <option key={s} value={s}>{s === "all" ? "All statuses" : s}</option>)}</select>
       <select aria-label="Priority" className={field} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="all">All priorities</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1">
-      <select aria-label="Due date filter" className={field} value={dueFilter} onChange={(e) => setDueFilter(e.target.value)}><option value="all">Any date</option><option value="today">Today</option><option value="week">Next 7 days</option><option value="none">No due date</option></select>
-      <select aria-label="Sort tasks" className={field} value={order} onChange={(e) => setOrder(e.target.value)}><option value="default">Default order</option><option value="title">Title</option><option value="newest">Newest</option><option value="due">Due date</option></select>
+      <select aria-label="Due date filter" className={field} value={dueFilter} onChange={(e) => setDueFilter(e.target.value)}><option value="all">Any date</option><option value="today">{translate("Heute")}</option><option value="week">Next 7 days</option><option value="none">No due date</option></select>
+      <select aria-label="Sort tasks" className={field} value={order} onChange={(e) => setOrder(e.target.value)}><option value="default">Default order</option><option value="title">{translate("Titel")}</option><option value="newest">Newest</option><option value="due">Due date</option></select>
       <button type="button" className={field} onClick={() => { setQuery(""); setStatus("all"); setPriority("all"); setDueFilter("all"); setOrder("default"); }}>Reset filters</button>
       <span role="status" className={`${label} ms-auto tabular-nums`}>{completed}/{scoped.length} done · {filtered.length} shown</span>
     </div>
     <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); setStatus("all"); setPriority("all"); setDueFilter("all"); }}>
-      <input className={`${field} flex-1`} aria-label="New task" placeholder="New task" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
+      <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
-    <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+    <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
       {filtered.length === 0 && <p className="p-3 text-center text-caption text-label-3">No matching tasks.</p>}
       {filtered.map((t) => { const a = advanced(t.advanced); return <div key={t.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
         <input type="checkbox" aria-label={t.done ? `Reopen ${t.text}` : `Complete ${t.text}`} checked={t.done} onChange={() => todoActions.toggleDone(t.id)} />
         <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-3" : "text-label"}`}>{t.text}</div><div className="truncate text-caption text-label-3">{a.priority}{a.repeat !== "none" ? ` · ${a.repeat}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${dueLabel(t.due, now)}` : ""}</div></button>
-        <Button onClick={() => setSelected(t.id)}>Edit</Button>
+        <Button onClick={() => setSelected(t.id)}>{translate("Bearbeiten")}</Button>
       </div>; })}
     </div>
   </div>;
@@ -81,9 +82,9 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
   const due = date ? (date === localDateTime(task.due) ? task.due : new Date(date).getTime()) : null;
   const valid = !!text.trim() && (due === null || Number.isFinite(due)) && (a.repeat === "none" || due !== null);
   return <div className="flex h-full min-h-0 flex-col gap-1 px-4 pb-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>Cancel</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : "Delete"}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveAdvanced(task.id, text, a, due); back(); }}>Save</Button></div></div>
+    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveAdvanced(task.id, text, a, due); back(); }}>{translate("Speichern")}</Button></div></div>
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto [scrollbar-width:thin]">
-      <label className={`flex flex-col gap-1 ${label}`}>Title<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
+      <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
       <div className="flex flex-wrap gap-2">
         <label className={`flex flex-col gap-1 ${label}`}>Priority<select className={field} value={a.priority} onChange={(e) => setA({ ...a, priority: e.target.value as Priority })}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></label>
@@ -91,8 +92,8 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
         <label className={`flex flex-col gap-1 ${label}`}>Repeat<select className={field} disabled={!date} value={a.repeat} onChange={(e) => setA({ ...a, repeat: e.target.value as Repeat })}>{REPEATS.map((r) => <option key={r}>{r}</option>)}</select></label>
       </div>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
-      {a.subtasks.map((s) => <div key={s.id} className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} onChange={(e) => setA({ ...a, subtasks: a.subtasks.map((x) => x.id === s.id ? { ...x, done: e.target.checked } : x) })} /><span className="min-w-0 flex-1 break-words text-footnote">{s.text}</span><Button onClick={() => setA({ ...a, subtasks: a.subtasks.filter((x) => x.id !== s.id) })}>Remove</Button></div>)}
-      <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add</button></form>
+      {a.subtasks.map((s) => <div key={s.id} className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} onChange={(e) => setA({ ...a, subtasks: a.subtasks.map((x) => x.id === s.id ? { ...x, done: e.target.checked } : x) })} /><span className="min-w-0 flex-1 break-words text-footnote">{s.text}</span><Button onClick={() => setA({ ...a, subtasks: a.subtasks.filter((x) => x.id !== s.id) })}>{translate("Entfernen")}</Button></div>)}
+      <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">{translate("Hinzufügen")}</button></form>
       {a.repeat !== "none" && <p className={label}>Completing this task advances it to the next future occurrence and resets its subtasks.</p>}
     </div>
   </div>;
