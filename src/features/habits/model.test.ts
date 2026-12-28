@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_DAYS, KEEP_DAYS, MAX_HABITS, NAME_MAX, SHOWN_DAYS, dayOf, dots, followWater, isActive, normalizeHabits, pruneDone, streaks, weekday, withDay, type Habit } from "./model.ts";
+import { ALL_DAYS, KEEP_DAYS, MAX_HABITS, NAME_MAX, SHOWN_DAYS, canToggleHabitDay, completion, dayOf, dots, followWater, isActive, normalizeHabits, pruneDone, streaks, weekday, withDay, type Habit } from "./model.ts";
 
 const local = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const T = dayOf(local(2026, 11, 6)); // a Friday
@@ -212,4 +212,20 @@ test("a weekly habit loses its streak when it is missed week after week", () => 
   assert.equal(run({ days, since, done: [since] }).current, 0);
   // Two misses in a row are forgiven, as for a daily habit.
   assert.equal(run({ days, since: T - 21, done: [T - 21] }).current, 1);
+});
+
+
+test("manual history edits respect schedule, retention, future and Water ownership", () => {
+  assert.equal(canToggleHabitDay(habit(), T - 1, T), true);
+  assert.equal(canToggleHabitDay(habit(), T + 1, T), false);
+  assert.equal(canToggleHabitDay(habit(), T - KEEP_DAYS, T), false);
+  assert.equal(canToggleHabitDay(habit({ water: true }), T, T), false);
+  assert.equal(canToggleHabitDay(habit({ days: [5] }), T - 1, T), false);
+  assert.equal(canToggleHabitDay(habit({ days: [5], done: [T - 1] }), T - 1, T), true);
+});
+
+test("completion excludes rest days and unfinished today", () => {
+  assert.deepEqual(completion(habit({ since: T - 3, done: [T - 1] }), T), { done: 1, total: 3 });
+  assert.deepEqual(completion(habit({ since: T - 3, done: [T - 1, T] }), T), { done: 2, total: 4 });
+  assert.deepEqual(completion(habit({ days: [5], since: T - 3 }), T), { done: 0, total: 0 });
 });

@@ -6,7 +6,7 @@ import { HeaderActions, HeaderButton } from "../../notch/header";
 import { Button, Empty } from "../../ui/controls";
 import { hueVar } from "../themes/hues";
 import { t } from "../../i18n";
-import { MAX_HABITS, dayOf, dots, isActive, streaks, type Habit } from "./model";
+import { MAX_HABITS, canToggleHabitDay, completion, dayOf, dots, isActive, streaks, type Habit } from "./model";
 import { habitActions, habits } from "./store";
 import { HabitForm } from "./HabitForm";
 
@@ -74,8 +74,8 @@ function HabitRow({ habit, today, onEdit }: { habit: Habit; today: number; onEdi
   const done = habit.done.includes(today);
   const { current, best } = streaks(habit, today);
   const grid = dots(habit, today);
-  const counted = grid.filter((d) => d.state !== "off");
-  const doneCount = grid.filter((d) => d.state === "done").length;
+  const { done: doneCount, total } = completion(habit, today);
+  const percent = total ? `${Math.round(100 * doneCount / total)}%` : "—";
   // A tick that is already there (the days were edited since) can still be taken back.
   const restDay = !isActive(habit, today, today) && !done;
   const locked = restDay || habit.water === true;
@@ -107,7 +107,7 @@ function HabitRow({ habit, today, onEdit }: { habit: Habit; today: number; onEdi
       </button>
 
       {/* Time runs left to right in every language, like the song's time bar. */}
-      <div dir="ltr" className="flex shrink-0 items-center gap-[2px]" role="img" aria-label={t("Letzte 5 Wochen: {done} von {total} Tagen", { done: doneCount, total: counted.length })}>
+      <div dir="ltr" className="flex shrink-0 items-center gap-[2px]" role="group" aria-label={t("Letzte 5 Wochen: {done} von {total} Tagen", { done: doneCount, total })}>
         {grid.map((d, i) => {
           const last = i === grid.length - 1;
           const cls = `size-[5px] rounded-full ${i > 0 && i % 7 === 0 ? "ms-[3px]" : ""} ${d.state === "off" ? "bg-fill-1" : d.state === "done" ? "" : "bg-fill-3"} ${last ? "ring-1 ring-label-3" : ""}`;
@@ -116,7 +116,11 @@ function HabitRow({ habit, today, onEdit }: { habit: Habit; today: number; onEdi
           return last ? (
             <motion.span key={d.day} className={cls} style={style} initial={false} animate={{ opacity: d.state === "done" ? 1 : 0.8, transform: reduced || d.state === "done" ? "scale(1)" : "scale(0.8)" }} transition={springs.snappy} />
           ) : (
-            <span key={d.day} className={cls} style={style} />
+            <button key={d.day} type="button" className={`${cls} relative before:absolute before:-inset-y-2 before:-inset-x-px focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 disabled:cursor-default`} style={style}
+              title={new Date(d.day * 86_400_000).toLocaleDateString(undefined, { timeZone: "UTC" })}
+              aria-label={`${habit.name}: ${new Date(d.day * 86_400_000).toLocaleDateString(undefined, { timeZone: "UTC" })}`}
+              aria-pressed={d.state === "done"} disabled={!canToggleHabitDay(habit, d.day, today)}
+              onClick={() => habitActions.toggleDay(habit.id, d.day)} />
           );
         })}
       </div>
@@ -126,7 +130,7 @@ function HabitRow({ habit, today, onEdit }: { habit: Habit; today: number; onEdi
           <Flame size={12} weight="fill" style={current > 0 ? { color } : undefined} aria-hidden />
           {current}
         </span>
-        <span className="tabular text-caption text-label-3">{t("Beste {n}", { n: best })}</span>
+        <span className="tabular text-caption text-label-3">{t("Beste {n}", { n: best })} · {percent}</span>
       </div>
     </div>
   );

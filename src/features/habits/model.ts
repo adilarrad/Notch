@@ -86,6 +86,24 @@ export function dots(h: Habit, today: number): { day: number; state: DotState }[
   });
 }
 
+/** A manual correction is allowed only on scheduled days in retained history. Existing ticks may be removed. */
+export function canToggleHabitDay(h: Habit, day: number, today: number): boolean {
+  return !h.water && Number.isInteger(day) && day <= today && day > today - KEEP_DAYS
+    && (h.done.includes(day) || isActive(h, day, today));
+}
+
+/** Completion rate for scheduled days, excluding an unfinished current day. */
+export function completion(h: Habit, today: number, days = SHOWN_DAYS): { done: number; total: number } {
+  const ticks = new Set(h.done);
+  let done = 0, total = 0;
+  for (let day = Math.max(today - days + 1, today - KEEP_DAYS + 1); day <= today; day++) {
+    if (!isActive(h, day, today) || (day === today && !ticks.has(day))) continue;
+    total++;
+    if (ticks.has(day)) done++;
+  }
+  return { done, total };
+}
+
 /** Ticks outside the kept history dropped. */
 export const pruneDone = (done: number[], today: number): number[] => done.filter((d) => d > today - KEEP_DAYS);
 

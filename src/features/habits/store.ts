@@ -3,7 +3,7 @@ import { createStore } from "../../lib/store";
 import { settings } from "../../settings/store";
 import { todayTotal } from "../water/water";
 import { water } from "../water/store";
-import { MAX_HABITS, NAME_MAX, dayOf, followWater, normalizeHabits, pruneDone, withDay, type Habit, type HabitHue, type HabitState } from "./model";
+import { MAX_HABITS, NAME_MAX, canToggleHabitDay, dayOf, followWater, normalizeHabits, pruneDone, withDay, type Habit, type HabitHue, type HabitState } from "./model";
 
 export const habits = createStore<HabitState>({ habits: [] }, { persist: "habits" });
 // A broken or foreign entry becomes an empty list; ticks older than two years go.
@@ -42,8 +42,12 @@ export const habitActions = {
   },
   /** Ticks or un-ticks today. A habit that follows Water is ticked by Water only. */
   toggleToday(id: string) {
+    habitActions.toggleDay(id, dayOf(Date.now()));
+  },
+  toggleDay(id: string, day: number) {
     const today = dayOf(Date.now());
-    patch(id, (h) => (h.water ? h : { ...h, done: pruneDone(withDay(h.done, today, !h.done.includes(today)), today) }));
+    patch(id, (h) => canToggleHabitDay(h, day, today)
+      ? { ...h, done: pruneDone(withDay(h.done, day, !h.done.includes(day)), today) } : h);
   },
 };
 
