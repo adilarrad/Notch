@@ -4,7 +4,9 @@ import { content } from "../../design/motion";
 import { locale, t } from "../../i18n";
 import { isMac } from "../../platform/native";
 import { settings } from "../../settings/store";
-import { ListBullets, ListChecks, ListNumbers } from "../../ui/iconset";
+import { Check, Copy, ListBullets, ListChecks, ListNumbers, X } from "../../ui/iconset";
+import { HeaderActions, HeaderButton } from "../../notch/header";
+import { noteStats } from "./noteStats";
 import { useToolText } from "../window/panel";
 import { listEdit } from "./list";
 import { lineStart, toHtml, toText, unmarked } from "./listHtml";
@@ -14,7 +16,40 @@ const LIMIT = 1_000_000;
 
 /** A single note that saves itself, no save button. Ctrl + and Ctrl - change the size of its text. Plain text, or with its lists drawn where Settings → Tools → Note says so. */
 export function NotesView() {
-  return settings.use().noteLists === true ? <ListNote /> : <PlainNote />;
+  const value = note.use();
+  const lists = settings.use().noteLists === true;
+  const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; window.clearTimeout(timer.current); };
+  }, []);
+  const copy = async () => {
+    let result: "ok" | "failed";
+    try {
+      // Copy the stored plain text, including list markers and checked states.
+      await navigator.clipboard.writeText(note.get());
+      result = "ok";
+    } catch {
+      result = "failed";
+    }
+    if (!alive.current) return;
+    setCopied(result);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(null), 1600);
+  };
+  return (
+    <>
+      <HeaderActions>
+        <HeaderButton label={copied === "ok" ? t("Kopiert") : copied === "failed" ? t("Kopieren fehlgeschlagen") : t("Alle kopieren")} disabled={!value} onClick={() => void copy()}>
+          {copied === "ok" ? <Check size={14} /> : copied === "failed" ? <X size={14} /> : <Copy size={14} />}
+        </HeaderButton>
+      </HeaderActions>
+      <span className="sr-only" role="status">{copied === "ok" ? t("Kopiert") : copied === "failed" ? t("Kopieren fehlgeschlagen") : ""}</span>
+      {lists ? <ListNote /> : <PlainNote />}
+    </>
+  );
 }
 
 /** "Saved", shown for a moment after each change. */
@@ -33,12 +68,16 @@ function useSaved(): [boolean, () => void] {
 }
 
 /** The line under the note: its words, the buttons of the note with lists, and "Saved". */
-function Foot({ text, saved, children }: { text: string; saved: boolean; children?: ReactNode }) {
+function Foot({ text, raw = text, saved, children }: { text: string; raw?: string; saved: boolean; children?: ReactNode }) {
   // Segmenter, not a split on spaces: Japanese and Chinese have none.
   const words = useMemo(() => [...new Intl.Segmenter(locale(), { granularity: "word" }).segment(text)].filter((s) => s.isWordLike).length, [text]);
+  const stats = useMemo(() => noteStats(raw), [raw]);
+  const chars = stats.characters === 1 ? t("1 Zeichen") : t("{n} Zeichen", { n: stats.characters });
+  const progress = t("{done} von {total} erledigt", { done: stats.completed, total: stats.checkboxes });
   return (
     <div className="mt-1.5 flex h-4 items-center gap-3 px-1 text-caption text-label-3">
-      <span className="tabular">{words} {words === 1 ? t("Wort") : t("Wörter")}</span>
+      <span className="tabular shrink-0" title={chars}>{words} {words === 1 ? t("Wort") : t("Wörter")}</span>
+      {stats.checkboxes > 0 && <span className="tabular shrink-0" title={progress} aria-label={progress}>✓ {stats.completed}/{stats.checkboxes}</span>}
       {children}
       <AnimatePresence>
         {saved && (
@@ -271,7 +310,7 @@ function ListNote() {
           </span>
         )}
       </div>
-      <Foot text={unmarked(value)} saved={saved}>
+      <Foot text={unmarked(value)} raw={value} saved={saved}>
         <span role="toolbar" aria-label={t("Listen und Checklisten")} className="flex items-center gap-0.5">
           {tools.map(([command, label, hint, face]) => (
             <button
