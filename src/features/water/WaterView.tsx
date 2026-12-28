@@ -6,7 +6,7 @@ import { HeaderActions, HeaderButton } from "../../notch/header";
 import { navigate } from "../../notch/nav";
 import { settings } from "../../settings/store";
 import { formatTime } from "../../lib/format";
-import { t } from "../../i18n";
+import { locale, t } from "../../i18n";
 import { hourly, nextWaterAlert, progress, todayTotal, waterHistory } from "./water";
 import { water, waterActions, waterDue } from "./store";
 import { formatMl } from "./format";
@@ -72,7 +72,7 @@ export function WaterView() {
         </div>
       </div>
 
-      <div className="h-1.5 overflow-hidden rounded-full bg-fill-2">
+      <div className="h-1.5 shrink-0 overflow-hidden rounded-full bg-fill-2">
         <motion.div className="h-full origin-left rtl:origin-right rounded-full bg-link" initial={false} animate={{ transform: `scaleX(${p})` }} transition={springs.snappy} />
       </div>
 
@@ -80,18 +80,18 @@ export function WaterView() {
         {[150, 250, 500].filter(ml => ml !== cfg.bottleMl).map(ml => (
           <button key={ml} type="button" aria-label={`Log ${ml} ml of water`} onClick={() => waterActions.drink(ml)} className="pressable rounded-[6px] bg-fill-2 px-2 py-1 text-label">+{ml} ml</button>
         ))}
-        <button type="button" aria-pressed={weekly} onClick={() => setWeekly(v => !v)} className="ms-auto rounded-[6px] bg-fill-2 px-2 py-1 text-label">{weekly ? "Show today" : "7-day history"}</button>
+        <button type="button" aria-pressed={weekly} onClick={() => setWeekly(v => !v)} className="ms-auto rounded-[6px] bg-fill-2 px-2 py-1 text-label">{weekly ? t("Heute") : t("7 Tage")}</button>
       </div>
-      {weekly ? <div className="flex min-h-0 flex-1 flex-col justify-end gap-1">
+      {weekly ? <div className="flex min-h-fit flex-1 flex-col justify-end gap-1">
         <div className="text-caption text-label-2">7-day average: {formatMl(Math.round(history.reduce((sum, d) => sum + d.ml, 0) / history.length))} · {history.filter(d => d.ml >= cfg.goalMl).length}/7 at current goal</div>
-        <div className="flex min-h-0 items-end gap-1" style={{ height: CHART_H }} role="img" aria-label={history.map(d => `${new Date(d.at).toLocaleDateString()}: ${formatMl(d.ml)}`).join(", ")}>
-          {history.map(d => <div key={d.at} title={`${new Date(d.at).toLocaleDateString()}: ${formatMl(d.ml)}`} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1 text-center">
+        <div className="flex shrink-0 items-end gap-1" style={{ height: CHART_H }} role="img" aria-label={history.map(d => `${new Date(d.at).toLocaleDateString(locale())}: ${formatMl(d.ml)}`).join(", ")}>
+          {history.map(d => <div key={d.at} title={`${new Date(d.at).toLocaleDateString(locale())}: ${formatMl(d.ml)}`} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1 text-center">
             <div className={`w-full rounded-[3px] ${d.ml ? "bg-link" : "bg-fill-2"}`} style={{ height: Math.max(3, d.ml / historyPeak * (CHART_H - 16)) }} />
-            <span className="text-caption text-label-3">{new Date(d.at).toLocaleDateString(undefined, { weekday: "short" })}</span>
+            <span className="text-caption text-label-3">{new Date(d.at).toLocaleDateString(locale(), { weekday: "short" })}</span>
           </div>)}
         </div>
-      </div> : <div className="flex min-h-0 flex-1 flex-col justify-end">
-        <div className="flex items-end gap-1" style={{ height: CHART_H }} role="img" aria-label={t("Getrunken pro Stunde")}>
+      </div> : <div className="flex min-h-fit flex-1 flex-col justify-end">
+        <div className="flex shrink-0 items-end gap-1" style={{ height: CHART_H }} role="img" aria-label={t("Getrunken pro Stunde")}>
           {bars.map((b) => (
             <div key={b.hour} className="flex h-full flex-1 flex-col justify-end" title={`${String(b.hour).padStart(2, "0")}:00 · ${formatMl(b.ml)}`}>
               <div
