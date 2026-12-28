@@ -13,7 +13,7 @@ import { useDiscordCall } from "../../features/discord/store";
 import { useGamingLive } from "../../features/system/gaming";
 import { usage } from "../../features/usage/store";
 import { Dots, dotsWidth, usePrivacyDots } from "../../features/privacy/PrivacyDots";
-import { ROW, naturalWidth, planVisible, type PlacedPart, type RowItem } from "./layout";
+import { naturalWidth, planVisible, type PlacedPart, type RowItem } from "./layout";
 import { besideLyric, lyricsButtonAllows, partTool, pausedMusicVisibility, shownWhileMusicOnly, trackCaption } from "./parts";
 import { useRowVisible } from "./visibility";
 import { CAPTION_FONT, fontEpoch, measureText } from "./measure";
@@ -85,9 +85,9 @@ export function CompactRow({ room, scale, covered, onWidth, fixedWidth = false }
   const closed = settings.use((s) => s.closed), music = settings.use((s) => s.music), h12 = settings.use((s) => s.units.clock === "12"), speakers = settings.use((s) => s.discord.closedSpeakers);
   const np = useNowPlaying();
   const playing = useHeld(!!np?.isPlaying, RELEASE_CAPTURE_MS);
-  const running = timer.use().endsAt !== null;
+  const running = timer.use((s) => s.endsAt !== null);
   const call = useDiscordCall();
-  const rings = ringProviders(usage.use().providers);
+  const rings = ringProviders(usage.use((s) => s.providers));
   const gaming = useGamingLive();
   const readings = useReadings(closed, gaming);
   const dots = usePrivacyDots();
@@ -154,7 +154,7 @@ export function CompactRow({ room, scale, covered, onWidth, fixedWidth = false }
     else if (id === "title" && caption) {
       const text = measureText(caption);
       const subText = titleLyric?.sub ? measureText(titleLyric.sub, CAPTION_FONT) : 0;
-      parts.push({ item: { id, kind: "title", text: fixedWidth && !titleLyric ? ROW.titleMax : Math.max(text, subText) }, draw: (p) => titleLyric
+      parts.push({ item: { id, kind: "title", text: Math.max(text, subText) }, draw: (p) => titleLyric
         ? <LiveLyric text={caption} textWidth={text} sub={titleLyric.sub} subWidth={subText} width={p.width} paused={hovered || covered || !np?.isPlaying} />
         : <Marquee key={caption} text={caption} textWidth={text} width={p.width} paused={(!fixedWidth && hovered) || covered || !np?.isPlaying} endless={fixedWidth || music.titleLoop} /> });
     } else if (id === "rings" && rings.length) {
