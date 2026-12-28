@@ -37,13 +37,13 @@ function effect(visualDuration: number): Transition {
 
 export const springs = {
   /** Notch opens: lively, a noticeable but short overshoot. */
-  open: spring(0.42, 0.24),
+  open: spring(0.36, 0),
   /** Notch closes: faster than opening, no bounce. */
-  close: spring(0.32, 0.04),
+  close: spring(0.26, 0),
   /** Hover nudge: small and playful, says "I see you". */
-  peek: spring(0.26, 0.32),
+  peek: spring(0.22, 0),
   /** Shape change while open (tab switch, live activity). */
-  morph: spring(0.36, 0.14),
+  morph: spring(0.30, 0),
   /** Small elements inside (tab pill, toggles). */
   snappy: spring(0.24, 0.12),
   /** The drop in the tool bar: snappy, keeping its velocity when it is sent somewhere else. */
@@ -135,10 +135,10 @@ type Presets = Record<keyof typeof live, Transition>;
  */
 function material(): Presets {
   return {
-    open: spring(0.37, 0.2), // expressive slow spatial, k 200 ζ 0.8: inside the window's margins, at the pace of today's opening
-    close: spring(0.198, 0.1), // standard default spatial, k 700 ζ 0.9: dips 0.8 px under the closed shape, the expressive ones 8
-    peek: spring(0.269, 0.2), // expressive default spatial, k 380 ζ 0.8
-    morph: spring(0.269, 0.2),
+    open: spring(0.36, 0), // expressive slow spatial, k 200 ζ 0.8: inside the window's margins, at the pace of today's opening
+    close: spring(0.26, 0), // standard default spatial, k 700 ζ 0.9: dips 0.8 px under the closed shape, the expressive ones 8
+    peek: spring(0.22, 0), // expressive default spatial, k 380 ζ 0.8
+    morph: spring(0.30, 0),
     snappy: spring(0.269, 0.2),
     glide: physics(0.269, 0.2),
     rebound: spring(0.185, 0.4), // expressive fast spatial, k 800 ζ 0.6
