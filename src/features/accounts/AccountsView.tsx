@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Group, Row, Select, Switch, TextField } from "../../ui/controls";
-import { ACCOUNT_COLORS, CATEGORIES, PROVIDERS, searchAccounts, type Account, type AccountCategory, type AccountProvider } from "./model";
+import { ACCOUNT_LIMIT, ACCOUNT_COLORS, CATEGORIES, PROVIDERS, searchAccounts, type Account, type AccountCategory, type AccountProvider } from "./model";
 import { accountDirectory, accountSessions } from "./store";
 import { invoke } from "@tauri-apps/api/core";
 import { isNative } from "../../platform/native";
@@ -16,14 +16,19 @@ const errors: Record<string, string> = {
   "google-profile": "Could not verify your Google profile.", "google-no-refresh-token": "Google did not return a refresh token. Try again.",
   "google-network": "Google could not be reached.", "google-credential-store": "Could not save the credential securely.",
   "account-limit": "Account limit reached.",
+  "google-reauth-required": "Google authorization has expired or is missing. Reconnect this account.",
+  "google-wrong-account": "The selected Google identity does not match this account.",
+  "google-no-stored-credential": "No stored credential could be read. Reconnect or revoke access in Google account settings.",
+  "google-invalid-account": "Invalid account identifier.",
+  "google-revoke-failed": "Google did not confirm revocation. The account was kept so you can retry.",
 };
 
 const providerNames: Record<AccountProvider, string> = { google: "Google", notion: "Notion" };
 const categoryNames: Record<AccountCategory, string> = { personal: "Personal", professional: "Professional", other: "Other" };
 const categoryOptions = CATEGORIES.map(value => ({ value, label: categoryNames[value] }));
-const statusNames = { disconnected: "Saved — session not active", connecting: "Connecting", connected: "Connected", "reauth-required": "Reconnect required", error: "Connection error" };
+const statusNames = { disconnected: "Saved — not verified", connecting: "Connecting", connected: "Session verified", "reauth-required": "Reconnect required", error: "Connection error" };
 
-/** A directory interface only. Connection and revocation require a native provider adapter. */
+/** Native Google session checks; the directory never stores credentials. */
 export function AccountsView() {
   const directory = useSyncExternalStore(accountDirectory.subscribe, accountDirectory.get);
   const [query, setQuery] = useState("");
@@ -31,27 +36,79 @@ export function AccountsView() {
   const [configured, setConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  useEffect(() => { if (isNative) void invoke<boolean>("google_configured").then(setConfigured, () => setConfigured(false)); }, []);
-  async function googleAction(action: "import" | "connect") {
-    if (!isNative || busy) return;
-    setBusy(true); setMessage("");
+  const operation = useRef(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  function errorCode(error: unknown): string {
+    return typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  }
+  function acceptProfile(profile: GoogleProfile) {
+    accountDirectory.add({ id: profile.id, provider: "google", subject: profile.subject, name: profile.name, email: profile.email, color: ACCOUNT_COLORS[0], category: "other", notifications: false });
+    const saved = accountDirectory.get().accounts.find(a => a.provider === "google" && a.subject === profile.subject);
+    if (saved) accountSessions.setStatus(saved.id, "connected");
+    integrationEvents.publish("account.changed");
+  }
+  async function googleAction(action: "import" | "connect" | "refresh" | "disconnect", id?: string) {
+    if (!isNative || operation.current) return;
+    operation.current = true; setBusy(true); setMessage("");
+    if (id) accountSessions.setStatus(id, "connecting");
     try {
       if (action === "import") {
         const imported = await invoke<boolean>("google_import");
         if (imported) { setConfigured(true); setMessage("Configuration saved securely."); }
-      } else {
-        const profile = await invoke<GoogleProfile>("google_connect");
-        accountDirectory.add({ id: profile.id, provider: "google", subject: profile.subject, name: profile.name, email: profile.email, color: ACCOUNT_COLORS[0], category: "other", notifications: false });
+      } else if (action === "disconnect" && id) {
+        await invoke("google_disconnect", { id });
+        accountDirectory.removeMetadata(id);
         integrationEvents.publish("account.changed");
+        setConfirmId(null);
+        setMessage("Google authorization revoked and account removed.");
+      } else if (action === "refresh" && id) {
+        acceptProfile(await invoke<GoogleProfile>("google_refresh", { id }));
+        setMessage("Google session verified.");
+      } else if (action === "connect") {
+        if (!id && accountDirectory.get().accounts.length >= ACCOUNT_LIMIT) throw new Error("account-limit");
+        acceptProfile(await invoke<GoogleProfile>("google_connect", { expectedId: id ?? null }));
         setMessage("Google profile authorized and saved. Calendar and Gmail permissions will be added separately.");
       }
     } catch (error) {
-      setMessage(errors[typeof error === "string" ? error : error instanceof Error ? error.message : ""] ?? "Google operation failed. Try again.");
-    } finally { setBusy(false); }
+      const code = errorCode(error);
+      if (id) accountSessions.setStatus(id, code === "google-reauth-required" ? "reauth-required" : "error");
+      setMessage(errors[code] ?? "Google operation failed. Try again.");
+    } finally { operation.current = false; setBusy(false); }
   }
+  // Check saved sessions when Connections opens, then every five minutes while open.
+  // No remote requests in the browser demo. Native code serializes credential operations.
+  useEffect(() => {
+    if (!isNative) return;
+    let active = true;
+    async function check() {
+      if (operation.current || !active) return;
+      operation.current = true; setBusy(true);
+      try {
+        const ready = await invoke<boolean>("google_configured");
+        if (!active) return;
+        setConfigured(ready);
+        if (!ready) return;
+        for (const account of accountDirectory.get().accounts.filter(a => a.provider === "google")) {
+          if (!active) break;
+          accountSessions.setStatus(account.id, "connecting");
+          try {
+            const profile = await invoke<GoogleProfile>("google_refresh", { id: account.id });
+            if (accountDirectory.get().accounts.some(a => a.id === account.id)) acceptProfile(profile);
+          } catch (error) {
+            const code = errorCode(error);
+            accountSessions.setStatus(account.id, code === "google-reauth-required" ? "reauth-required" : "error");
+          }
+        }
+      } catch { if (active) setConfigured(false); }
+      finally { operation.current = false; if (active) setBusy(false); }
+    }
+    const initial = window.setTimeout(() => void check(), 0);
+    const timer = window.setInterval(() => void check(), 300_000);
+    return () => { active = false; window.clearTimeout(initial); window.clearInterval(timer); };
+  }, []);
   const matches = searchAccounts(directory, query);
   return (
-    <Group title="Multi-account Manager" id="settings-multi-account">
+    <Group title="Multi-account Manager — 62.4.1" id="settings-multi-account">
       <Row label="Connected accounts" hint="Google identity sign-in only. Gmail and Calendar access will be added separately.">
         <span className="text-footnote text-label-3">{directory.accounts.length} saved</span>
       </Row>
@@ -74,7 +131,10 @@ export function AccountsView() {
             </Row>
             {total > 0 && accounts.length === 0 && <p className="px-3 py-2 text-footnote text-label-3">No matching accounts.</p>}
             {accounts.map(account => (
-              <AccountRow key={account.id} account={account} isDefault={directory.defaults[provider] === account.id} expanded={expanded === account.id} toggle={() => setExpanded(previous => previous === account.id ? null : account.id)} />
+              <AccountRow key={account.id} account={account} isDefault={directory.defaults[provider] === account.id} expanded={expanded === account.id} toggle={() => setExpanded(previous => previous === account.id ? null : account.id)}
+                busy={busy || !configured || !isNative} confirming={confirmId === account.id}
+                confirm={() => setConfirmId(account.id)} cancel={() => setConfirmId(null)}
+                refresh={() => void googleAction("refresh", account.id)} reconnect={() => void googleAction("connect", account.id)} disconnect={() => void googleAction("disconnect", account.id)} />
             ))}
           </div>
         );
@@ -83,7 +143,10 @@ export function AccountsView() {
   );
 }
 
-function AccountRow({ account, isDefault, expanded, toggle }: { account: Account; isDefault: boolean; expanded: boolean; toggle: () => void }) {
+function AccountRow({ account, isDefault, expanded, toggle, busy, confirming, confirm, cancel, refresh, reconnect, disconnect }: {
+  account: Account; isDefault: boolean; expanded: boolean; toggle: () => void; busy: boolean; confirming: boolean;
+  confirm: () => void; cancel: () => void; refresh: () => void; reconnect: () => void; disconnect: () => void;
+}) {
   const status = useSyncExternalStore(accountSessions.subscribe, () => accountSessions.get(account.id).status);
   const displayName = account.name || account.email || providerNames[account.provider];
   const initial = Array.from(displayName)[0]?.toUpperCase() || "?";
@@ -95,6 +158,13 @@ function AccountRow({ account, isDefault, expanded, toggle }: { account: Account
       </Row>
       {expanded && (
         <>
+          {account.provider === "google" && <>
+            <Row label="Verify session"><Button disabled={busy} onClick={refresh}>Refresh</Button></Row>
+            <Row label="Reconnect" hint="Choose the same Google account in your browser."><Button disabled={busy} onClick={reconnect}>Reconnect</Button></Row>
+            <Row label="Disconnect" hint="Revokes this app's Google authorization and removes the saved account after confirmation.">
+              {confirming ? <div className="flex gap-2"><Button disabled={busy} onClick={cancel}>Cancel</Button><Button disabled={busy} onClick={disconnect}>Confirm revoke</Button></div> : <Button disabled={busy} onClick={confirm}>Disconnect</Button>}
+            </Row>
+          </>}
           <Row label="Account category">
             <Select value={account.category} options={categoryOptions} onChange={category => accountDirectory.edit(account.id, { category })} width="w-32" />
           </Row>

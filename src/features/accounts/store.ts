@@ -33,4 +33,9 @@ export const accountDirectory = {
 export const accountSessions = {
   get(id: string): AccountSession { return sessions.get()[id] ?? { status: "disconnected" }; },
   subscribe: sessions.subscribe,
+  // In-memory UI status only; never an authorization grant.
+  setStatus(id: string, status: AccountSession["status"]) {
+    if (!getDirectory().accounts.some(a => a.id === id)) return;
+    sessions.set(previous => ({ ...previous, [id]: { status } }));
+  },
 };
