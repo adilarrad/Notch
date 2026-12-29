@@ -97,6 +97,7 @@ import { RevenueSettings } from "../revenue/RevenueSettings";
 import { CloudflareSettings } from "../cloudflare/CloudflareSettings";
 import { LeetcodeSettings } from "../leetcode/LeetcodeSettings";
 import { CalendarSettings } from "../calendar/CalendarSettings";
+import { AccountsView } from "../accounts/AccountsView";
 import { NoticesSettings } from "../notices/NoticesSettings";
 import { WindowSettings } from "../window/WindowSettings";
 import { keycaps } from "../window/hotkeys";
@@ -884,6 +885,7 @@ const PageContent = memo(function PageContent({ page }: { page: PageId; lang: st
       )}
       {page === "accounts" && (
         <>
+          <AccountsView />
           {findTab("discord") && <Discord />}
           <TradingSettings />
           <GithubSettings />
