@@ -90,10 +90,28 @@ impl Default for Otp {
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Hello {
+    /// Older vaults lack this flag and must keep using their existing Hello key.
+    #[serde(default)]
+    notch_scoped: bool,
     /// Base64 random challenge that Windows Hello signs.
     challenge: String,
     /// Base64 nonce + AES-GCM ciphertext of {id: secret}.
     sealed: String,
+}
+
+impl Hello {
+    fn key_name(&self) -> String {
+        if self.notch_scoped {
+            // The random challenge gives each vault its own key, including portable copies.
+            format!("io.github.adilarrad.notch/vault/{}", self.challenge)
+        } else {
+            "Crest Vault".into()
+        }
+    }
+
+    fn owned_key_name(&self) -> Option<String> {
+        self.notch_scoped.then(|| self.key_name())
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -577,10 +595,14 @@ pub fn vault_reset(app: AppHandle, state: State<'_, VaultState>) -> Result<(), S
     *state.unlocked_until.lock().unwrap() = None;
     *state.pending.lock().unwrap() = None;
     *state.hello_key.lock().unwrap() = None;
-    thread::spawn(hello::delete);
+    // Never delete a shared legacy Hello credential. Delete only this vault's own key.
+    let owned = load(&app).ok().and_then(|data| data.hello).and_then(|h| h.owned_key_name());
     let path = path(&app)?;
     if path.exists() {
         std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    if let Some(name) = owned {
+        thread::spawn(move || hello::delete(&name));
     }
     Ok(())
 }
@@ -614,12 +636,12 @@ pub async fn vault_hello_supported() -> bool {
 /// Errors: "hello-cancel", "hello-missing" (credential gone), "hello-failed".
 #[tauri::command]
 pub async fn vault_hello_unlock(app: AppHandle, state: State<'_, VaultState>) -> Result<(), String> {
-    let challenge = {
+    let (challenge, name) = {
         let _guard = state.lock.lock().unwrap();
         let hello = load(&app)?.hello.ok_or("no-hello")?;
-        b64(&hello.challenge)?
+        (b64(&hello.challenge)?, hello.key_name())
     };
-    let key = tauri::async_runtime::spawn_blocking(move || hello::derive_key(false, &challenge))
+    let key = tauri::async_runtime::spawn_blocking(move || hello::derive_key(false, &challenge, &name))
         .await
         .map_err(|e| e.to_string())??;
     let _guard = state.lock.lock().unwrap();
@@ -651,8 +673,10 @@ pub async fn vault_hello_enable(app: AppHandle, state: State<'_, VaultState>) ->
         require(&state, true)?;
     }
     let challenge = Aes256Gcm::generate_key(&mut OsRng).to_vec();
+    let record = Hello { notch_scoped: true, challenge: base64::engine::general_purpose::STANDARD.encode(&challenge), sealed: String::new() };
     let sign = challenge.clone();
-    let key = tauri::async_runtime::spawn_blocking(move || hello::derive_key(true, &sign))
+    let name = record.key_name();
+    let key = tauri::async_runtime::spawn_blocking(move || hello::derive_key(true, &sign, &name))
         .await
         .map_err(|e| e.to_string())??;
     let _guard = state.lock.lock().unwrap();
@@ -660,7 +684,7 @@ pub async fn vault_hello_enable(app: AppHandle, state: State<'_, VaultState>) ->
     if data.hello.is_some() {
         return Ok(());
     }
-    data.hello = Some(Hello { challenge: base64::engine::general_purpose::STANDARD.encode(&challenge), sealed: String::new() });
+    data.hello = Some(record);
     data.key = Some(key);
     save(&app, &data)?;
     *state.hello_key.lock().unwrap() = Some(key);
@@ -671,18 +695,18 @@ pub async fn vault_hello_enable(app: AppHandle, state: State<'_, VaultState>) ->
 /// Turns Windows Hello off: needs a Hello unlock; the secrets go back under DPAPI only.
 #[tauri::command]
 pub async fn vault_hello_disable(app: AppHandle, state: State<'_, VaultState>) -> Result<(), String> {
-    {
+    let owned = {
         let _guard = state.lock.lock().unwrap();
         let mut data = load_full(&app, &state)?;
-        if data.hello.is_none() {
-            return Ok(());
-        }
-        data.hello = None;
+        let Some(record) = data.hello.take() else { return Ok(()) };
         data.key = None;
         save(&app, &data)?;
         *state.hello_key.lock().unwrap() = None;
+        record.owned_key_name()
+    };
+    if let Some(name) = owned {
+        let _ = tauri::async_runtime::spawn_blocking(move || hello::delete(&name)).await;
     }
-    let _ = tauri::async_runtime::spawn_blocking(hello::delete).await;
     Ok(())
 }
 
@@ -720,8 +744,6 @@ mod hello {
     use windows::Security::Cryptography::CryptographicBuffer;
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
-    const NAME: &str = "Crest Vault";
-
     fn init() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     }
@@ -742,10 +764,10 @@ mod hello {
 
     /// Signs the challenge with the Hello key (prompt) → SHA-256 = AES key.
     /// `create`: make a new key first (turning Hello on).
-    pub fn derive_key(create: bool, challenge: &[u8]) -> Result<[u8; 32], String> {
+    pub fn derive_key(create: bool, challenge: &[u8], name: &str) -> Result<[u8; 32], String> {
         init();
         let fail = |_: windows::core::Error| "hello-failed".to_string();
-        let name = HSTRING::from(NAME);
+        let name = HSTRING::from(name);
         let result = if create {
             KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::ReplaceExisting).and_then(|op| op.join())
         } else {
@@ -762,9 +784,9 @@ mod hello {
         Ok(Sha256::digest(bytes.as_slice()).into())
     }
 
-    pub fn delete() {
+    pub fn delete(name: &str) {
         init();
-        let _ = KeyCredentialManager::DeleteAsync(&HSTRING::from(NAME)).and_then(|op| op.join());
+        let _ = KeyCredentialManager::DeleteAsync(&HSTRING::from(name)).and_then(|op| op.join());
     }
 }
 
@@ -1026,6 +1048,19 @@ mod tests {
         assert_eq!(totp(&item(sha256, "SHA256", 8), 59).unwrap(), "46119246");
         let sha512 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA";
         assert_eq!(totp(&item(sha512, "SHA512", 8), 59).unwrap(), "90693936");
+    }
+
+    #[test]
+    fn hello_legacy_and_owned_names_are_separate() {
+        let old: Hello = serde_json::from_str(r#"{"challenge":"abc","sealed":""}"#).unwrap();
+        assert_eq!(old.key_name(), "Crest Vault");
+        assert!(old.owned_key_name().is_none());
+        let new = Hello { notch_scoped: true, challenge: "abc".into(), sealed: String::new() };
+        let other = Hello { challenge: "def".into(), ..new.clone() };
+        assert_eq!(new.owned_key_name().as_deref(), Some("io.github.adilarrad.notch/vault/abc"));
+        assert_ne!(new.key_name(), other.key_name());
+        let roundtrip: Hello = serde_json::from_str(&serde_json::to_string(&new).unwrap()).unwrap();
+        assert_eq!(roundtrip.key_name(), new.key_name());
     }
 
     #[test]

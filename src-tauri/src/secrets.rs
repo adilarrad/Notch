@@ -1,11 +1,6 @@
-//! API keys in Windows Credential Manager (on a Mac in the login Keychain, service "Crest", account "Crest/<name>").
-//!
-//! The frontend can only set, delete and check whether a key exists. Only Rust can
-//! read them (for HTTP calls), so no secret ever reaches the WebView.
-//! Visible under Control Panel → Credential Manager → "Crest/…".
-//!
-//! Earlier versions used "Notch/…", the prefix L4-Notchbar uses too. Entries of the two
-//! apps can't be told apart, so `migrate_legacy` copies them once and leaves the originals.
+//! Notch API keys use a dedicated OS credential namespace, independent of Crest.
+//! The frontend can set, delete and check existence; only Rust reads the values.
+//! Legacy credentials belonging to other applications are never imported.
 
 use std::path::Path;
 
@@ -20,7 +15,8 @@ use windows::Win32::Security::Credentials::{
 const ALLOWED: &[&str] = &["t212.key", "t212.secret", "ai.anthropic", "ai.openai", "ai.openrouter", "ai.gemini", "ai.custom", "translate.deepl", "discord.secret", "discord.token", "usage.deepseek", "usage.zai", "usage.claude-web", "github.token", "stripe.key", "cloudflare.token", "kraken.key", "kraken.secret", "coinbase.key", "coinbase.secret", "binance.key", "binance.secret", "bitpanda.key", "etoro.key", "etoro.user", "ibkr.token", "ibkr.query"];
 
 const PREFIX: &str = "io.github.adilarrad.notch/";
-/// Shared with L4-Notchbar, only ever read (and only by `migrate_legacy`).
+/// Historical shared namespace, retained solely for regression tests.
+#[cfg(test)]
 const LEGACY_PREFIX: &str = "Notch/";
 
 
@@ -36,6 +32,7 @@ fn target_name(name: &str) -> Result<String, String> {
     Ok(format!("{PREFIX}{name}"))
 }
 
+#[cfg(test)]
 fn legacy_target_name(name: &str) -> Result<String, String> {
     target_name(name).map(|_| format!("{LEGACY_PREFIX}{name}"))
 }
@@ -113,8 +110,7 @@ pub fn read(name: &str) -> Option<String> {
     read_target(&target_name(name).ok()?)
 }
 
-/// Copies "Notch/<name>" to "Crest/<name>" where Crest has none yet, once per install
-/// (the marker keeps a key deleted in Crest from coming back). The originals stay.
+/// Intentionally does not import legacy credentials belonging to other applications.
 pub fn migrate_legacy(_data_dir: &Path) {
     // Notch uses independent credentials.
     // Do not import credentials from other applications.
