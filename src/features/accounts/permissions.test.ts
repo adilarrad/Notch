@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {emptyPolicy, normalizePolicy, setPermission, mayRequest, type VerifiedSession} from './permissions.ts';
+import type {Account} from './model.ts';
+const account: Account = {id:'a'.repeat(32), provider:'google', subject:'123', name:'Test', email:'', color:'#419cff', category:'personal', notifications:false};
+const session: VerifiedSession = {accountId:account.id, provider:'google', subject:account.subject, status:'connected', capabilities:['gmail.read'], expiresAt:200};
+const policy = setPermission('google', emptyPolicy(), 'gmail.read', true);
+test('default deny',()=>assert.equal(mayRequest(account,emptyPolicy(),session,'gmail.read',100),false));
+test('explicit permission and runtime grant required',()=>assert.equal(mayRequest(account,policy,session,'gmail.read',100),true));
+test('malformed and foreign grants removed',()=>assert.deepEqual(normalizePolicy('google',{version:1,grants:['gmail.read','gmail.read','notion.write','unknown'],token:'secret'}),policy));
+test('foreign permission rejected',()=>assert.throws(()=>setPermission('google',policy,'notion.write',true)));
+test('revocation denies',()=>assert.equal(mayRequest(account,setPermission('google',policy,'gmail.read',false),session,'gmail.read',100),false));
+test('no session or expired session denied',()=>{assert.equal(mayRequest(account,policy,null,'gmail.read',100),false);assert.equal(mayRequest(account,policy,session,'gmail.read',200),false)});
+test('identity mismatch denied',()=>{assert.equal(mayRequest(account,policy,{...session,subject:'other'},'gmail.read',100),false);assert.equal(mayRequest(account,policy,{...session,accountId:'b'.repeat(32)},'gmail.read',100),false)});
+test('missing runtime grant and disconnected session denied',()=>{assert.equal(mayRequest(account,policy,{...session,capabilities:[]},'gmail.read',100),false);assert.equal(mayRequest(account,policy,{...session,status:'disconnected'},'gmail.read',100),false)});
+test('write not implied by read',()=>assert.equal(mayRequest(account,policy,session,'gmail.send',100),false));
