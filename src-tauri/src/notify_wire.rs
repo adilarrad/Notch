@@ -1,4 +1,4 @@
-//! The crest-notify protocol, shared by the app (notices.rs) and the crest-notify binary (src/bin/crest-notify.rs).
+//! The notch-notify protocol, shared by the app (notices.rs) and the notch-notify binary (src/bin/notch-notify.rs).
 //! One JSON object per line, at most MAX_FRAME bytes; the server answers with one reply line.
 //! Each side uses only part of this file.
 #![allow(dead_code)]
@@ -11,15 +11,15 @@ pub const MAX_BODY: usize = 4000;
 pub const MAX_FIELD: usize = 128;
 pub const RATE_MAX: usize = 200;
 pub const RATE_WINDOW_MS: u64 = 10_000;
-/// Custom closed-row parts (`crest-notify part`): text length, id length and the longest time one stays.
+/// Custom closed-row parts (`notch-notify part`): text length, id length and the longest time one stays.
 pub const MAX_PART_TEXT: usize = 48;
 pub const MAX_PART_ID: usize = 32;
 pub const MAX_PART_TTL: u64 = 24 * 60 * 60;
-/// `crest-notify ask`: buttons per question and the longest wait for an answer, in seconds.
+/// `notch-notify ask`: buttons per question and the longest wait for an answer, in seconds.
 pub const MAX_ASK_OPTIONS: usize = 4;
 pub const MAX_ASK_TIMEOUT: u64 = 600;
 
-/// Icons a custom part or a plugin may name; drawn from Crest's own set (src/features/plugins/icons.tsx), never loaded from outside.
+/// Icons a custom part or a plugin may name; drawn from Notch's own set (src/features/plugins/icons.tsx), never loaded from outside.
 pub const ICONS: &[&str] = &[
     "puzzle", "star", "heart", "bell", "clock", "timer", "calendar", "cloud", "sun", "moon", "chart", "code", "terminal", "music", "book",
     "quote", "globe", "rocket", "lightning", "check", "warning", "flag", "fire", "coffee", "game", "build", "bug", "branch", "download",
@@ -42,17 +42,17 @@ pub struct Request {
     /// 0 to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<f64>,
-    /// `crest-notify run`: the frontend words the result itself.
+    /// `notch-notify run`: the frontend words the result itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    /// `crest-notify part`: sets or clears a custom closed-row part instead of sending a notice.
+    /// `notch-notify part`: sets or clears a custom closed-row part instead of sending a notice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Part>,
-    /// `crest-notify ask`: a question with buttons; the reply waits for the user's choice.
+    /// `notch-notify ask`: a question with buttons; the reply waits for the user's choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<Ask>,
 }
@@ -61,7 +61,7 @@ pub struct Request {
 pub struct Ask {
     /// Option ids in button order, each one of [a-z0-9-].
     pub options: Vec<String>,
-    /// Seconds Crest keeps the question before answering "no choice".
+    /// Seconds Notch keeps the question before answering "no choice".
     pub timeout: u64,
 }
 
@@ -77,7 +77,7 @@ pub struct Part {
     /// 0 to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<f64>,
-    /// A tool id (`timer`) or a plugin's (`plugin:hello-crest`) the notch opens on when the part is clicked.
+    /// A tool id (`timer`) or a plugin's (`plugin:hello-notch`) the notch opens on when the part is clicked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<String>,
     /// Seconds until the part goes by itself.
@@ -247,9 +247,9 @@ impl RateLimiter {
     }
 }
 
-/// Per logon session and per user: another account's senders cannot reach this Crest, and two sessions do not collide.
+/// Per logon session and per user: another account's senders cannot reach this Notch, and two sessions do not collide.
 pub fn pipe_name(session: u32, sid: &str) -> String {
-    format!(r"\\.\pipe\crest-notify-{session}-{sid}")
+    format!(r"\\.\pipe\notch-notify-{session}-{sid}")
 }
 
 /// The current user's SID ("S-1-5-21-…") and logon session id.
@@ -355,7 +355,7 @@ mod tests {
         assert_eq!(parse(br#"{"title":"a","progress":101}"#), Err("progress"));
         assert_eq!(parse(br#"{"title":"a","progress":-1}"#), Err("progress"));
         assert!(parse(br#"{"command":"cargo test","exitCode":0,"durationMs":5}"#).is_ok());
-        // Unknown fields are ignored, so a newer crest-notify still talks to an older Crest.
+        // Unknown fields are ignored, so a newer notch-notify still talks to an older Notch.
         assert!(parse(br#"{"title":"a","later":true}"#).is_ok());
         let r = parse(format!(r#"{{"title":" {} ","body":"a\u0007b\nc\u202e"}}"#, "t".repeat(300)).as_bytes()).unwrap();
         assert_eq!(r.title.unwrap().chars().count(), MAX_TITLE);
@@ -365,9 +365,9 @@ mod tests {
 
     #[test]
     fn parts() {
-        let r = parse(br#"{"part":{"id":"build","text":" Compiling ","icon":"build","progress":40,"open":"plugin:hello-crest","ttl":60}}"#).unwrap();
+        let r = parse(br#"{"part":{"id":"build","text":" Compiling ","icon":"build","progress":40,"open":"plugin:hello-notch","ttl":60}}"#).unwrap();
         let p = r.part.unwrap();
-        assert_eq!((p.text.as_deref(), p.icon.as_deref(), p.progress, p.open.as_deref(), p.ttl), (Some("Compiling"), Some("build"), Some(40.0), Some("plugin:hello-crest"), Some(60)));
+        assert_eq!((p.text.as_deref(), p.icon.as_deref(), p.progress, p.open.as_deref(), p.ttl), (Some("Compiling"), Some("build"), Some(40.0), Some("plugin:hello-notch"), Some(60)));
         // A part needs no title.
         assert!(parse(br#"{"part":{"id":"a","progress":0}}"#).is_ok());
         assert_eq!(parse(br#"{"part":{"id":"a"}}"#), Err("part-empty"));
@@ -442,6 +442,6 @@ mod tests {
 
     #[test]
     fn pipe() {
-        assert_eq!(pipe_name(1, "S-1-5-21-1"), r"\\.\pipe\crest-notify-1-S-1-5-21-1");
+        assert_eq!(pipe_name(1, "S-1-5-21-1"), r"\\.\pipe\notch-notify-1-S-1-5-21-1");
     }
 }

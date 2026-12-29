@@ -1,13 +1,13 @@
-//! Widget plugins: a folder with `crest-plugin.json` and its HTML, CSS and JS, shown as a tool in the open notch.
+//! Widget plugins: a folder with `notch-plugin.json` and its HTML, CSS and JS, shown as a tool in the open notch.
 //!
 //! Installing reads the folder or .zip into memory with every path checked (bundle.rs), writes it to a staging
 //! folder and shows the user the manifest and its permissions; only a confirmation moves it to
 //! `<app data>/plugins/<id>/`. Its storage lives apart, in `<app data>/plugin-data/<id>/`, so its pages can never
 //! load it as a file.
 //!
-//! The page runs in an `<iframe sandbox="allow-scripts">` (an opaque origin, no same-origin access to Crest) served
-//! by the `crestplugin` protocol below, only from the plugin's own folder and only to the notch webview, with a CSP
-//! that allows no network at all. Everything else goes through postMessage to Crest's frontend
+//! The page runs in an `<iframe sandbox="allow-scripts">` (an opaque origin, no same-origin access to Notch) served
+//! by the `notchplugin` protocol below, only from the plugin's own folder and only to the notch webview, with a CSP
+//! that allows no network at all. Everything else goes through postMessage to Notch's frontend
 //! (src/features/plugins), which checks each message and calls the commands here: storage scoped to the plugin and
 //! capped, and fetch over https to the domains the manifest declares, checked again here, resolved to public
 //! addresses only and limited in size and time. Tauri's own bridge is meant for the main frame only (on Windows its script can also reach a
@@ -32,10 +32,10 @@ use tauri::{AppHandle, State, WebviewWindow};
 use crate::picker::Pick;
 pub use manifest::Manifest;
 
-pub const SCHEME: &str = "crestplugin";
+pub const SCHEME: &str = "notchplugin";
 /// How the notch webview reaches the scheme on Windows (wry maps custom schemes to http://<scheme>.localhost).
-const ORIGIN: &str = "http://crestplugin.localhost";
-const SDK_PATH: &str = ".crest/sdk.js";
+const ORIGIN: &str = "http://notchplugin.localhost";
+const SDK_PATH: &str = ".notch/sdk.js";
 const SDK: &str = include_str!("plugins/sdk.js");
 const MAX_REQUEST_BODY: usize = 64 * 1024;
 const MAX_RESPONSE: usize = 1024 * 1024;
@@ -112,7 +112,7 @@ pub fn plugins_list(app: AppHandle) -> Vec<Manifest> {
 /// Shows the system's folder or .zip picker over the notch; the chosen path, None when cancelled.
 #[tauri::command]
 pub async fn plugins_pick(zip: bool, window: WebviewWindow) -> Option<String> {
-    let what = if zip { Pick::File { name: "Crest plugin", exts: &["zip"], dir: None } } else { Pick::Folder };
+    let what = if zip { Pick::File { name: "Notch plugin", exts: &["zip"], dir: None } } else { Pick::Folder };
     crate::picker::pick(what, &window).await
 }
 
@@ -295,7 +295,7 @@ pub async fn plugins_fetch(id: String, request: FetchRequest, app: AppHandle) ->
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(15))
-        .user_agent("Crest-Plugin")
+        .user_agent("Notch-Plugin")
         .build()
         .map_err(|_| "failed")?;
     let mut builder = client.request(method, url);
@@ -404,7 +404,7 @@ fn resolve(root: &Path, path: &str) -> Option<(String, &'static str, Vec<u8>)> {
     Some((id.to_string(), ct, body))
 }
 
-/// The `crestplugin` protocol. Only the notch webview gets an answer.
+/// The `notchplugin` protocol. Only the notch webview gets an answer.
 pub fn protocol(app: &AppHandle, webview: &str, request: &tauri::http::Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = request.uri().path().to_string();
     let found = (webview == "notch").then(|| plugins_dir(app).ok()).flatten().and_then(|root| resolve(&root, &path));
@@ -445,29 +445,29 @@ mod tests {
 
     #[test]
     fn csp_is_closed() {
-        let c = csp("hello-crest");
+        let c = csp("hello-notch");
         assert!(c.contains("connect-src 'none'") && c.contains("default-src 'none'") && c.contains("frame-src 'none'") && c.contains("sandbox allow-scripts"));
-        assert!(c.contains("script-src http://crestplugin.localhost/hello-crest/;"));
+        assert!(c.contains("script-src http://notchplugin.localhost/hello-notch/;"));
         assert!(!c.contains("unsafe-eval") && !c.contains("script-src 'self'"));
     }
 
     #[test]
     fn serves_only_its_folder() {
-        let root = std::env::temp_dir().join(format!("crest-protocol-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("notch-protocol-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let dir = root.join("hello-crest");
+        let dir = root.join("hello-notch");
         fs::create_dir_all(dir.join("js")).unwrap();
         fs::write(dir.join(manifest::MANIFEST), "{}").unwrap();
         fs::write(dir.join("index.html"), "<!doctype html><p>").unwrap();
         fs::write(dir.join("js").join("app.js"), "1").unwrap();
         fs::write(root.join("secret.txt"), "x").unwrap();
-        let (_, ct, body) = resolve(&root, "/hello-crest/index.html").unwrap();
+        let (_, ct, body) = resolve(&root, "/hello-notch/index.html").unwrap();
         assert_eq!(ct, "text/html; charset=utf-8");
-        assert!(String::from_utf8(body).unwrap().contains(".crest/sdk.js"));
-        assert_eq!(resolve(&root, "/hello-crest/js/app.js").unwrap().2, b"1");
-        assert!(resolve(&root, "/hello-crest/.crest/sdk.js").unwrap().2.starts_with(b"// Crest plugin API"));
-        for bad in ["/hello-crest/../secret.txt", "/hello-crest/..%2fsecret.txt", "/hello-crest/%2e%2e/secret.txt", "/../secret.txt", "/hello-crest/js",
-            "/hello-crest/", "/hello-crest", "/other/index.html", "/HELLO-CREST/index.html", "/hello-crest/js\\app.js", "/hello-crest/js//app.js", "/hello-crest/.crest/other.js"]
+        assert!(String::from_utf8(body).unwrap().contains(".notch/sdk.js"));
+        assert_eq!(resolve(&root, "/hello-notch/js/app.js").unwrap().2, b"1");
+        assert!(resolve(&root, "/hello-notch/.notch/sdk.js").unwrap().2.starts_with(b"// Notch plugin API"));
+        for bad in ["/hello-notch/../secret.txt", "/hello-notch/..%2fsecret.txt", "/hello-notch/%2e%2e/secret.txt", "/../secret.txt", "/hello-notch/js",
+            "/hello-notch/", "/hello-notch", "/other/index.html", "/HELLO-NOTCH/index.html", "/hello-notch/js\\app.js", "/hello-notch/js//app.js", "/hello-notch/.notch/other.js"]
         {
             assert!(resolve(&root, bad).is_none(), "{bad}");
         }

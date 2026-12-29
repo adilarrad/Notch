@@ -14,6 +14,6 @@ test("every cost is an estimate or says it was not measured, never a bare number
 });
 
 test("the live figures read as Task Manager writes them", () => {
-  const now = { ramMb: 261.6, cpuPercent: 3.04, gpuPercent: 0, crestMb: 85.2, webviewMb: 150.1, graphicsMb: 66.4, pomeloMb: 26.3 };
-  assert.deepEqual(formatNow(now), { ram: "262 MB", cpu: "3.0 %", gpu: "0.0 %", crest: "85 MB", webview: "150 MB", graphics: "66 MB", pomelo: "26 MB" });
+  const now = { ramMb: 261.6, cpuPercent: 3.04, gpuPercent: 0, notchMb: 85.2, webviewMb: 150.1, graphicsMb: 66.4, pomeloMb: 26.3 };
+  assert.deepEqual(formatNow(now), { ram: "262 MB", cpu: "3.0 %", gpu: "0.0 %", notch: "85 MB", webview: "150 MB", graphics: "66 MB", pomelo: "26 MB" });
 });

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Crest",
+  "productName": "Notch",
   "version": "1.5.0",
-  "identifier": "io.github.andrealo20.crest",
+  "identifier": "io.github.adilarrad.notch",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -16,7 +16,7 @@
       {
         "label": "notch",
         "create": false,
-        "title": "Crest",
+        "title": "Notch",
         "width": 760,
         "height": 560,
         "x": 0,
@@ -38,7 +38,7 @@
         "label": "mirror",
         "create": false,
         "url": "mirror.html",
-        "title": "Crest",
+        "title": "Notch",
         "focusable": false,
         "width": 760,
         "height": 560,
@@ -59,7 +59,7 @@
         "label": "timer",
         "create": false,
         "url": "timer.html",
-        "title": "Crest Timer",
+        "title": "Notch Timer",
         "focusable": false,
         "width": 320,
         "height": 84,
@@ -80,7 +80,7 @@
         "label": "settings",
         "create": false,
         "url": "settings.html",
-        "title": "Crest",
+        "title": "Notch",
         "width": 820,
         "height": 600,
         "minWidth": 660,
@@ -104,7 +104,7 @@
         "label": "taskbar",
         "create": false,
         "url": "taskbar.html",
-        "title": "Crest",
+        "title": "Notch",
         "width": 800,
         "height": 400,
         "transparent": true,
@@ -122,7 +122,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://lrclib.net https://api.open-meteo.com https://geocoding-api.open-meteo.com https://get.geojs.io https://ipwho.is https://raw.githubusercontent.com; img-src 'self' data: https://cdn.discordapp.com https://github.com https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; frame-src http://crestplugin.localhost; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://lrclib.net https://api.open-meteo.com https://geocoding-api.open-meteo.com https://get.geojs.io https://ipwho.is https://raw.githubusercontent.com; img-src 'self' data: https://cdn.discordapp.com https://github.com https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; frame-src https://lrclib.net0 object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {
@@ -137,9 +137,10 @@
     ],
     "resources": {
       "../LICENSE": "LICENSE",
-      "../licenses/": "licenses/"
+      "../licenses/": "licenses/",
+      "../UPSTREAM.md": "UPSTREAM.md"
     },
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "macOS": {
       "signingIdentity": "-",
       "hardenedRuntime": false
@@ -151,15 +152,5 @@
       }
     }
   },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE3QUQzMUQ4OTQ5Mzc0OUYKUldTZmRKT1UyREd0RnpOUWNRazhwU29UbThjYi9aa2lNaVZQUWF1aHZkYUhGNXRVQ1V1YVhMcDcK",
-      "endpoints": [
-        "https://github.com/andrealo20/crest/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
-      }
-    }
-  }
+  "plugins": {}
 }

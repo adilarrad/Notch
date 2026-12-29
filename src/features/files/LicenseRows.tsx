@@ -35,13 +35,13 @@ function PriceTag({ price }: { price: Price }) {
 
 /** The key row's hint about the price: the engine's when it gives one, else the panel's own. */
 function priceHint(price: Price | null): ReactNode {
-  if (!price) return t("Einmalig 4,99 USD, gilt in jeder Version von Crest");
-  if (!price.was || !price.until) return t("Einmalig {price}, gilt in jeder Version von Crest", { price: usd(price.price) });
+  if (!price) return t("Einmalig 4,99 USD, gilt in jeder Version von Notch");
+  if (!price.was || !price.until) return t("Einmalig {price}, gilt in jeder Version von Notch", { price: usd(price.price) });
   // The end in UTC, as the engine gives it: never a day later than the offer lasts.
   const date = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", timeZone: "UTC" }).format(price.until);
   return (
     <>
-      <PriceTag price={price} /> {t("einmalig, gilt in jeder Version von Crest")}
+      <PriceTag price={price} /> {t("einmalig, gilt in jeder Version von Notch")}
       <span className="block">{t("Startangebot bis {date}. Pomelo allein kostet {was}.", { date, was: usd(price.was) })}</span>
     </>
   );
@@ -67,7 +67,7 @@ function activationError(a: Activation | string): string {
 /**
  * The licence's rows, the same under Settings > Tools > Files and in the Pomelo scope: one key and one count of free files for
  * the Files tool and the wheel, kept by the engine. `installed`: the package is there to ask; `refresh` changes ask again.
- * Buying is on Stripe, from the page the engine names; the key comes from Pomelo's service, by hand or by a `crest://license`
+ * Buying is on Stripe, from the page the engine names; the key comes from Pomelo's service, by hand or by a `notch://license`
  * link, which only fills the field of the panel it opens (`takesLink`): the user activates it.
  */
 export function LicenseRows({ installed, refresh = 0, takesLink = false }: { installed: boolean; refresh?: number; takesLink?: boolean }) {

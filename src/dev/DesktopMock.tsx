@@ -22,7 +22,7 @@ export function DesktopMock() {
   // The full-screen demo's own bar (src/dev/demoBar.tsx): Windows' fake one gives way to it while it is on, and comes back when it is turned off.
   const barOffered = demoBarOffered.use();
   const barEnabled = settings.use().taskbar.enabled;
-  const crestBar = barOffered && barEnabled;
+  const notchBar = barOffered && barEnabled;
   // The demo shows the clean desktop of the showcase, without the dev buttons.
   const clean = showcase || demo;
   if (bare) return null;
@@ -85,21 +85,21 @@ export function DesktopMock() {
       </div>}
 
       {/* The demo on its own page: the notch opens on hover, and this is the way in without a mouse. */}
-      {demo && !framed && !crestBar && (
+      {demo && !framed && !notchBar && (
         <div className="absolute inset-x-0 top-28 flex flex-col items-center gap-3 text-center text-sm text-white">
-          <p className="opacity-80">{crestBar ? "Point at the notch to open it, and try Crest's taskbar at the bottom." : "Point at the notch to open it."}</p>
+          <p className="opacity-80">{notchBar ? "Point at the notch to open it, and try Notch's taskbar at the bottom." : "Point at the notch to open it."}</p>
           <DevButton onClick={() => demoOpen(null)}>Open the notch</DevButton>
         </div>
       )}
 
-      {/* With Crest's bar on the desktop, the way back takes the top left corner, clear of the bar and the notch. */}
+      {/* With Notch's bar on the desktop, the way back takes the top left corner, clear of the bar and the notch. */}
       {demo && !framed && barOffered && <a href="../" className={`absolute top-3 left-4 text-sm ${BACK}`}>Back to the site</a>}
 
       {/* The full-screen desktop: what to try, under the way back. */}
-      {demo && !framed && crestBar && <Tips />}
+      {demo && !framed && notchBar && <Tips />}
 
       {/* Fake taskbar */}
-      {!crestBar && (
+      {!notchBar && (
         <div
           className="fixed inset-x-0 bottom-0 h-12 backdrop-blur-xl"
           style={{ background: light ? "rgb(243 243 243 / 0.8)" : "rgb(28 28 28 / 0.8)" }}
@@ -129,7 +129,7 @@ const TIPS: [string, string][] = [
 ];
 
 /** Whether the visitor folded the tips away, kept in this browser only. */
-const TIPS_KEY = "crest-demo-tips";
+const TIPS_KEY = "notch-demo-tips";
 const tipsHidden = () => {
   try {
     return localStorage.getItem(TIPS_KEY) === "hidden";
@@ -189,14 +189,14 @@ interface Quick {
 
 /** Looks and settings worth seeing, a click each, without the settings window; each is the same setting the window changes. */
 const QUICK: Quick[] = [
-  { name: "Style", choices: [["Crest", "crest"], ["Material", "material"]], now: (s) => s.themes.design, set: (v) => (s) => ({ themes: { ...s.themes, design: v as Settings["themes"]["design"] } }) },
+  { name: "Style", choices: [["Notch", "notch"], ["Material", "material"]], now: (s) => s.themes.design, set: (v) => (s) => ({ themes: { ...s.themes, design: v as Settings["themes"]["design"] } }) },
   { name: "Theme", choices: [["Dark", "dark"], ["Light", "light"], ["Dracula", "dracula"], ["Nord", "nord"]], now: (s) => s.themes.id, set: (v) => (s) => ({ themes: { ...s.themes, id: v } }) },
   { name: "Notch glass", choices: [["Off", "off"], ["Liquid Glass", "on"]], now: (s) => (s.themes.glass ? "on" : "off"), set: (v) => (s) => ({ themes: { ...s.themes, glass: v === "on" } }) },
   { name: "Closed notch", choices: [["Notch", "notch"], ["Capsule", "capsule"], ["Line", "line"]], now: (s) => s.display.idleStyle, set: (v) => (s) => ({ display: { ...s.display, idleStyle: v as Settings["display"]["idleStyle"] } }) },
   { name: "Bar shape", choices: [["Docked", "docked"], ["Floating", "floating"], ["Capsule", "capsule"], ["Tiles", "tiles"]], now: (s) => s.taskbar.shape, set: (v) => (s) => ({ taskbar: { ...s.taskbar, shape: v as Settings["taskbar"]["shape"] } }) },
   {
     name: "Bar glass",
-    choices: [["Off", "off"], ["Glass", "crest"], ["Liquid Glass +", "plus"]],
+    choices: [["Off", "off"], ["Glass", "notch"], ["Liquid Glass +", "plus"]],
     now: (s) => (s.taskbar.glass ? s.taskbar.glassLook : "off"),
     // Liquid Glass + as clear as it goes and Glass nearly so, to show the wallpaper; without glass the plain bar nearly opaque.
     set: (v) => (s) => ({ taskbar: { ...s.taskbar, glass: v !== "off", transparency: v === "off" ? 20 : v === "plus" ? 100 : 85, glassLook: v === "off" ? s.taskbar.glassLook : (v as Settings["taskbar"]["glassLook"]) } }),

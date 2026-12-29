@@ -1,7 +1,7 @@
-//! Settings → Resources: what Crest takes now, as Task Manager counts it. Read only while that page is open (it asks every 2 s).
+//! Settings → Resources: what Notch takes now, as Task Manager counts it. Read only while that page is open (it asks every 2 s).
 //!
-//! - Crest's processes: crest.exe and every descendant of it named crest.exe, msedgewebview2.exe or Pomelo.exe; an app opened from
-//!   the bar is Crest's child too and does not count, nor does another app's WebView2.
+//! - Notch's processes: notch.exe and every descendant of it named notch.exe, msedgewebview2.exe or Pomelo.exe; an app opened from
+//!   the bar is Notch's child too and does not count, nor does another app's WebView2.
 //! - RAM: each one's private working set (Task Manager's Memory column).
 //! - CPU: sysinfo between two calls, as a share of all cores.
 //! - GPU: the "GPU Engine" counters per process (system.rs `Pdh`), Task Manager's way: the busiest engine kind, summed over them.
@@ -19,10 +19,10 @@ use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFOR
 
 use crate::system::Pdh;
 
-/// Names of Crest's own processes, lowercase.
-const OURS: [&str; 3] = ["crest.exe", "msedgewebview2.exe", "pomelo.exe"];
+/// Names of Notch's own processes, lowercase.
+const OURS: [&str; 3] = ["notch.exe", "msedgewebview2.exe", "pomelo.exe"];
 
-/// `root` and its descendants with one of Crest's names, from (pid, parent, lowercase name). Pure.
+/// `root` and its descendants with one of Notch's names, from (pid, parent, lowercase name). Pure.
 fn ours(tree: &[(u32, u32, String)], root: u32) -> Vec<u32> {
     let mut found = vec![root];
     let mut i = 0;
@@ -62,7 +62,7 @@ pub struct ResourcesNow {
     ram_mb: f64,
     cpu_percent: f64,
     gpu_percent: f64,
-    crest_mb: f64,
+    notch_mb: f64,
     webview_mb: f64,
     graphics_mb: f64,
     pomelo_mb: f64,
@@ -112,8 +112,8 @@ pub fn resources_now(state: State<'_, ResourcesState>) -> Option<ResourcesNow> {
         let name = p.name().to_string_lossy().to_lowercase();
         if name == "pomelo.exe" {
             now.pomelo_mb += mb;
-        } else if name == "crest.exe" {
-            now.crest_mb += mb;
+        } else if name == "notch.exe" {
+            now.notch_mb += mb;
         } else {
             now.webview_mb += mb;
             if p.cmd().iter().any(|a| a.to_string_lossy() == "--type=gpu-process") {
@@ -139,11 +139,11 @@ mod tests {
     }
 
     #[test]
-    fn only_crest_and_its_own_webview2_and_pomelo_count() {
+    fn only_notch_and_its_own_webview2_and_pomelo_count() {
         let tree = [
-            p(10, 1, "crest.exe"),
-            p(11, 10, "crest.exe"),           // a guard
-            p(20, 10, "msedgewebview2.exe"),  // Crest's WebView2 browser
+            p(10, 1, "notch.exe"),
+            p(11, 10, "notch.exe"),           // a guard
+            p(20, 10, "msedgewebview2.exe"),  // Notch's WebView2 browser
             p(21, 20, "msedgewebview2.exe"),  // its GPU process
             p(30, 10, "pomelo.exe"),          // the wheel
             p(40, 10, "chrome.exe"),          // an app opened from the bar
@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn gpu_is_the_busiest_engine_kind_summed_over_crest_only() {
+    fn gpu_is_the_busiest_engine_kind_summed_over_notch_only() {
         let ours: HashSet<u32> = [21, 22].into();
         let engines = [
             ("pid_21_luid_0x0_0x1_phys_0_eng_0_engtype_3D".to_string(), 3.0),

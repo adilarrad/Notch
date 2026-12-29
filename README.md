@@ -1,3 +1,11 @@
+# Notch
+
+Notch is an independent Windows application derived from Crest Island. It retains the original interface and GPL-3.0 license. See [Windows builds](docs/development/windows-build.md), [identity and service isolation](docs/development/notch-identity.md), and [upstream attribution](UPSTREAM.md).
+
+The original project README follows as historical upstream documentation. Its downloads, update services and Pomelo integration do not describe this independent build.
+
+---
+
 <p align="center">
   <img src="assets/logo/crest-icon.svg" alt="Crest logo" width="112" height="112" />
 </p>

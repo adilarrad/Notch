@@ -1,4 +1,4 @@
-//! What wakes Crest on Linux when something changes, so nothing is asked again on a timer.
+//! What wakes Notch on Linux when something changes, so nothing is asked again on a timer.
 //!
 //! The status alerts (linux/status.rs) and the privacy dots used to start programs and read files every few hundred milliseconds. These
 //! sources only speak when there is news: the services' own D-Bus signals (NetworkManager, BlueZ, UPower, logind, Mutter), inotify on
@@ -251,22 +251,22 @@ mod tests {
     fn a_signal_on_the_bus_reaches_a_listener_and_other_signals_do_not() {
         let emitter = Connection::session().unwrap();
         let unique = zbus::names::UniqueName::try_from(emitter.unique_name().unwrap().to_string()).unwrap();
-        let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(unique).and_then(|b| b.interface("org.crest.Test")).and_then(|b| b.member("Ping")).map(|b| b.build()).unwrap();
+        let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(unique).and_then(|b| b.interface("org.notch.Test")).and_then(|b| b.member("Ping")).map(|b| b.build()).unwrap();
         let (tx, rx) = channel();
         thread::spawn(move || {
             let _ = listen(false, &rule, &mut |_| drop(tx.send(())));
         });
         thread::sleep(Duration::from_millis(500));
-        emitter.emit_signal(None::<&str>, "/org/crest/test", "org.crest.Test", "Other", &()).unwrap();
+        emitter.emit_signal(None::<&str>, "/org/notch/test", "org.notch.Test", "Other", &()).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(600)).is_err(), "a signal the rule does not name");
-        emitter.emit_signal(None::<&str>, "/org/crest/test", "org.crest.Test", "Ping", &()).unwrap();
+        emitter.emit_signal(None::<&str>, "/org/notch/test", "org.notch.Test", "Ping", &()).unwrap();
         assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "the signal was not delivered");
     }
 
     #[test]
     fn a_camera_device_opened_and_closed_is_seen_by_inotify() {
         // A real inotify watch on a real file stands in for a device node: the same OPEN and CLOSE events.
-        let dir = std::env::temp_dir().join(format!("crest-ino-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-ino-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("video99");
         fs::write(&file, b"").unwrap();

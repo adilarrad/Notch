@@ -59,7 +59,7 @@ export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean) 
       // Removing the fading panel marks the tree dirty again.
       if (el.querySelector("[data-open-panel]")) return;
       const doc = document.documentElement, css = doc.style.cssText, theme = doc.dataset.theme ?? "", { lang, dir } = doc;
-      const design = doc.dataset.design ?? "crest";
+      const design = doc.dataset.design ?? "notch";
       const r = hit.getBoundingClientRect(), rect = { x: r.x, y: r.y, w: r.width, h: r.height };
       const { html, images } = picture(el);
       const same = sent !== null && images.length === sent.length && images.every((src, i) => src === sent![i]);

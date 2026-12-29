@@ -1,4 +1,4 @@
-//! The plugin manifest (`crest-plugin.json`) and the checks every plugin path, domain and URL goes through.
+//! The plugin manifest (`notch-plugin.json`) and the checks every plugin path, domain and URL goes through.
 //! Everything is strict: an unknown field, a value out of range or a doubtful path refuses the whole plugin.
 
 use std::net::{IpAddr, Ipv4Addr};
@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-pub const MANIFEST: &str = "crest-plugin.json";
+pub const MANIFEST: &str = "notch-plugin.json";
 const MAX_MANIFEST: usize = 16 * 1024;
 pub const MAX_DOMAINS: usize = 8;
 /// The open panel's size for the plugin, header and dock included (the window allows 740 x 540, src/notch/size.ts).
@@ -119,7 +119,7 @@ pub fn valid_id(id: &str) -> bool {
         && b[b.len() - 1] != b'-'
 }
 
-/// Text shown in Crest: within the length, no control characters, no bidirectional overrides, no surrounding space.
+/// Text shown in Notch: within the length, no control characters, no bidirectional overrides, no surrounding space.
 fn plain(s: &str, min: usize, max: usize) -> bool {
     let n = s.chars().count();
     (min..=max).contains(&n)
@@ -241,7 +241,7 @@ mod tests {
 
     fn sample() -> serde_json::Value {
         serde_json::json!({
-            "id": "hello-crest", "name": "Hello Crest", "version": "1.0.0", "author": "Andrea", "description": "A sample",
+            "id": "hello-notch", "name": "Hello Notch", "version": "1.0.0", "author": "Andrea", "description": "A sample",
             "icon": "rocket", "entry": "index.html", "size": { "w": 520, "h": 260 },
             "permissions": { "network": ["api.github.com"], "storage": true, "notices": true }
         })
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn manifest_ok() {
         let m = with(|_| {}).unwrap();
-        assert_eq!((m.id.as_str(), m.size, m.permissions.network.len()), ("hello-crest", Size { w: 520, h: 260 }, 1));
+        assert_eq!((m.id.as_str(), m.size, m.permissions.network.len()), ("hello-notch", Size { w: 520, h: 260 }, 1));
         // Optional fields have defaults.
         let m = with(|v| {
             let o = v.as_object_mut().unwrap();
@@ -272,7 +272,7 @@ mod tests {
     fn manifest_with_bom() {
         let mut bytes = vec![0xEF, 0xBB, 0xBF];
         bytes.extend(serde_json::to_vec(&sample()).unwrap());
-        assert_eq!(parse(&bytes).unwrap().id, "hello-crest");
+        assert_eq!(parse(&bytes).unwrap().id, "hello-notch");
     }
 
     #[test]
@@ -284,7 +284,7 @@ mod tests {
         assert_eq!(code(with(|v| v["permissions"]["clipboard"] = true.into())), "manifest-json");
         assert_eq!(code(with(|v| v["size"]["w"] = 520.5.into())), "manifest-json");
         assert_eq!(code(with(|v| v["size"]["w"] = (-1).into())), "manifest-json");
-        for id in ["ab", "Hello", "hello_crest", "-hello", "hello-", "a".repeat(33).as_str(), "../x", "hello crest"] {
+        for id in ["ab", "Hello", "hello_notch", "-hello", "hello-", "a".repeat(33).as_str(), "../x", "hello notch"] {
             assert_eq!(code(with(|v| v["id"] = id.into())), "id", "{id}");
         }
         assert_eq!(code(with(|v| v["name"] = "".into())), "name");

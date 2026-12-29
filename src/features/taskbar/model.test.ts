@@ -108,7 +108,7 @@ test("any saved value becomes valid bar settings", () => {
   assert.equal(fitIcon(40, 40), 28);
   assert.equal(normalizeTaskbar({ surface: "glass" }).surface, "notch");
   assert.deepEqual(normalizeTaskbar({ pinned: [{ id: "a", name: "A" }, { id: "a", name: "B" }, { id: 1 }] }).pinned, [{ id: "a", name: "A" }]);
-  normalizeTaskbar(undefined).zones.left.push("crest");
+  normalizeTaskbar(undefined).zones.left.push("notch");
   assert.deepEqual(TASKBAR_DEFAULTS.zones.left, []);
 });
 
@@ -127,11 +127,11 @@ test("narrow apps keep five sixths of the icon and 10 px round it", () => {
 
 test("the look's settings are repaired and default to today's bar", () => {
   const d = normalizeTaskbar(undefined);
-  assert.deepEqual([d.shape, d.transparency, d.glass, d.glassLook], ["floating", 0, false, "crest"]);
+  assert.deepEqual([d.shape, d.transparency, d.glass, d.glassLook], ["floating", 0, false, "notch"]);
   const s = normalizeTaskbar({ shape: "tiles", transparency: 37.6, glass: true, glassLook: "plus" });
   assert.deepEqual([s.shape, s.transparency, s.glass, s.glassLook], ["tiles", 38, true, "plus"]);
   const bad = normalizeTaskbar({ shape: "dock", transparency: 400, glass: "yes", glassLook: "Plus" });
-  assert.deepEqual([bad.shape, bad.transparency, bad.glass, bad.glassLook], ["floating", 100, false, "crest"]);
+  assert.deepEqual([bad.shape, bad.transparency, bad.glass, bad.glassLook], ["floating", 100, false, "notch"]);
   assert.equal(normalizeTaskbar({ transparency: -5 }).transparency, 0);
   // The widgets' size against the icons', percent: 100, today's, unless set.
   assert.equal(d.widgetSize, 100);
@@ -149,38 +149,38 @@ test("the look's settings are repaired and default to today's bar", () => {
 
 test("every fixed item sits in exactly one zone", () => {
   assert.deepEqual(normalizeZones({}), { left: [], center: ["start", "apps"], right: [] });
-  assert.deepEqual(normalizeZones({ left: ["crest", "x"], center: ["apps", "crest"] }), { left: ["crest"], center: ["start", "apps"], right: [] });
+  assert.deepEqual(normalizeZones({ left: ["notch", "x"], center: ["apps", "notch"] }), { left: ["notch"], center: ["start", "apps"], right: [] });
   assert.deepEqual(normalizeZones({ right: ["start"] }), { left: [], center: ["apps"], right: ["start"] }); // a missing item returns at its default index, here past the end
 });
 
-test("the Crest button comes off the bar and stays off, and a bar that has it keeps it where it is", () => {
+test("the Notch button comes off the bar and stays off, and a bar that has it keeps it where it is", () => {
   const off: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock"] };
   assert.deepEqual(normalizeZones(off), off);
   assert.deepEqual(normalizeTaskbar({ zones: off, widgetsSeeded: true, traySeeded: true, statusSeeded: true }).zones, off);
   // Every bar saved before it could come off has it, wherever it was moved.
-  assert.deepEqual(normalizeZones({ left: ["crest"], center: ["start", "apps"], right: ["clock"] }).left, ["crest"]);
+  assert.deepEqual(normalizeZones({ left: ["notch"], center: ["start", "apps"], right: ["clock"] }).left, ["notch"]);
   // A new bar, and one saved before the widgets, get it at the end of the right zone.
-  assert.equal(normalizeTaskbar(undefined).zones.right.at(-1), "crest");
-  assert.deepEqual(normalizeZones({ left: [], center: ["start", "apps"], right: [] }, true).right, ["weather", "clock", "crest"]);
+  assert.equal(normalizeTaskbar(undefined).zones.right.at(-1), "notch");
+  assert.deepEqual(normalizeZones({ left: [], center: ["start", "apps"], right: [] }, true).right, ["weather", "clock", "notch"]);
 });
 
 test("the Start button comes first in the middle, also on a bar saved before it existed", () => {
   assert.deepEqual(TASKBAR_DEFAULTS.zones.center, ["start", "apps"]);
-  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["crest"] }).center, ["start", "apps"]); // a phase 2 save
+  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["notch"] }).center, ["start", "apps"]); // a phase 2 save
 });
 
 test("widgets stay where they were put, and a missing one stays off the bar", () => {
-  assert.deepEqual(normalizeZones({ left: ["timer", "x"], center: ["start", "apps"], right: ["timer", "clock", "crest"] }), { left: ["timer"], center: ["start", "apps"], right: ["clock", "crest"] });
+  assert.deepEqual(normalizeZones({ left: ["timer", "x"], center: ["start", "apps"], right: ["timer", "clock", "notch"] }), { left: ["timer"], center: ["start", "apps"], right: ["clock", "notch"] });
 });
 
 test("the default widgets arrive once", () => {
-  assert.deepEqual(normalizeZones(undefined, true), { ...TASKBAR_DEFAULTS.zones, right: ["weather", "clock", "crest"] }); // the tray arrives with normalizeTaskbar
-  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["crest"] }, true).right, ["weather", "clock", "crest"]);
-  assert.deepEqual(normalizeZones({ left: ["clock"], center: ["apps"], right: ["crest"] }, true), { left: ["clock"], center: ["start", "apps"], right: ["weather", "crest"] });
-  const once = normalizeTaskbar({ zones: { left: [], center: ["apps"], right: ["crest"] } });
-  assert.deepEqual(once.zones.right, ["weather", "tray", "status", "clock", "crest"]);
+  assert.deepEqual(normalizeZones(undefined, true), { ...TASKBAR_DEFAULTS.zones, right: ["weather", "clock", "notch"] }); // the tray arrives with normalizeTaskbar
+  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["notch"] }, true).right, ["weather", "clock", "notch"]);
+  assert.deepEqual(normalizeZones({ left: ["clock"], center: ["apps"], right: ["notch"] }, true), { left: ["clock"], center: ["start", "apps"], right: ["weather", "notch"] });
+  const once = normalizeTaskbar({ zones: { left: [], center: ["apps"], right: ["notch"] } });
+  assert.deepEqual(once.zones.right, ["weather", "tray", "status", "clock", "notch"]);
   assert.equal(once.widgetsSeeded, true);
-  assert.deepEqual(normalizeTaskbar({ ...once, zones: { ...once.zones, right: ["crest"] } }).zones.right, ["crest"]);
+  assert.deepEqual(normalizeTaskbar({ ...once, zones: { ...once.zones, right: ["notch"] } }).zones.right, ["notch"]);
   assert.deepEqual(normalizeTaskbar(undefined).zones, TASKBAR_DEFAULTS.zones);
 });
 
@@ -250,10 +250,10 @@ test("a widget draws its saved version, today's look for one it does not know, a
 });
 
 test("items move between zones", () => {
-  const z = normalizeZones({ right: ["crest"] });
-  assert.deepEqual(moveItem(z, "crest", "left"), { left: ["crest"], center: ["start", "apps"], right: [] });
-  assert.deepEqual(moveItem(normalizeZones({ center: ["apps", "crest"] }), "crest", "center", 0).center, ["crest", "start", "apps"]);
-  assert.deepEqual(moveItem(z, "crest", "left", 99).left, ["crest"]);
+  const z = normalizeZones({ right: ["notch"] });
+  assert.deepEqual(moveItem(z, "notch", "left"), { left: ["notch"], center: ["start", "apps"], right: [] });
+  assert.deepEqual(moveItem(normalizeZones({ center: ["apps", "notch"] }), "notch", "center", 0).center, ["notch", "start", "apps"]);
+  assert.deepEqual(moveItem(z, "notch", "left", 99).left, ["notch"]);
   assert.equal(moveItem(z, "nope" as BarItem, "left"), z);
 });
 
@@ -274,8 +274,8 @@ test("pinned apps come first and own their open windows", () => {
 });
 
 test("Windows' buttons stay where they were put, once each, and an unknown one is dropped", () => {
-  const z = normalizeZones({ left: ["sys:search", "sys:nope"], center: ["start", "apps", "sys:search"], right: ["sys:desktop", "crest"] });
-  assert.deepEqual(z, { left: ["sys:search"], center: ["start", "apps"], right: ["sys:desktop", "crest"] });
+  const z = normalizeZones({ left: ["sys:search", "sys:nope"], center: ["start", "apps", "sys:search"], right: ["sys:desktop", "notch"] });
+  assert.deepEqual(z, { left: ["sys:search"], center: ["start", "apps"], right: ["sys:desktop", "notch"] });
   assert.equal(Object.values(TASKBAR_DEFAULTS.zones).flat().some((id) => id.startsWith("sys:")), false); // opt-in: an update adds none
 });
 
@@ -494,7 +494,7 @@ test("the site's full-screen demo shows the taskbar settings in the browser, onl
   assert.equal(taskbarShown({ ...browser, enabled: true, demo: false }), false);
 });
 
-test("windows pins are added at the end and removed, Crest's own pins and order untouched", () => {
+test("windows pins are added at the end and removed, Notch's own pins and order untouched", () => {
   const f = (id: string) => ({ id, name: id });
   assert.deepEqual(applyWindowsPins([f("a"), f("b"), f("c")], { added: [f("d"), f("a")], removed: ["b"] }), [f("a"), f("c"), f("d")]);
 });
@@ -504,36 +504,36 @@ test("the remembered windows pins keep only strings, once each", () => {
 });
 
 test("the tray arrives once before the clock and stays removed when taken off", () => {
-  const seeded = normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["clock", "crest"] }, widgetsSeeded: true, statusSeeded: true });
-  assert.deepEqual(seeded.zones.right, ["tray", "clock", "crest"]);
-  const removed = normalizeTaskbar({ ...seeded, zones: { ...seeded.zones, right: ["clock", "crest"] } });
-  assert.deepEqual(removed.zones.right, ["clock", "crest"]);
+  const seeded = normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["clock", "notch"] }, widgetsSeeded: true, statusSeeded: true });
+  assert.deepEqual(seeded.zones.right, ["tray", "clock", "notch"]);
+  const removed = normalizeTaskbar({ ...seeded, zones: { ...seeded.zones, right: ["clock", "notch"] } });
+  assert.deepEqual(removed.zones.right, ["clock", "notch"]);
 });
 
-test("the tray goes before the Crest menu when there is no clock", () => {
-  assert.deepEqual(normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["crest"] }, widgetsSeeded: true, statusSeeded: true }).zones.right, ["tray", "crest"]);
+test("the tray goes before the Notch menu when there is no clock", () => {
+  assert.deepEqual(normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["notch"] }, widgetsSeeded: true, statusSeeded: true }).zones.right, ["tray", "notch"]);
 });
 
 test("Stato arrives once before the clock and stays removed when taken off", () => {
-  const seeded = normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["tray", "clock", "crest"] }, widgetsSeeded: true, traySeeded: true });
-  assert.deepEqual(seeded.zones.right, ["tray", "status", "clock", "crest"]);
+  const seeded = normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["tray", "clock", "notch"] }, widgetsSeeded: true, traySeeded: true });
+  assert.deepEqual(seeded.zones.right, ["tray", "status", "clock", "notch"]);
   assert.equal(seeded.statusSeeded, true);
-  const removed = normalizeTaskbar({ ...seeded, zones: { ...seeded.zones, right: ["tray", "clock", "crest"] } });
-  assert.deepEqual(removed.zones.right, ["tray", "clock", "crest"]);
+  const removed = normalizeTaskbar({ ...seeded, zones: { ...seeded.zones, right: ["tray", "clock", "notch"] } });
+  assert.deepEqual(removed.zones.right, ["tray", "clock", "notch"]);
 });
 
-test("Stato goes before the Crest menu when there is no clock", () => {
-  assert.deepEqual(normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["crest"] }, widgetsSeeded: true, traySeeded: true }).zones.right, ["status", "crest"]);
+test("Stato goes before the Notch menu when there is no clock", () => {
+  assert.deepEqual(normalizeTaskbar({ zones: { left: [], center: ["start", "apps"], right: ["notch"] }, widgetsSeeded: true, traySeeded: true }).zones.right, ["status", "notch"]);
 });
 
 test("Rust follows the network and the volume for the bar only while it is on and shows Stato", () => {
   assert.equal(statusWanted({ ...TASKBAR_DEFAULTS, enabled: true }), true);
   assert.equal(statusWanted({ ...TASKBAR_DEFAULTS, enabled: false }), false);
-  assert.equal(statusWanted({ ...TASKBAR_DEFAULTS, enabled: true, zones: { left: [], center: ["start", "apps"], right: ["crest"] } }), false);
+  assert.equal(statusWanted({ ...TASKBAR_DEFAULTS, enabled: true, zones: { left: [], center: ["start", "apps"], right: ["notch"] } }), false);
 });
 
 test("Rust follows the microphone for the Microphone widget only while the bar is on and holds it", () => {
-  const zones: Record<Zone, BarItem[]> = { left: ["mic"], center: ["start", "apps"], right: ["crest"] };
+  const zones: Record<Zone, BarItem[]> = { left: ["mic"], center: ["start", "apps"], right: ["notch"] };
   assert.equal(micWanted({ ...TASKBAR_DEFAULTS, enabled: true }), false);
   assert.equal(micWanted({ ...TASKBAR_DEFAULTS, enabled: true, zones }), true);
   assert.equal(micWanted({ ...TASKBAR_DEFAULTS, enabled: false, zones }), false);
@@ -561,13 +561,13 @@ test("the panel's order is strings, once each, and empty at first", () => {
 test("the spy runs only while a bar shows the tray", () => {
   assert.equal(trayWanted({ ...TASKBAR_DEFAULTS, enabled: true }), true);
   assert.equal(trayWanted({ ...TASKBAR_DEFAULTS, enabled: false }), false);
-  assert.equal(trayWanted({ ...TASKBAR_DEFAULTS, enabled: true, zones: { left: [], center: ["start", "apps"], right: ["crest"] } }), false);
+  assert.equal(trayWanted({ ...TASKBAR_DEFAULTS, enabled: true, zones: { left: [], center: ["start", "apps"], right: ["notch"] } }), false);
 });
 
 test("the notch tells Rust whether a zone holds the tray, whether the bar is on or off", () => {
   assert.equal(trayOnBar(TASKBAR_DEFAULTS.zones), true);
-  assert.equal(trayOnBar({ left: ["tray"], center: ["start", "apps"], right: ["crest"] }), true);
-  assert.equal(trayOnBar({ left: [], center: ["start", "apps"], right: ["crest"] }), false);
+  assert.equal(trayOnBar({ left: ["tray"], center: ["start", "apps"], right: ["notch"] }), true);
+  assert.equal(trayOnBar({ left: [], center: ["start", "apps"], right: ["notch"] }), false);
 });
 
 test("with the Battery widget on the bar, Stato and the Hardware widget leave their battery out", () => {
@@ -610,22 +610,22 @@ test("the bar offers every tool but the seven whose widget opens the same panel,
 
 test("a tool button enters the bar only for a tool the bar offers, and once", () => {
   assert.deepEqual(
-    normalizeZones({ left: ["tool:notes", "tool:x", "tool:timer", "tool:plugin:abc", "tool:settings", "tool:", "notes"], center: ["start", "apps", "tool:notes"], right: ["timer", "tool:find", "crest"] }),
-    { left: ["tool:notes"], center: ["start", "apps"], right: ["timer", "tool:find", "crest"] },
+    normalizeZones({ left: ["tool:notes", "tool:x", "tool:timer", "tool:plugin:abc", "tool:settings", "tool:", "notes"], center: ["start", "apps", "tool:notes"], right: ["timer", "tool:find", "notch"] }),
+    { left: ["tool:notes"], center: ["start", "apps"], right: ["timer", "tool:find", "notch"] },
   );
 });
 
 const Z = (left: BarItem[], center: BarItem[], right: BarItem[]) => ({ left, center, right });
 
 test("a drop puts the item before its neighbour in the saved zones, the hidden ones kept where they were", () => {
-  const z = Z([], ["start", "apps"], ["weather", "tool:notes", "tray", "status", "clock", "crest"]);
-  assert.deepEqual(moveBefore(z, "clock", "right", "tray"), Z([], ["start", "apps"], ["weather", "tool:notes", "clock", "tray", "status", "crest"]));
-  assert.deepEqual(moveBefore(z, "weather", "center", null), Z([], ["start", "apps", "weather"], ["tool:notes", "tray", "status", "clock", "crest"]));
-  assert.deepEqual(moveBefore(z, "status", "left", null), Z(["status"], ["start", "apps"], ["weather", "tool:notes", "tray", "clock", "crest"]));
+  const z = Z([], ["start", "apps"], ["weather", "tool:notes", "tray", "status", "clock", "notch"]);
+  assert.deepEqual(moveBefore(z, "clock", "right", "tray"), Z([], ["start", "apps"], ["weather", "tool:notes", "clock", "tray", "status", "notch"]));
+  assert.deepEqual(moveBefore(z, "weather", "center", null), Z([], ["start", "apps", "weather"], ["tool:notes", "tray", "status", "clock", "notch"]));
+  assert.deepEqual(moveBefore(z, "status", "left", null), Z(["status"], ["start", "apps"], ["weather", "tool:notes", "tray", "clock", "notch"]));
 });
 
 test("a drop where the item already is changes nothing, so nothing is written", () => {
-  const z = Z([], ["start", "apps"], ["weather", "tray", "clock", "crest"]);
+  const z = Z([], ["start", "apps"], ["weather", "tray", "clock", "notch"]);
   assert.equal(moveBefore(z, "weather", "right", "tray"), z);
   assert.equal(moveBefore(z, "weather", "right", "weather"), z);
   assert.equal(moveBefore(z, "github", "right", "tray"), z); // not on the bar
@@ -640,12 +640,12 @@ test("after a step the keyboard stays on the arrow pressed, or goes to the other
 });
 
 test("Up and Down move an item one row among the ones the page lists, and stop at the ends", () => {
-  const z = Z([], ["start", "apps"], ["weather", "tray", "clock", "crest"]);
-  assert.deepEqual(stepItem(z, z.right, "tray", -1).right, ["tray", "weather", "clock", "crest"]);
-  assert.deepEqual(stepItem(z, z.right, "tray", 1).right, ["weather", "clock", "tray", "crest"]);
-  assert.deepEqual(stepItem(z, z.right, "clock", 1).right, ["weather", "tray", "crest", "clock"]);
+  const z = Z([], ["start", "apps"], ["weather", "tray", "clock", "notch"]);
+  assert.deepEqual(stepItem(z, z.right, "tray", -1).right, ["tray", "weather", "clock", "notch"]);
+  assert.deepEqual(stepItem(z, z.right, "tray", 1).right, ["weather", "clock", "tray", "notch"]);
+  assert.deepEqual(stepItem(z, z.right, "clock", 1).right, ["weather", "tray", "notch", "clock"]);
   assert.equal(stepItem(z, z.right, "weather", -1), z);
-  assert.equal(stepItem(z, z.right, "crest", 1), z);
+  assert.equal(stepItem(z, z.right, "notch", 1), z);
   assert.equal(stepItem(z, z.right, "github", 1), z);
   // A saved tool the page does not list never swallows a step.
   const h = Z([], [], ["weather", "tool:notes", "tray"]);
@@ -844,7 +844,7 @@ test("the bar stands on the bottom unless the top is saved", () => {
   assert.equal(normalizeTaskbar({}).allDesktops, false);
   assert.equal(normalizeTaskbar({ allDesktops: "yes" }).allDesktops, false);
   assert.equal(normalizeTaskbar({ allDesktops: true }).allDesktops, true);
-  assert.deepEqual([...START_ICONS], ["windows", "crest", "dots", "rocket", "sparkle", "star"]);
+  assert.deepEqual([...START_ICONS], ["windows", "notch", "dots", "rocket", "sparkle", "star"]);
   assert.equal(TASKBAR_DEFAULTS.startIcon, "windows");
   assert.equal(normalizeTaskbar({}).startIcon, "windows");
   for (const v of START_ICONS) assert.equal(normalizeTaskbar({ startIcon: v }).startIcon, v);

@@ -10,8 +10,8 @@ test("a widget's preview wears the bar's ink: Dark's under Liquid Glass + whatev
   const dark = { "--color-label": "white", "--theme-accent": "blue" }, closed = { "--color-label": "white", "--accent": "red" };
   assert.deepEqual(previewInk("plus", "theme", closed, dark), { ...dark, "--accent": "blue" });
   assert.deepEqual(previewInk("plus", "notch", undefined, dark), { ...dark, "--accent": "blue" });
-  assert.equal(previewInk("crest", "notch", closed, dark), closed);
-  assert.equal(previewInk("crest", "theme", closed, dark), undefined);
+  assert.equal(previewInk("notch", "notch", closed, dark), closed);
+  assert.equal(previewInk("notch", "theme", closed, dark), undefined);
 });
 
 test("a widget opens its tool; the clock, the disk widget, the time progress, the date, the crypto widget, the microphone, the stopwatch, Device batteries, Keep awake, Unread, Revenue and Cloudflare have none", () => {
@@ -24,7 +24,7 @@ test("a widget opens its tool; the clock, the disk widget, the time progress, th
     temps: "system", screentime: "screentime", timeline: "screentime", wallpaper: "wallpapers",
   };
   for (const id of PART_IDS) assert.equal(widgetTool(id), none.includes(id) ? null : tools[id as keyof typeof tools], id);
-  assert.ok(isWidget("clock") && !isWidget("apps") && !isWidget("crest"));
+  assert.ok(isWidget("clock") && !isWidget("apps") && !isWidget("notch"));
 });
 
 test("widgets grow and shrink with the icons, and by their own size against them", () => {
@@ -55,16 +55,16 @@ test("weather and hardware sit in Stato's pill off Tiles, as wide as their conte
   assert.equal(widgetWidth(48, 1, statusPill(64).pad), 78);
 });
 
-test("an added widget goes last in its zone, before the Crest button at its end", () => {
+test("an added widget goes last in its zone, before the Notch button at its end", () => {
   const z = TASKBAR_DEFAULTS.zones;
-  assert.deepEqual(addWidget(z, "timer", "right").right, ["weather", "tray", "status", "clock", "timer", "crest"]);
+  assert.deepEqual(addWidget(z, "timer", "right").right, ["weather", "tray", "status", "clock", "timer", "notch"]);
   assert.deepEqual(addWidget(z, "timer", "left").left, ["timer"]);
-  assert.deepEqual(addWidget({ ...z, right: ["crest", "weather"] }, "timer", "right").right, ["crest", "weather", "timer"]);
+  assert.deepEqual(addWidget({ ...z, right: ["notch", "weather"] }, "timer", "right").right, ["notch", "weather", "timer"]);
   assert.deepEqual(addWidget(z, "clock", "left"), z);
 });
 
 test("a removed widget leaves the bar", () => {
-  assert.deepEqual(removeWidget(TASKBAR_DEFAULTS.zones, "clock").right, ["weather", "tray", "status", "crest"]);
+  assert.deepEqual(removeWidget(TASKBAR_DEFAULTS.zones, "clock").right, ["weather", "tray", "status", "notch"]);
   assert.deepEqual(barWidgets(TASKBAR_DEFAULTS.zones), ["weather", "clock"]);
 });
 
@@ -98,8 +98,8 @@ test("the clock's Time and weather and the date's week run the weather's source 
 });
 
 test("the tray can be added back like a widget", () => {
-  const zones: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock", "crest"] };
-  assert.deepEqual(addWidget(zones, "tray", "right").right, ["clock", "tray", "crest"]);
+  const zones: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock", "notch"] };
+  assert.deepEqual(addWidget(zones, "tray", "right").right, ["clock", "tray", "notch"]);
   assert.equal(addWidget(TASKBAR_DEFAULTS.zones, "tray", "left"), TASKBAR_DEFAULTS.zones);
 });
 
@@ -109,11 +109,11 @@ test("Windows' buttons are the sixteen the bar knows, Windows widgets, the input
   assert.equal(isSys("search"), false);
   assert.equal(isSys("tool:notes"), false);
   assert.deepEqual((["sys:search", "sys:taskview", "sys:widgets", "sys:desktop", "sys:input", "sys:privacy"] as const).filter(sysPrimaryOnly), ["sys:widgets", "sys:input", "sys:privacy"]);
-  const zones: Record<Zone, BarItem[]> = { left: ["sys:taskview"], center: ["start", "apps"], right: ["crest"] };
+  const zones: Record<Zone, BarItem[]> = { left: ["sys:taskview"], center: ["start", "apps"], right: ["notch"] };
   assert.deepEqual(addableSys(zones), ["sys:search", "sys:widgets", "sys:desktop", "sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"]);
   for (const id of ["sys:recycle", "sys:eject", "sys:hotspot"] as const) assert.equal(sysPrimaryOnly(id), true, id);
   for (const id of ["sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons"] as const) assert.equal(sysPrimaryOnly(id), false, id);
-  assert.deepEqual(addWidget(zones, "sys:desktop", "right").right, ["sys:desktop", "crest"]);
+  assert.deepEqual(addWidget(zones, "sys:desktop", "right").right, ["sys:desktop", "notch"]);
   assert.deepEqual(addableSys({ left: ["sys:search", "sys:taskview", "sys:widgets"], center: ["sys:desktop"], right: ["sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"] }), []);
 });
 
@@ -147,9 +147,9 @@ test("an input method's short name tells apart the ones that share a language (#
 });
 
 test("Stato can be added back like the tray", () => {
-  const zones: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock", "crest"] };
-  assert.deepEqual(addWidget(zones, "status", "right").right, ["clock", "status", "crest"]);
-  assert.deepEqual(removeWidget(TASKBAR_DEFAULTS.zones, "status").right, ["weather", "tray", "clock", "crest"]);
+  const zones: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock", "notch"] };
+  assert.deepEqual(addWidget(zones, "status", "right").right, ["clock", "status", "notch"]);
+  assert.deepEqual(removeWidget(TASKBAR_DEFAULTS.zones, "status").right, ["weather", "tray", "clock", "notch"]);
 });
 
 test("the bar's sources run through a slide's first 30 s and stop at once when its window hides", () => {
@@ -176,12 +176,12 @@ test("a tool button shows while its tool can open, and the bar draws only those"
   assert.equal(toolShown("ask", [{ id: "ask", enabled: false }]), false); // the notch records the clipboard for Ask only while it is on
   assert.equal(toolShown("find", switches), true); // a page, no switch
   assert.equal(toolShown("xyz", switches), false); // an id that skipped normalizeZones (storeCore.ts:51-57 hands over raw JSON)
-  const zones: Record<Zone, BarItem[]> = { left: ["tool:clipboard", "tool:ask"], center: ["start", "apps"], right: ["tool:notes", "weather", "crest"] };
-  assert.deepEqual(shownZones(zones, switches), { left: ["tool:ask"], center: ["start", "apps"], right: ["tool:notes", "weather", "crest"] });
+  const zones: Record<Zone, BarItem[]> = { left: ["tool:clipboard", "tool:ask"], center: ["start", "apps"], right: ["tool:notes", "weather", "notch"] };
+  assert.deepEqual(shownZones(zones, switches), { left: ["tool:ask"], center: ["start", "apps"], right: ["tool:notes", "weather", "notch"] });
 });
 
 test("Add tool offers the tools not on the bar, those of the notch only while on there", () => {
-  const offered = addableTools({ left: ["tool:ask"], center: ["start", "apps"], right: ["crest"] }, switches);
+  const offered = addableTools({ left: ["tool:ask"], center: ["start", "apps"], right: ["notch"] }, switches);
   assert.equal(offered.includes("ask"), false);
   assert.equal(offered.includes("clipboard"), false);
   assert.ok(offered.includes("notes") && offered.includes("media") && offered.includes("find"));
@@ -194,7 +194,7 @@ test("Add tool offers the tools not on the bar, those of the notch only while on
 
 test("a tool button is added and taken off like a widget, apart from the widget of a similar id", () => {
   const z = TASKBAR_DEFAULTS.zones;
-  assert.deepEqual(addWidget(z, "tool:media", "right").right, ["weather", "tray", "status", "clock", "tool:media", "crest"]);
+  assert.deepEqual(addWidget(z, "tool:media", "right").right, ["weather", "tray", "status", "clock", "tool:media", "notch"]);
   assert.deepEqual(removeWidget(addWidget(z, "tool:media", "right"), "tool:media"), z);
   assert.ok(isTool("tool:media") && !isTool("media") && !isTool("timer"));
   assert.equal(toolOf("tool:find"), "find");
@@ -283,13 +283,13 @@ test("only the digital clock has seconds to switch: not Analog, not Two time zon
   assert.equal(clockHasSeconds({ clock: "cities" }, true), true);
 });
 
-test("the title, the stopwatch, the next to-do, Keep awake, Unread and the wallpaper have a right-click menu of their own over the Crest menu's rows", () => {
+test("the title, the stopwatch, the next to-do, Keep awake, Unread and the wallpaper have a right-click menu of their own over the Notch menu's rows", () => {
   assert.deepEqual(PART_IDS.filter(hasWidgetMenu), ["title", "stopwatch", "todo", "keepawake", "unread", "wallpaper"]);
 });
 
 test("the disk widget, every bar's clock, the time progress, the date, the crypto widget and Device batteries open panels of the bar's own", () => {
   assert.equal(widgetPanel("disk"), "disks");
-  // On every monitor's bar: Crest's Notices over its Calendar, over that bar (#113).
+  // On every monitor's bar: Notch's Notices over its Calendar, over that bar (#113).
   assert.equal(widgetPanel("clock"), "clock");
   assert.equal(widgetPanel("progress"), "clock");
   assert.equal(widgetPanel("date"), "clock");
@@ -311,30 +311,30 @@ test("the arrows move through a widget's versions and wrap, mirrored right to le
   assert.equal(variantKey("Enter", 0, 4, false), undefined);
 });
 
-test("the trash takes widgets, tool buttons, Windows buttons, Stato and the Crest button, never the tray, Start or the apps", () => {
-  for (const id of ["clock", "weather", "disk", "tool:media", "sys:recycle", "sys:search", "status", "crest"]) assert.equal(trashable(id), true, id);
+test("the trash takes widgets, tool buttons, Windows buttons, Stato and the Notch button, never the tray, Start or the apps", () => {
+  for (const id of ["clock", "weather", "disk", "tool:media", "sys:recycle", "sys:search", "status", "notch"]) assert.equal(trashable(id), true, id);
   for (const id of ["tray", "start", "apps"]) assert.equal(trashable(id), false, id);
 });
 
-test("the Crest button taken off goes back at the end of its zone, and without it a widget goes last", () => {
-  const z = TASKBAR_DEFAULTS.zones, off = removeWidget(z, "crest");
+test("the Notch button taken off goes back at the end of its zone, and without it a widget goes last", () => {
+  const z = TASKBAR_DEFAULTS.zones, off = removeWidget(z, "notch");
   assert.deepEqual(off.right, ["weather", "tray", "status", "clock"]);
-  assert.deepEqual(addWidget(off, "crest", "right"), z);
+  assert.deepEqual(addWidget(off, "notch", "right"), z);
   assert.deepEqual(addWidget(off, "timer", "right").right, ["weather", "tray", "status", "clock", "timer"]);
 });
 
-test("a tool button or a Windows button dropped on the trash leaves every zone as Remove does, and Add puts it back last before the Crest button", () => {
+test("a tool button or a Windows button dropped on the trash leaves every zone as Remove does, and Add puts it back last before the Notch button", () => {
   const z = TASKBAR_DEFAULTS.zones;
   const on: Record<Zone, BarItem[]> = { ...z, left: ["tool:media"], center: [...z.center, "sys:search"] };
   const off = removeWidget(removeWidget(on, "tool:media"), "sys:search");
   assert.deepEqual(off, z);
-  assert.deepEqual(addWidget(off, "tool:media", "right").right, ["weather", "tray", "status", "clock", "tool:media", "crest"]);
-  assert.deepEqual(addWidget(off, "sys:search", "right").right, ["weather", "tray", "status", "clock", "sys:search", "crest"]);
+  assert.deepEqual(addWidget(off, "tool:media", "right").right, ["weather", "tray", "status", "clock", "tool:media", "notch"]);
+  assert.deepEqual(addWidget(off, "sys:search", "right").right, ["weather", "tray", "status", "clock", "sys:search", "notch"]);
 });
 
 test("Search added beside Start goes right after it, elsewhere at the end", () => {
-  const zones: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock", "crest"] };
+  const zones: Record<Zone, BarItem[]> = { left: [], center: ["start", "apps"], right: ["clock", "notch"] };
   assert.deepEqual(addWidget(zones, "sys:search", "center").center, ["start", "sys:search", "apps"]);
-  assert.deepEqual(addWidget(zones, "sys:search", "right").right, ["clock", "sys:search", "crest"]);
+  assert.deepEqual(addWidget(zones, "sys:search", "right").right, ["clock", "sys:search", "notch"]);
   assert.deepEqual(addWidget(zones, "sys:recycle", "center").center, ["start", "apps", "sys:recycle"]);
 });

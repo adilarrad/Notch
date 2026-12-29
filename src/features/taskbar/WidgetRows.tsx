@@ -28,7 +28,7 @@ const MAIN_READINGS = ["cpu", "ram", "gpu", "net"] as const;
 export const widgetNeeds = (s: Settings, zoned: boolean): Partial<Record<Removable, string | false>> => ({
   github: !s.github.user.trim() && t("Braucht deinen GitHub-Namen"),
   leetcode: !s.leetcode.user.trim() && t("Braucht deinen LeetCode-Namen"),
-  script: !(s.notices.enabled && s.notices.cli) && t("Braucht Live-Mitteilungen und crest-notify"),
+  script: !(s.notices.enabled && s.notices.cli) && t("Braucht Live-Mitteilungen und notch-notify"),
   calendar: !s.calendar.sources.length && t("Kein Kalender verbunden"),
   rings: !shownIds(s.aiUsage.order, s.usage).length && t("Keine Anbieter aktiv"),
   discord: !s.discord.clientId.trim() && t("Client-ID und Secret fehlen"),
@@ -118,20 +118,20 @@ export function StockField({ value }: { value: string }) {
   return <TextField value={text} onChange={setText} onSubmit={save} onBlur={save} invalid={!symbol} placeholder="AAPL" width="w-28" />;
 }
 
-/** A zone's "+": the widgets, the tray, Stato and the Crest button not on the bar; the one picked goes last in the zone, before the Crest button (addWidget). */
+/** A zone's "+": the widgets, the tray, Stato and the Notch button not on the bar; the one picked goes last in the zone, before the Notch button (addWidget). */
 export function AddWidget({ zone }: { zone: Zone }) {
   const zones = settings.use().taskbar.zones;
   const on = barWidgets(zones);
   const off: Exclude<Removable, ToolItem | SysItem>[] = PART_IDS.filter((id) => !on.includes(id));
-  for (const id of ["tray", "status", "crest"] as const) if (!Object.values(zones).some((items) => items.includes(id))) off.push(id);
+  for (const id of ["tray", "status", "notch"] as const) if (!Object.values(zones).some((items) => items.includes(id))) off.push(id);
   if (!off.length) return null;
   return (
     <Select<string>
       width="shrink-0"
       value=""
       menuMax={480}
-      options={off.map((id) => ({ value: id, label: t(id === "tray" ? "Infobereich" : id === "status" ? "Status" : id === "crest" ? "Crest-Menü" : partInfo[id].label) }))}
-      onChange={(id) => (isWidget(id) || id === "tray" || id === "status" || id === "crest") && setTaskbar((cur) => ({ zones: addWidget(cur.zones, id, zone) }))}
+      options={off.map((id) => ({ value: id, label: t(id === "tray" ? "Infobereich" : id === "status" ? "Status" : id === "notch" ? "Notch-Menü" : partInfo[id].label) }))}
+      onChange={(id) => (isWidget(id) || id === "tray" || id === "status" || id === "notch") && setTaskbar((cur) => ({ zones: addWidget(cur.zones, id, zone) }))}
       trigger={{
         label: t("Widget hinzufügen"),
         menuWidth: 220,

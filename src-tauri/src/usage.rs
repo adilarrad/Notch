@@ -226,7 +226,7 @@ pub async fn usage_tokens(app: AppHandle) -> Result<logs::TokenReport, String> {
     .map_err(|e| e.to_string())
 }
 
-/// As Crest quits: the token state read since its last write. A refresh still running keeps the lock, and its state.
+/// As Notch quits: the token state read since its last write. A refresh still running keeps the lock, and its state.
 pub fn save_tokens(app: &AppHandle) {
     let state = app.state::<UsageState>();
     let Ok(mut cache) = state.logs.try_lock() else { return };
@@ -735,7 +735,7 @@ fn run_agy() -> Result<String, Fail> {
 
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     let installed = local.as_ref().map(|dir| dir.join("agy").join("bin").join("agy.exe"));
-    // winget's install adds its folder to PATH, which a Crest started before it does not have yet.
+    // winget's install adds its folder to PATH, which a Notch started before it does not have yet.
     let winget = local.as_deref().filter(|_| cfg!(windows)).and_then(winget_agy);
     // A Mac app opened from the Finder has no shell PATH: also where Homebrew and installers put the CLI.
     let mac: &[&str] = if cfg!(target_os = "macos") { &["/opt/homebrew/bin/agy", "/usr/local/bin/agy"] } else { &[] };
@@ -1090,7 +1090,7 @@ fn save_disk_cache(app: &AppHandle, state: &UsageState) {
 // ---------- Helpers ----------
 
 /// On a Mac, Claude Code keeps its sign-in in the Keychain ("Claude Code-credentials", the same JSON as the file on
-/// Windows). macOS asks once whether Crest may read it.
+/// Windows). macOS asks once whether Notch may read it.
 #[cfg(target_os = "macos")]
 fn claude_keychain() -> Option<Value> {
     let user = std::env::var("USER").ok()?;
@@ -1202,7 +1202,7 @@ mod tests {
 
     #[test]
     fn agy_installed_by_winget_is_found_in_its_package_folder() {
-        let local = std::env::temp_dir().join(format!("crest-agy-winget-{}", std::process::id()));
+        let local = std::env::temp_dir().join(format!("notch-agy-winget-{}", std::process::id()));
         let packages = local.join("Microsoft").join("WinGet").join("Packages");
         let _ = std::fs::remove_dir_all(&local);
         std::fs::create_dir_all(packages.join("Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe")).unwrap();
@@ -1218,7 +1218,7 @@ mod tests {
 
     #[test]
     fn tail_starts_at_a_whole_line() {
-        let path = std::env::temp_dir().join(format!("crest-tail-test-{}.jsonl", std::process::id()));
+        let path = std::env::temp_dir().join(format!("notch-tail-test-{}.jsonl", std::process::id()));
         std::fs::write(&path, "first line\nsecond line\nthird\n").unwrap();
         assert_eq!(read_tail(&path, 1000).unwrap(), "first line\nsecond line\nthird\n");
         // 15 bytes from the end fall inside "second line": that piece is dropped.
@@ -1396,7 +1396,7 @@ mod tests {
     #[test]
     fn jwt_scan_in_a_file_across_blocks() {
         let key = b"cursorAuth/accessToken";
-        let path = std::env::temp_dir().join(format!("crest-jwt-scan-{}.bin", std::process::id()));
+        let path = std::env::temp_dir().join(format!("notch-jwt-scan-{}.bin", std::process::id()));
         // The key straddles the first block boundary, an unrelated key comes before it.
         let mut db = vec![0u8; super::JWT_BLOCK - 10];
         db[100..100 + key.len()].copy_from_slice(key);
@@ -1444,7 +1444,7 @@ mod tests {
     }
 
     #[test]
-    fn agy_run_by_crest_never_starts_its_updater() {
+    fn agy_run_by_notch_never_starts_its_updater() {
         // Its updater opens `agy --version` in a console of its own, which Windows Terminal showed for half a second over
         // whatever was on screen (the CLI's own switch: "Auto-update disabled via environment variable").
         let cmd = agy_command(std::path::Path::new("agy"));

@@ -1,5 +1,5 @@
 /*
- * The anonymous daily count behind crestisland.app/stats: at most one ping per UTC day per install, with this build's version,
+ * The anonymous daily count behind notchisland.app/stats: at most one ping per UTC day per install, with this build's version,
  * platform and channel only (src-tauri count.rs). Started with the update check (update.ts).
  */
 

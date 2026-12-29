@@ -521,7 +521,7 @@ mod tests {
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and some more bytes";
 
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("crest-cover-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-cover-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir.join(name)
     }
@@ -550,7 +550,7 @@ mod tests {
         let f = std::fs::File::create(&big).unwrap();
         f.set_len(COVER_MAX as u64 + 1).unwrap();
         assert_eq!(read_cover(big.to_str().unwrap()), None);
-        // The files a player could name to hurt Crest: an endless one, a folder, and a named pipe nobody writes to (opening it must not wait).
+        // The files a player could name to hurt Notch: an endless one, a folder, and a named pipe nobody writes to (opening it must not wait).
         assert_eq!(read_cover("/dev/zero"), None);
         assert_eq!(read_cover(scratch("").to_str().unwrap()), None);
         let pipe = scratch("pipe.png");

@@ -1,7 +1,7 @@
 //! The bar's disk space widget (Windows only): the lettered drives with their free space, read by system/hw.rs, opening one in
 //! File Explorer by a letter this module listed or a folder its scan listed, never a path from the page, and Scan now, the largest
 //! folders of a drive or of such a folder. Read on a call only: the notch asks every few minutes for the widget and a bar as its
-//! panel opens; Crest hears no device change, so a drive plugged in shows on the next. A scan runs only on a press and saves
+//! panel opens; Notch hears no device change, so a drive plugged in shows on the next. A scan runs only on a press and saves
 //! nothing to disk. Eject safely removes a drive that plugs in, by a letter this module listed as removable, through
 //! Windows' own documented request (CM_Request_Device_EjectW), which asks the apps that hold it first.
 
@@ -611,7 +611,7 @@ mod tests {
 
     /// root/a/x (100 B), root/a/b/y (50), root/a/b/d/z (10), root/a/b/d/e/w (5), root/c (empty), root/f (7).
     fn tree(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("crest-scan-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("notch-scan-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join(r"a\b\d\e")).unwrap();
         std::fs::create_dir_all(root.join("c")).unwrap();

@@ -1,7 +1,7 @@
-//! The desktop's wallpaper: Crest's collection or a folder the user picks, set per screen with the system's own way
+//! The desktop's wallpaper: Notch's collection or a folder the user picks, set per screen with the system's own way
 //! (IDesktopWallpaper on Windows, NSWorkspace on a Mac, macos/wallpaper.rs), with the system's own fade.
 //!
-//! The collection's full-size pictures are not in the installer: each one comes from the `wallpapers-1` prerelease of Crest's
+//! The collection's full-size pictures are not in the installer: each one comes from the `wallpapers-1` prerelease of Notch's
 //! repository the first time it is used, or all of them with Download, checked against its SHA-256 here, and then stays on the
 //! PC. They are kept in the local app data (never the roaming profile), beside the exe in a portable copy, and in the Store
 //! package in its LocalCache, a real path Explorer can read where the package's AppData writes would be redirected.
@@ -60,16 +60,16 @@ fn collection() -> impl Iterator<Item = (&'static str, &'static str)> {
 static DOWNLOADS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A screen, left to right: Windows' device path (a Mac's index), whether it is the main one, its picture's path ("" for a
-/// plain colour) and the collection's id when the picture is one of Crest's.
+/// plain colour) and the collection's id when the picture is one of Notch's.
 #[derive(Serialize, Clone, Debug)]
 pub struct Screen {
     pub id: String,
     pub primary: bool,
     pub path: String,
-    pub crest: Option<String>,
+    pub notch: Option<String>,
 }
 
-/// The screens, and the main screen's picture as a small PNG data URL when it is not one of Crest's (the app has those).
+/// The screens, and the main screen's picture as a small PNG data URL when it is not one of Notch's (the app has those).
 #[derive(Serialize, Clone)]
 pub struct Now {
     screens: Vec<Screen>,
@@ -127,7 +127,7 @@ fn next_index(len: usize, at: Option<usize>, by: i32) -> Option<usize> {
 }
 
 /// The collection's id of a picture in the collection's folder, None for any other file.
-fn crest_id(dir: &Path, path: &Path) -> Option<String> {
+fn notch_id(dir: &Path, path: &Path) -> Option<String> {
     if path.parent()? != dir || !path.extension()?.eq_ignore_ascii_case("jpg") {
         return None;
     }
@@ -172,49 +172,21 @@ fn sha256_matches(body: &[u8], sha256: &str) -> bool {
 /// One picture from the release into `dir`, unless it is there: checked, then written beside it and renamed, so a broken
 /// download never looks like a picture.
 async fn download(client: &reqwest::Client, dir: &Path, id: &str, sha256: &str) -> Result<(), String> {
-    let file = dir.join(format!("{id}.jpg"));
-    if file.is_file() {
-        return Ok(());
-    }
-    let mut r = client.get(format!("{BASE_URL}{id}.jpg")).send().await.map_err(|_| "unavailable")?;
-    if !r.status().is_success() {
-        return Err("unavailable".into());
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = r.chunk().await.map_err(|_| "unavailable")? {
-        body.extend_from_slice(&chunk);
-        if body.len() > FILE_MAX {
-            return Err("checksum".into());
-        }
-    }
-    if !sha256_matches(&body, sha256) {
-        return Err("checksum".into());
-    }
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let part = dir.join(format!("{id}.part"));
-    std::fs::write(&part, &body).map_err(|e| e.to_string())?;
-    std::fs::rename(&part, &file).map_err(|e| e.to_string())
+    Err("Upstream wallpaper downloads are unavailable in Notch".into())
 }
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(600))
-        .user_agent("Crest")
+        .user_agent("Notch")
         .build()
         .map_err(|_| "unavailable".to_string())
 }
 
 /// A picture of the collection on the PC, downloaded first if it is not.
 async fn fetch(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
-    let (id, sha256) = collection().find(|(known, _)| *known == id).ok_or("unknown")?;
-    let dir = pack_dir(app)?;
-    let file = dir.join(format!("{id}.jpg"));
-    if !file.is_file() {
-        let _one = DOWNLOADS.lock().await;
-        download(&client()?, &dir, id, sha256).await?;
-    }
-    Ok(file)
+    Err("Upstream wallpaper downloads are unavailable in Notch".into())
 }
 
 /// The screens' pictures now, the main one's as a small picture.
@@ -222,14 +194,14 @@ fn now(app: &AppHandle) -> Result<Now, String> {
     let dir = pack_dir(app).ok();
     let mut screens = platform::screens(app)?;
     for s in &mut screens {
-        s.crest = dir.as_deref().and_then(|d| crest_id(d, Path::new(&s.path)));
+        s.notch = dir.as_deref().and_then(|d| notch_id(d, Path::new(&s.path)));
     }
     let main = screens.iter().find(|s| s.primary);
-    let thumb = main.filter(|s| s.crest.is_none() && !s.path.is_empty()).and_then(|s| crate::clipboard::file_thumbnail(Path::new(&s.path)));
+    let thumb = main.filter(|s| s.notch.is_none() && !s.path.is_empty()).and_then(|s| crate::clipboard::file_thumbnail(Path::new(&s.path)));
     Ok(Now { screens, thumb })
 }
 
-/// Tells every window the wallpaper now: after Crest changed it, and when Windows says it changed (taskbar/mod.rs).
+/// Tells every window the wallpaper now: after Notch changed it, and when Windows says it changed (taskbar/mod.rs).
 pub fn announce(app: &AppHandle) {
     if let Ok(now) = now(app) {
         let _ = app.emit("wallpaper://changed", now);
@@ -247,7 +219,7 @@ pub async fn wallpaper_current(app: AppHandle) -> Result<Now, String> {
     blocking(move || now(&app)).await
 }
 
-/// The collection's ids present on the PC (`source` "crest"), or a folder's pictures by path.
+/// The collection's ids present on the PC (`source` "notch"), or a folder's pictures by path.
 #[tauri::command]
 pub async fn wallpaper_list(app: AppHandle, source: String, folder: String) -> Result<Vec<String>, String> {
     if source == "folder" {
@@ -259,8 +231,8 @@ pub async fn wallpaper_list(app: AppHandle, source: String, folder: String) -> R
 
 /// A picture of the collection (downloaded on first use) or a file on one screen, or on every screen without `screen`.
 #[tauri::command]
-pub async fn wallpaper_set(app: AppHandle, crest: Option<String>, path: Option<String>, screen: Option<String>, fit: String) -> Result<(), String> {
-    let file = match (crest, path) {
+pub async fn wallpaper_set(app: AppHandle, notch: Option<String>, path: Option<String>, screen: Option<String>, fit: String) -> Result<(), String> {
+    let file = match (notch, path) {
         (Some(id), _) => fetch(&app, &id).await?,
         (None, Some(path)) => usable(&path)?,
         (None, None) => return Err("unknown".into()),
@@ -290,7 +262,7 @@ pub async fn wallpaper_step(app: AppHandle, by: i32, source: String, folder: Str
         list[next_index(list.len(), at, by).ok_or("empty")?].clone()
     } else {
         let ids: Vec<&str> = collection().map(|(id, _)| id).collect();
-        let at = crest_id(&pack_dir(&app)?, Path::new(&main)).and_then(|id| ids.iter().position(|known| *known == id));
+        let at = notch_id(&pack_dir(&app)?, Path::new(&main)).and_then(|id| ids.iter().position(|known| *known == id));
         fetch(&app, ids[next_index(ids.len(), at, by).ok_or("empty")?]).await?
     };
     blocking(move || {
@@ -322,12 +294,7 @@ pub async fn wallpaper_folder(window: WebviewWindow) -> Option<String> {
 /// Downloads every picture of the collection not on the PC yet; the bytes of all of them there now.
 #[tauri::command]
 pub async fn wallpaper_pack_download(app: AppHandle) -> Result<u64, String> {
-    let _all = DOWNLOADS.try_lock().map_err(|_| "busy")?;
-    let (dir, client) = (pack_dir(&app)?, client()?);
-    for (id, sha256) in collection() {
-        download(&client, &dir, id, sha256).await?;
-    }
-    Ok(collection().filter_map(|(id, _)| std::fs::metadata(dir.join(format!("{id}.jpg"))).ok()).map(|m| m.len()).sum())
+    Err("Upstream wallpaper downloads are unavailable in Notch".into())
 }
 
 /// Deletes the downloaded pictures.
@@ -396,7 +363,7 @@ mod platform {
                     // A monitor Windows remembers but is not attached has no rectangle.
                     let Ok(r) = w.GetMonitorRECT(&key) else { continue };
                     let path = w.GetWallpaper(&key).map(take).unwrap_or_default();
-                    out.push((r.left, Screen { id, primary: r.left == 0 && r.top == 0, path, crest: None }));
+                    out.push((r.left, Screen { id, primary: r.left == 0 && r.top == 0, path, notch: None }));
                 }
             }
             out.sort_by_key(|(left, _)| *left);
@@ -457,7 +424,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("crest-wallpaper-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-wallpaper-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -541,15 +508,15 @@ mod tests {
     }
 
     #[test]
-    fn only_a_collection_picture_in_its_folder_counts_as_crest() {
+    fn only_a_collection_picture_in_its_folder_counts_as_notch() {
         let dir = Path::new("C:/data/wallpapers");
-        assert_eq!(crest_id(dir, &dir.join("richard-horvath-_nWaeTF6qo0.jpg")), Some("richard-horvath-_nWaeTF6qo0".into()));
-        assert_eq!(crest_id(dir, &dir.join("sub").join("richard-horvath-_nWaeTF6qo0.jpg")), None);
-        assert_eq!(crest_id(Path::new("C:/elsewhere"), &dir.join("richard-horvath-_nWaeTF6qo0.jpg")), None);
-        assert_eq!(crest_id(dir, &dir.join("mine.jpg")), None);
-        assert_eq!(crest_id(dir, &dir.join("richard-horvath-_nWaeTF6qo0.part")), None);
-        assert_eq!(crest_id(dir, Path::new("")), None);
-        assert_eq!(crest_id(dir, &dir.join("809524.jpg")).is_some(), !cfg!(feature = "store"));
+        assert_eq!(notch_id(dir, &dir.join("richard-horvath-_nWaeTF6qo0.jpg")), Some("richard-horvath-_nWaeTF6qo0".into()));
+        assert_eq!(notch_id(dir, &dir.join("sub").join("richard-horvath-_nWaeTF6qo0.jpg")), None);
+        assert_eq!(notch_id(Path::new("C:/elsewhere"), &dir.join("richard-horvath-_nWaeTF6qo0.jpg")), None);
+        assert_eq!(notch_id(dir, &dir.join("mine.jpg")), None);
+        assert_eq!(notch_id(dir, &dir.join("richard-horvath-_nWaeTF6qo0.part")), None);
+        assert_eq!(notch_id(dir, Path::new("")), None);
+        assert_eq!(notch_id(dir, &dir.join("809524.jpg")).is_some(), !cfg!(feature = "store"));
     }
 
     #[test]

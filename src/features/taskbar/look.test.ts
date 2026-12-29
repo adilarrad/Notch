@@ -35,7 +35,7 @@ test("gaps by shape, and corners by shape and look", () => {
   assert.deepEqual(shapes.map((s) => barGap(s)), [0, 4, 4, 4]);
   // Between the items in a zone: 6 px on every shape, the tiles' own gap on Tiles.
   assert.deepEqual(shapes.map((s) => itemGap(s)), [6, 6, 6, LOOK.tileGap]);
-  assert.deepEqual(shapes.map((s) => barRadius(s, 44, "crest")), [0, 12, 22, 12]);
+  assert.deepEqual(shapes.map((s) => barRadius(s, 44, "notch")), [0, 12, 22, 12]);
   // Material: M3's floating toolbar full round, its large shape (16) on tiles, at the default height and at HEIGHT's ends.
   assert.deepEqual(shapes.map((s) => barRadius(s, 44, "material")), [0, 22, 22, 16]);
   assert.deepEqual(shapes.map((s) => barRadius(s, 32, "material")), [0, 16, 16, 16]);
@@ -48,16 +48,16 @@ test("gaps by shape, and corners by shape and look", () => {
 test("Liquid Glass + is the bar's look where it is chosen under Glass and the live copy can run", () => {
   assert.equal(barLook({ glass: true, glassLook: "plus" }, true), "plus");
   // ARM64, the Store build, Windows before 24H2, a Mac, or Rust not answered yet.
-  assert.equal(barLook({ glass: true, glassLook: "plus" }, false), "crest");
-  assert.equal(barLook({ glass: false, glassLook: "plus" }, true), "crest");
-  assert.equal(barLook({ glass: true, glassLook: "crest" }, true), "crest");
+  assert.equal(barLook({ glass: true, glassLook: "plus" }, false), "notch");
+  assert.equal(barLook({ glass: false, glassLook: "plus" }, true), "notch");
+  assert.equal(barLook({ glass: true, glassLook: "notch" }, true), "notch");
   // Under Material, Liquid Glass + still wins where it runs; elsewhere the bar wears Material's look.
   assert.equal(barLook({ glass: true, glassLook: "plus" }, true, "material"), "plus");
   assert.equal(barLook({ glass: true, glassLook: "plus" }, false, "material"), "material");
   assert.equal(barLook({ glass: false, glassLook: "plus" }, true, "material"), "material");
-  assert.equal(barLook({ glass: true, glassLook: "crest" }, true, "material"), "material");
-  assert.equal(barLook({ glass: true, glassLook: "crest" }, true, "crest"), "crest");
-  assert.equal(barLook({ glass: true, glassLook: "plus" }, false), "crest");
+  assert.equal(barLook({ glass: true, glassLook: "notch" }, true, "material"), "material");
+  assert.equal(barLook({ glass: true, glassLook: "notch" }, true, "notch"), "notch");
+  assert.equal(barLook({ glass: true, glassLook: "plus" }, false), "notch");
 });
 
 test("the open notch's tool bar takes Liquid Glass + only with its switch on (#195)", () => {
@@ -65,10 +65,10 @@ test("the open notch's tool bar takes Liquid Glass + only with its switch on (#1
   assert.equal(dockLook(bar, true, true), true);
   // Off by default: the tool bar keeps the notch's own glass, with its drop and lens.
   assert.equal(dockLook({ ...bar, plusDock: false }, true, true), false);
-  // No bar, the notch's Glass off, Crest's glass on the bar, or where Liquid Glass + cannot run.
+  // No bar, the notch's Glass off, Notch's glass on the bar, or where Liquid Glass + cannot run.
   assert.equal(dockLook({ ...bar, enabled: false }, true, true), false);
   assert.equal(dockLook(bar, false, true), false);
-  assert.equal(dockLook({ ...bar, glassLook: "crest" }, true, true), false);
+  assert.equal(dockLook({ ...bar, glassLook: "notch" }, true, true), false);
   assert.equal(dockLook(bar, true, false), false);
 });
 

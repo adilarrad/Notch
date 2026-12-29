@@ -3,28 +3,28 @@ import assert from "node:assert/strict";
 import { FIT_MARGIN, fitBar, splitApps, type Fit, type FitEntry, type FitMeasure } from "./fit.ts";
 
 const e = (id: string, w: number, gives?: FitEntry["gives"]): FitEntry => ({ id, w, gives });
-// A floating bar on a 1440 px screen (1440 - 2 * 4 - 8), Start before the apps, the Crest button on the right, apps 40 px or 30 narrow.
+// A floating bar on a 1440 px screen (1440 - 2 * 4 - 8), Start before the apps, the Notch button on the right, apps 40 px or 30 narrow.
 const bar = (o: Partial<FitMeasure> = {}): FitMeasure => ({
   inner: 1424, gap: 2, row: false, apps: "center", count: 0, full: 40, compact: 30, split: null,
-  zones: { left: [], center: [e("start", 40)], right: [e("crest", 40)] },
+  zones: { left: [], center: [e("start", 40)], right: [e("notch", 40)] },
   ...o,
 });
 const fit = (mode: Fit["mode"], visible: number, o: Partial<Fit> = {}): Fit => ({ mode, visible, trayBack: false, hide: [], split: false, label: 0, ...o });
 
 test("the apps keep their full size while they fit, then narrow, then the last ones go behind the button", () => {
-  // 1424 - 40 (Start) - 40 (Crest) = 1344: 32 full apps take 1344, 42 narrow 1344, 43 do not.
+  // 1424 - 40 (Start) - 40 (Notch) = 1344: 32 full apps take 1344, 42 narrow 1344, 43 do not.
   assert.deepEqual(fitBar(bar({ count: 32 }), null), fit("full", 32));
   assert.deepEqual(fitBar(bar({ count: 33 }), null), fit("compact", 33));
   assert.deepEqual(fitBar(bar({ count: 43 }), null), fit("overflow", 41));
 });
 
 test("the centre moves aside before its apps fold: each side counts once, so the apps go behind the button only when the bar is full", () => {
-  const right = [e("weather", 66, "widget"), e("clock", 86, "widget"), e("crest", 40)];
+  const right = [e("weather", 66, "widget"), e("clock", 86, "widget"), e("notch", 40)];
   // 1424 - (66 + 2 + 86 + 2 + 40) - 40 = 1188: 28 full apps take 1176.
   assert.deepEqual(fitBar(bar({ count: 28, zones: { left: [], center: [e("start", 40)], right } }), null), fit("full", 28));
-  // A wide left zone, Crest alone on the right: counted twice it left 116 px, two apps and "…"; once, all five fit in full.
+  // A wide left zone, Notch alone on the right: counted twice it left 116 px, two apps and "…"; once, all five fit in full.
   const left = [e("rings", 300, "widget"), e("sys:searchbox", 130, "widget"), e("weather", 200, "widget")];
-  assert.deepEqual(fitBar(bar({ count: 5, zones: { left, center: [e("start", 40)], right: [e("crest", 40)] } }), null), fit("full", 5));
+  assert.deepEqual(fitBar(bar({ count: 5, zones: { left, center: [e("start", 40)], right: [e("notch", 40)] } }), null), fit("full", 5));
 });
 
 test("apps in a side zone, or on the capsule, get all the room the other items leave", () => {
@@ -33,14 +33,14 @@ test("apps in a side zone, or on the capsule, get all the room the other items l
 });
 
 test("a bar on another monitor, with no widgets, folds its apps the same way", () => {
-  const right = [e("tray", 32, "tray"), e("tray", 32, "tray"), e("tray-more", 32), e("crest", 40)];
+  const right = [e("tray", 32, "tray"), e("tray", 32, "tray"), e("tray-more", 32), e("notch", 40)];
   assert.deepEqual(fitBar(bar({ inner: 784, count: 30, zones: { left: [], center: [e("start", 40)], right } }), null), fit("overflow", 17));
 });
 
 test("growing back takes FIT_MARGIN px more than shrinking, so a few pixels never move an app in and out", () => {
   assert.equal(FIT_MARGIN, 24);
   // 1424 - 40 - 114 = 1270: 30 full apps take 1260.
-  const tight = bar({ count: 30, zones: { left: [], center: [e("start", 40)], right: [e("crest", 114)] } });
+  const tight = bar({ count: 30, zones: { left: [], center: [e("start", 40)], right: [e("notch", 114)] } });
   assert.deepEqual(fitBar(tight, null), fit("full", 30));
   assert.deepEqual(fitBar(tight, fit("compact", 30)), fit("compact", 30));
   // 38 narrow apps and the button fit in 1270, 37 with the margin.
@@ -52,7 +52,7 @@ test("growing back takes FIT_MARGIN px more than shrinking, so a few pixels neve
 
 test("the fit is exact: the items in a row take their widths and one gap fewer than their number", () => {
   // A docked bar, 6 px between items: 66 + 6 + 86 + 6 + 40 = 204 on the right, Start and 12 full apps 40 + 12 * (6 + 40) in the centre.
-  const right = [e("weather", 66, "widget"), e("clock", 86, "widget"), e("crest", 40)];
+  const right = [e("weather", 66, "widget"), e("clock", 86, "widget"), e("notch", 40)];
   const docked = (inner: number, count: number) => bar({ inner, gap: 6, count, zones: { left: [], center: [e("start", 40)], right } });
   assert.deepEqual(fitBar(docked(204 + 40 + 12 * 46, 12), null), fit("full", 12));
   assert.deepEqual(fitBar(docked(204 + 40 + 12 * 46 - 1, 12), null), fit("compact", 12));
@@ -73,7 +73,7 @@ test("the fit is exact: the items in a row take their widths and one gap fewer t
 });
 
 test("when one app and the button do not fit, the tray's kept icons go back behind ^ first, then the widget farthest from the centre", () => {
-  const right = [e("weather", 60, "widget"), e("tray", 32, "tray"), e("tray", 32, "tray"), e("tray-more", 32), e("timer", 80, "widget"), e("crest", 40)];
+  const right = [e("weather", 60, "widget"), e("tray", 32, "tray"), e("tray", 32, "tray"), e("tray-more", 32), e("timer", 80, "widget"), e("notch", 40)];
   const small = (inner: number) => bar({ inner, count: 10, zones: { left: [], center: [e("start", 40)], right } });
   // 286 px on the right, 218 with the tray back, 136 without the timer too; Start takes 40.
   assert.deepEqual(fitBar(small(370), null), fit("overflow", 2, { trayBack: true }));
@@ -85,7 +85,7 @@ test("when one app and the button do not fit, the tray's kept icons go back behi
 
 test("the clock never hides: the other widgets go first, the outermost first", () => {
   // 40 + 6 + 66 + 6 + 86 + 6 + 40 = 250 on the right, the clock the outermost widget.
-  const right = [e("timer", 40, "widget"), e("weather", 66, "widget"), e("clock", 86, "widget"), e("crest", 40)];
+  const right = [e("timer", 40, "widget"), e("weather", 66, "widget"), e("clock", 86, "widget"), e("notch", 40)];
   const none = (inner: number) => bar({ inner, gap: 6, apps: null, zones: { left: [], center: [], right } });
   assert.deepEqual(fitBar(none(250), null), fit("full", 0));
   assert.deepEqual(fitBar(none(250 - 1), null), fit("full", 0, { hide: ["weather"] }));
@@ -95,7 +95,7 @@ test("the clock never hides: the other widgets go first, the outermost first", (
 });
 
 test("the button that shows the hidden items takes room of its own, in the first hidden item's place, so one more may hide for it", () => {
-  const right = [e("timer", 40, "widget"), e("weather", 66, "widget"), e("clock", 86, "widget"), e("crest", 40)];
+  const right = [e("timer", 40, "widget"), e("weather", 66, "widget"), e("clock", 86, "widget"), e("notch", 40)];
   const none = (inner: number, more?: number) => bar({ inner, gap: 6, apps: null, more, zones: { left: [], center: [], right } });
   // Nothing hidden, no button.
   assert.deepEqual(fitBar(none(250, 40), null), fit("full", 0));
@@ -111,7 +111,7 @@ test("the button that shows the hidden items takes room of its own, in the first
 
 test("an item gives way to the button only when that leaves more room, or the bar would be tighter for nothing", () => {
   const narrow = (first: FitEntry, inner: number, more?: number) =>
-    bar({ inner, count: 20, more, zones: { left: [], center: [e("start", 40)], right: [first, e("clock", 86, "widget"), e("crest", 40)] } });
+    bar({ inner, count: 20, more, zones: { left: [], center: [e("start", 40)], right: [first, e("clock", 86, "widget"), e("notch", 40)] } });
   // 238 - (32 + 2 + 86 + 2 + 40) - 40 = 36: a Calc button gone gives 34, room for one app and "…", but the button (32) in its place takes it back.
   const calc = e("tool:calc", 32, "widget");
   assert.deepEqual(fitBar(narrow(calc, 238), null), fit("overflow", 1, { hide: ["tool:calc"] }));
@@ -159,7 +159,7 @@ test("from titles to icons takes no margin", () => {
 
 test("a widget never hides for titles", () => {
   // 272 - (86 + 2 + 40) - 40 = 104: two icons fit, two titles (196) only with the clock gone.
-  const right = [e("clock", 86, "widget"), e("crest", 40)];
+  const right = [e("clock", 86, "widget"), e("notch", 40)];
   assert.deepEqual(fitBar(bar({ inner: 272, count: 1, zones: { left: [], center: [e("start", 40)], right }, split: split(2, 2, true) }), null), fit("full", 2, { split: true }));
 });
 

@@ -85,7 +85,7 @@ export function setRowFamily(f: string, s: number) {
   spacing = s;
 }
 export const setTabularFromDom = (on: boolean) => void (tabular = on);
-export const design = createStore("crest");
+export const design = createStore("notch");
 /** The Style apply() last gave the motion presets. */
 let motion = "";
 export const setMotionDesign = (style: string) => void (motion = style);
@@ -109,7 +109,7 @@ Object.assign(globalThis, {
   }),
 });
 
-const pick = (style: "crest" | "material") => settings.set({ ...settings.get(), themes: { ...settings.get().themes, design: style } });
+const pick = (style: "notch" | "material") => settings.set({ ...settings.get(), themes: { ...settings.get().themes, design: style } });
 const settle = () => new Promise((done) => setImmediate(done));
 
 // First: it needs startThemes()'s first apply(), before the system has answered.
@@ -133,8 +133,8 @@ test("a saved System card draws from the last accent read before the system answ
   accentEvent({ accent: "#ff5500", dark: false });
   assert.equal(dataset.theme, "light");
   assert.equal(vars["--color-primary"], primary("#ff5500", false));
-  // Back to Light in the Crest style, where the next test starts.
-  settings.set({ ...settings.get(), themes: { ...settings.get().themes, id: "light", design: "crest" } });
+  // Back to Light in the Notch style, where the next test starts.
+  settings.set({ ...settings.get(), themes: { ...settings.get().themes, id: "light", design: "notch" } });
 });
 
 test("a window whose own read is refused takes the System card from the reading another window saves", async () => {
@@ -149,16 +149,16 @@ test("a window whose own read is refused takes the System card from the reading 
   assert.equal(store.systemFile.get()?.colors.accent, "#2e7d32");
   assert.equal(dataset.theme, "dark");
   assert.equal(vars["--color-primary"], primary("#2e7d32", true));
-  settings.set({ ...settings.get(), themes: { ...settings.get().themes, id: "light", design: "crest" } });
+  settings.set({ ...settings.get(), themes: { ...settings.get().themes, id: "light", design: "notch" } });
 });
 
 test("apply() draws again when the Style or the system's contrast changes, and the closed notch's ink and the row's widths follow the Style", async () => {
   const store = (await import("./store.ts")) as typeof import("./store");
   store.startThemes();
   const seen = () => [dataset.design, design.get(), motion, vars["--color-notch"], vars["--color-primary"], store.darkInk()["--color-notch"], store.darkInk()["--color-primary"], vars["--font-sans"], family, spacing, tabular];
-  // Light in the Crest style; the black closed notch keeps Dark's ink, and the row measures as before.
-  const crest = ["crest", "crest", "crest", "#fafafc", "#1d1d1f", "#000000", "rgb(255 255 255 / 0.96)", FONTS.inter, FONTS.inter, 0.11, false];
-  assert.deepEqual(seen(), crest);
+  // Light in the Notch style; the black closed notch keeps Dark's ink, and the row measures as before.
+  const notch = ["notch", "notch", "notch", "#fafafc", "#1d1d1f", "#000000", "rgb(255 255 255 / 0.96)", FONTS.inter, FONTS.inter, 0.11, false];
+  assert.deepEqual(seen(), notch);
   // Light's seed: a light panel, and on the closed notch the dark scheme of the same seed. Captions without tracking, tabular text from the page.
   pick("material");
   const gsf = fontStack("auto", "material");
@@ -166,13 +166,13 @@ test("apply() draws again when the Style or the system's contrast changes, and t
   more.matches = true;
   more.change();
   assert.deepEqual(seen(), ["material", "material", "material", "#f9f9ff", "#042b5b", "#111318", "#ebf0ff", gsf, gsf, 0, true]);
-  pick("crest");
-  assert.deepEqual(seen(), crest);
+  pick("notch");
+  assert.deepEqual(seen(), notch);
   // A font picked by name keeps its stack in both styles, and the tracking and the tabular widths still follow the Style.
   settings.set({ ...settings.get(), themes: { ...settings.get().themes, font: "georgia" } });
   pick("material");
   assert.deepEqual(seen().slice(7), [FONTS.georgia, FONTS.georgia, 0, true]);
-  pick("crest");
+  pick("notch");
   assert.deepEqual(seen().slice(7), [FONTS.georgia, FONTS.georgia, 0.11, false]);
 });
 
@@ -203,8 +203,8 @@ test("a crossfade draws in its callback, and one that runs after a newer apply()
   const store = (await import("./store.ts")) as typeof import("./store");
   store.startThemes();
   settings.set({ ...settings.get(), themes: { ...settings.get().themes, font: "auto" } });
-  pick("crest");
-  const crestNotch = vars["--color-notch"];
+  pick("notch");
+  const notchNotch = vars["--color-notch"];
   const pending: (() => void)[] = [];
   let finish = () => {};
   Object.assign(document, {
@@ -216,7 +216,7 @@ test("a crossfade draws in its callback, and one that runs after a newer apply()
   crossfades = true;
   pick("material");
   // Nothing drawn until the engine calls back, and the colours' blend is off meanwhile.
-  assert.equal(dataset.design, "crest");
+  assert.equal(dataset.design, "notch");
   assert.equal(dataset.designSwitching, "");
   pending.shift()!();
   assert.equal(dataset.design, "material");
@@ -226,19 +226,19 @@ test("a crossfade draws in its callback, and one that runs after a newer apply()
   finish();
   await settle();
   assert.equal("designSwitching" in dataset, false);
-  // And back to Crest through a crossfade too.
-  pick("crest");
+  // And back to Notch through a crossfade too.
+  pick("notch");
   pending.shift()!();
-  assert.equal(dataset.design, "crest");
+  assert.equal(dataset.design, "notch");
   assert.deepEqual([vars["--font-sans"], family, spacing, tabular], [FONTS.inter, FONTS.inter, 0.11, false]);
   finish();
   await settle();
-  // Material, then back to Crest before the engine calls back: Crest draws at once, and the late callback must not bring Material back.
+  // Material, then back to Notch before the engine calls back: Notch draws at once, and the late callback must not bring Material back.
   pick("material");
-  pick("crest");
+  pick("notch");
   pending.forEach((update) => update());
-  assert.equal(dataset.design, "crest");
-  assert.equal(vars["--color-notch"], crestNotch);
+  assert.equal(dataset.design, "notch");
+  assert.equal(vars["--color-notch"], notchNotch);
   crossfades = false;
 });
 
@@ -246,7 +246,7 @@ test("an older crossfade that ends while a newer one runs leaves the colours' bl
   const store = (await import("./store.ts")) as typeof import("./store");
   store.startThemes();
   crossfades = false;
-  pick("crest");
+  pick("notch");
   const pending: (() => void)[] = [];
   const finishes: (() => void)[] = [];
   Object.assign(document, {
@@ -256,10 +256,10 @@ test("an older crossfade that ends while a newer one runs leaves the colours' bl
     },
   });
   crossfades = true;
-  // Crest, Material, Crest, Material in quick succession: each change starts its crossfade before the last one has ended.
+  // Notch, Material, Notch, Material in quick succession: each change starts its crossfade before the last one has ended.
   pick("material");
   pending.shift()!();
-  pick("crest");
+  pick("notch");
   pending.shift()!();
   pick("material");
   pending.shift()!();
@@ -284,7 +284,7 @@ test("a preview counts only under Material, in the settings window with focus, w
   assert.equal(previewFor(null, ok), null);
 });
 
-test("a preview draws its theme under Material and back, without writing the settings, and the Crest style ignores it", async () => {
+test("a preview draws its theme under Material and back, without writing the settings, and the Notch style ignores it", async () => {
   const store = (await import("./store.ts")) as typeof import("./store");
   const theme = (id: string) => BUILT_IN_THEMES.find((t) => t.id === id)!;
   store.startThemes();
@@ -299,9 +299,9 @@ test("a preview draws its theme under Material and back, without writing the set
   store.previewTheme.set(null);
   assert.equal(vars["--color-notch"], light);
   assert.equal(writes, 0);
-  // Another window puts the Style on Crest while the preview is still set: the saved theme shows, not the preview.
+  // Another window puts the Style on Notch while the preview is still set: the saved theme shows, not the preview.
   store.previewTheme.set(theme("dracula"));
-  pick("crest");
+  pick("notch");
   assert.equal(vars["--color-notch"], resolveTheme(theme("light")).vars["--color-notch"]);
   store.previewTheme.set(null);
 });

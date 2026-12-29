@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { discLook } from "./quickDisc.ts";
 import { HUE_PALETTE } from "../themes/themes.ts";
 
-test("Crest lights a quick switch in its hue, with a white icon and no pressed corners", () => {
-  const look = discLook("crest", "violet", true);
+test("Notch lights a quick switch in its hue, with a white icon and no pressed corners", () => {
+  const look = discLook("notch", "violet", true);
   assert.equal(look.style?.background, HUE_PALETTE.violet[1]);
   assert.match(look.className, /\btext-white\b/);
   assert.doesNotMatch(look.className, /\bm3-morph\b/);
@@ -23,7 +23,7 @@ test("the muted microphone stays red under Material", () => {
 });
 
 test("an off switch is the same grey disc in both styles", () => {
-  for (const design of ["crest", "material"] as const) {
+  for (const design of ["notch", "material"] as const) {
     for (const hue of ["violet", "red", "blue"] as const) {
       const look = discLook(design, hue, false);
       assert.equal(look.style, undefined);

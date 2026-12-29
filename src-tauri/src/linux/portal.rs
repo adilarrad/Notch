@@ -35,7 +35,7 @@ fn sender_part(unique_name: &str) -> String {
 pub fn request(interface: &'static str, method: &'static str, mut options: HashMap<&'static str, Value<'static>>, timeout: Duration) -> Result<Response, String> {
     let conn = Connection::session().map_err(|e| e.to_string())?;
     let unique = conn.unique_name().ok_or("no bus name")?.to_string();
-    let token = format!("crest{}_{}", std::process::id(), TOKENS.fetch_add(1, Ordering::Relaxed));
+    let token = format!("notch{}_{}", std::process::id(), TOKENS.fetch_add(1, Ordering::Relaxed));
     let request_path = format!("/org/freedesktop/portal/desktop/request/{}/{token}", sender_part(&unique));
     let (tx, rx) = mpsc::channel();
     // On a thread of its own, so that waiting for a user who walked away does not hold the caller.

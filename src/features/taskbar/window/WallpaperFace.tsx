@@ -14,7 +14,7 @@ import { Row } from "./BarMenu";
 import type { Body, WidgetContext } from "./Widget";
 
 /** What the Widgets page's previews show: a bundled picture, never the desktop's. */
-const SAMPLE: WallScreen = { id: "", primary: true, path: "pawel-czerwinski-PvgqqicSLvA.jpg", crest: "pawel-czerwinski-PvgqqicSLvA" };
+const SAMPLE: WallScreen = { id: "", primary: true, path: "pawel-czerwinski-PvgqqicSLvA.jpg", notch: "pawel-czerwinski-PvgqqicSLvA" };
 const THUMB_HEIGHT = 24;
 
 /** The wallpaper the Wallpaper widget follows in the bar's own window; null for every other widget, which never re-renders for it. */
@@ -79,7 +79,7 @@ function WallFace({ src, keys, credit }: { src: string; keys: boolean; credit: s
   );
 }
 
-/** Next wallpaper and Previous wallpaper over the widget's Crest menu rows; a step that fails opens Wallpapers over the widget. */
+/** Next wallpaper and Previous wallpaper over the widget's Notch menu rows; a step that fails opens Wallpapers over the widget. */
 export function WallpaperRows({ close, openTool }: { close: () => void; openTool: (tool: string) => void }) {
   const step = (by: 1 | -1) => () => {
     close();

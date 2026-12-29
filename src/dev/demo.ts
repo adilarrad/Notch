@@ -32,11 +32,11 @@ import { demoBarOffered } from "../features/taskbar/store";
 import { TIMER_LOOKS } from "../features/timer/looks";
 
 /*
- * The try-it demo of the project page (Crest's real frontend, built for the web: `vite build --mode demo`, or `?demo`).
+ * The try-it demo of the project page (Notch's real frontend, built for the web: `vite build --mode demo`, or `?demo`).
  * Browser only; nothing here runs in the app, and nothing leaves the page: every request the tools would make is
  * answered from sample data (src/dev/demo-data.ts and the mocks in src/platform).
  *
- * Contract with the host page (all messages carry `crest: "demo"`):
+ * Contract with the host page (all messages carry `io.github.adilarrad.notch: "demo"`):
  *
  * URL: ?tool=<id> opens on a tool, ?lang=<code> (default en), ?open starts open, ?bare drops the fake desktop (transparent page,
  * for the host page's stage). Bare, the notch opens on a click and stays open until a click outside it or a "close" command (the
@@ -78,14 +78,14 @@ const DEMO_TOOLS = [
 const coarse = matchMedia("(pointer: coarse)").matches;
 /** Same for the host page's stage: the mouse leaves the frame all the time, and the stage must not go empty. ?hover asks for the app's own hover. */
 const pinOpen = coarse || (bare && !params.has("hover"));
-/** The demo on its own page with a mouse and the room of a desktop, where Crest's bar comes too (src/dev/demoBar.tsx). */
+/** The demo on its own page with a mouse and the room of a desktop, where Notch's bar comes too (src/dev/demoBar.tsx). */
 const desktop = (import.meta.env.MODE === "demo" || import.meta.env.DEV) && !bare && !coarse && innerWidth >= 1000;
 
 /** The host page is served from the same origin once built; in development it is the site's own dev server. */
 const hostOrigin = import.meta.env.DEV ? "*" : location.origin;
 
 const post = (msg: Record<string, unknown>) => {
-  if (window.parent !== window) window.parent.postMessage({ crest: "demo", ...msg }, hostOrigin);
+  if (window.parent !== window) window.parent.postMessage({ notch: "demo", ...msg }, hostOrigin);
 };
 
 const pick = <T>(list: T[], i: number): T => list[i % list.length];
@@ -147,7 +147,7 @@ export function startDemo() {
   timerActions.start();
   seedNotices();
   navigate(params.get("tool") ?? "overview");
-  // The demo on its own page, with a mouse and the room of a desktop: Crest's bar too (src/dev/demoBar.tsx). Not on the site's stage.
+  // The demo on its own page, with a mouse and the room of a desktop: Notch's bar too (src/dev/demoBar.tsx). Not on the site's stage.
   // Behind build constants the bundler folds, so the app's build carries no import of the demo's bar, nor the chunks it would split.
   if (import.meta.env.MODE === "demo" || import.meta.env.DEV) {
     if (desktop) {
@@ -265,8 +265,8 @@ const STYLES = ["notch", "capsule", "line"] as const;
 const EDGES = ["top", "bottom", "left", "right"] as const;
 
 function onMessage(e: MessageEvent) {
-  const m = e.data as { crest?: string; cmd?: string; [k: string]: unknown } | null;
-  if (!m || m.crest !== "demo" || e.source !== window.parent || (hostOrigin !== "*" && e.origin !== hostOrigin)) return;
+  const m = e.data as { notch?: string; cmd?: string; [k: string]: unknown } | null;
+  if (!m || m.notch !== "demo" || e.source !== window.parent || (hostOrigin !== "*" && e.origin !== hostOrigin)) return;
   // A running recording stays unless the command is a notice (its button toggles it).
   undoStates();
   clearNotices(m.cmd === "notice" ? String(m.kind) : "recording");
@@ -327,7 +327,7 @@ function notice(kind: string) {
     case "ask":
       return void mockAsk({ title: "Run command?", body: "npm test", appName: "Agent" });
     case "download":
-      return void (stopDownload = mockDownload(pick(["Crest-report.pdf", "holiday-photos.zip", "installer.exe"], step)));
+      return void (stopDownload = mockDownload(pick(["Notch-report.pdf", "holiday-photos.zip", "installer.exe"], step)));
     case "capture":
       return void takeShot("all", null);
     case "status-unplug":
@@ -447,7 +447,7 @@ function seedNotices() {
     n(2, "Messages", "Mira", "The build is green. Ship it!", 17),
     n(3, "Calendar", "Design review in 10 minutes", "Room 4", 52),
     n(4, "Photos", "Memories", "Your trip to Lisbon, two years ago", 140),
-    { ...n(5, "crest-notify", "cargo test finished", "Exit code 0", 190), appId: "cli:crest-notify", source: "cli" as const, exitCode: 0, durationMs: 41_000, command: "cargo test" },
+    { ...n(5, "notch-notify", "cargo test finished", "Exit code 0", 190), appId: "cli:notch-notify", source: "cli" as const, exitCode: 0, durationMs: 41_000, command: "cargo test" },
   ]);
   // The apps page lists the apps seen, as the first notice of each would have added them.
   updateSettings((s) => ({ notices: { ...s.notices, apps: Object.fromEntries(history.get().map((x) => [x.appId, x.appName])) } }));

@@ -16,7 +16,7 @@ const ok = (raw: string) => {
 // Samples written from the documented fields: cwd, kind, startedAt always; id and state for background sessions; pid and
 // status while the process is alive; waitingFor when status is waiting; sessionId and name when set.
 const SAMPLE = JSON.stringify([
-  { cwd: "C:\\Users\\me\\crest", kind: "interactive", startedAt: NOW - 47 * MIN, pid: 4120, status: "waiting", waitingFor: "permission prompt", sessionId: ID_A, name: "Fix the spring" },
+  { cwd: "C:\\Users\\me\\notch", kind: "interactive", startedAt: NOW - 47 * MIN, pid: 4120, status: "waiting", waitingFor: "permission prompt", sessionId: ID_A, name: "Fix the spring" },
   { cwd: "/home/me/site", kind: "background", startedAt: NOW - 12 * MIN, id: "a1b2c3", state: "working", pid: 5521, status: "busy", sessionId: ID_B, name: "Update dependencies" },
   { cwd: "C:\\Users\\me\\docs", kind: "interactive", startedAt: NOW - 3 * MIN, pid: 6001, status: "idle" },
   { cwd: "/home/me/notes", kind: "background", startedAt: NOW - 180 * MIN, id: "d4e5f6", state: "done" },

@@ -1,6 +1,6 @@
 name: Old site redirect
 
-# The site moved from andrealo20.github.io/crest to crestisland.app. GitHub Pages cannot answer with a redirect, so this
+# The site moved from andrealo20.github.io/notch to notchisland.app. GitHub Pages cannot answer with a redirect, so this
 # publishes one small page there, as index.html and as 404.html, that sends every old address to the same path on the new
 # domain. Run it by hand once; links in old release notes and posts then keep working.
 on:
@@ -25,14 +25,14 @@ jobs:
           <html lang="en">
           <head>
           <meta charset="utf-8">
-          <title>Crest moved to crestisland.app</title>
+          <title>Notch moved to notchisland.app</title>
           <meta name="robots" content="noindex">
           <link rel="canonical" href="https://crestisland.app/">
           <meta http-equiv="refresh" content="0; url=https://crestisland.app/">
-          <script>location.replace("https://crestisland.app" + location.pathname.replace(/^\/crest/, "") + location.search + location.hash);</script>
+          <script>location.replace("https://crestisland.app" + location.pathname.replace(/^\/notch/, "") + location.search + location.hash);</script>
           </head>
           <body>
-          <p>Crest's website is now at <a href="https://crestisland.app/">crestisland.app</a>.</p>
+          <p>Notch's website is now at <a href="https://crestisland.app/">notchisland.app</a>.</p>
           </body>
           </html>
           HTML

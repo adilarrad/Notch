@@ -1,8 +1,8 @@
-//! The bar's own pins (Windows only): apps pinned on Crest's bar or the notch's Launcher that have no Start entry, kept by Rust so
+//! The bar's own pins (Windows only): apps pinned on Notch's bar or the notch's Launcher that have no Start entry, kept by Rust so
 //! a pin stays an id the launcher knows and the page never names a path or a command line.
 //!
-//! - Saved pins, in `taskbar-pins.json` in Crest's data folder: an exe (its full path is the id), a window's relaunch command
-//!   (`crest-pin:` and a hash) or a dropped or picked shortcut, internet shortcuts too (its path). The notch keeps those of the
+//! - Saved pins, in `taskbar-pins.json` in Notch's data folder: an exe (its full path is the id), a window's relaunch command
+//!   (`notch-pin:` and a hash) or a dropped or picked shortcut, internet shortcuts too (its path). The notch keeps those of the
 //!   bar's pinned apps and the Launcher's (`taskbar_own_pins_keep`).
 //! - Windows' pinned shortcuts in `User Pinned\TaskBar` without a Start entry, as pins.rs last read the folder (never saved).
 //!
@@ -46,15 +46,15 @@ static SAVED: Mutex<(Option<PathBuf>, Vec<OwnPin>)> = Mutex::new((None, Vec::new
 /// The `User Pinned\TaskBar` shortcuts without a Start entry, as pins.rs last read the folder.
 static LINKS: Mutex<Vec<OwnPin>> = Mutex::new(Vec::new());
 
-/// The entries of the file that read as pins: one bad entry (a kind from a newer Crest) never empties the list. Anything
+/// The entries of the file that read as pins: one bad entry (a kind from a newer Notch) never empties the list. Anything
 /// unreadable is no pins.
 fn parse(json: &str) -> Vec<OwnPin> {
     serde_json::from_str::<Vec<serde_json::Value>>(json).map(|all| all.into_iter().filter_map(|pin| serde_json::from_value(pin).ok()).collect()).unwrap_or_default()
 }
 
-/// The id of a pin of a relaunch command: `crest-pin:` and 16 hex digits of its SHA-256, the same for any case of the command.
+/// The id of a pin of a relaunch command: `notch-pin:` and 16 hex digits of its SHA-256, the same for any case of the command.
 fn command_id(cmd: &str) -> String {
-    format!("crest-pin:{}", &format!("{:x}", Sha256::digest(cmd.to_lowercase().as_bytes()))[..16])
+    format!("notch-pin:{}", &format!("{:x}", Sha256::digest(cmd.to_lowercase().as_bytes()))[..16])
 }
 
 /// Reads the saved pins. Once, from the setup in lib.rs, so the settings window's icons and a launch work while the bar is off.
@@ -172,7 +172,7 @@ pub(crate) fn icon_source(id: &str) -> Option<String> {
     }
 }
 
-/// The exe of an `Exe` pin. None for the other kinds: a shortcut may carry arguments Crest does not keep, and a command has its
+/// The exe of an `Exe` pin. None for the other kinds: a shortcut may carry arguments Notch does not keep, and a command has its
 /// own.
 #[allow(dead_code)] // for files dropped on an app's button
 pub(crate) fn exe_of(id: &str) -> Option<String> {
@@ -217,7 +217,7 @@ fn split_command_in(cmd: &str, is_file: impl Fn(&str) -> bool) -> Option<(String
     (!file.trim().is_empty()).then(|| (file.to_string(), rest.trim().to_string()))
 }
 
-/// The pins with any command that an older Crest split at its first space put back together and split again (#157), and whether
+/// The pins with any command that an older Notch split at its first space put back together and split again (#157), and whether
 /// any changed. Its id stays: it is the whole command's.
 fn mended(pins: Vec<OwnPin>, is_file: impl Fn(&str) -> bool) -> (Vec<OwnPin>, bool) {
     let mut changed = false;
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn an_app_file_is_its_start_entry_else_an_own_pin_that_launches_only_while_it_exists() {
-        let dir = std::env::temp_dir().join(format!("crest-ownpins-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-ownpins-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let url = dir.join("Game.url");
         std::fs::write(&url, "[InternetShortcut]\r\nURL=steam://rungameid/1\r\n").unwrap();
@@ -462,7 +462,7 @@ mod tests {
         let away = dir.join("Away.url");
         std::fs::write(&away, "[InternetShortcut]\r\nURL=steam://rungameid/2\r\nIconFile=\\\\10.0.0.5\\s\\game.ico\r\n").unwrap();
         let away = away.to_string_lossy().into_owned();
-        let entry = launcher::fixture(r"shell:AppsFolder\Crest.Test", Some(&here));
+        let entry = launcher::fixture(r"shell:AppsFolder\Notch.Test", Some(&here));
         let game = launcher::fixture(r"shell:AppsFolder\steam://rungameid/1", None);
         let (u, t, h) = (url.clone(), txt.clone(), here.clone());
         let (from_url, listed_url, from_txt, from_exe, own_exe) =
@@ -476,7 +476,7 @@ mod tests {
         assert!(from_txt.is_none());
         // An exe with a Start entry is that entry, no second pin; without one, its own pin.
         let (app, own) = from_exe.unwrap();
-        assert_eq!((app.id.as_str(), own), (r"shell:AppsFolder\Crest.Test", None));
+        assert_eq!((app.id.as_str(), own), (r"shell:AppsFolder\Notch.Test", None));
         assert_eq!(own_exe.unwrap().1.unwrap().target, Target::Exe { path: here, aumid: None });
         let pins = serde_json::json!([{ "id": url, "name": "Game", "kind": "link", "path": url }, { "id": away, "name": "Away", "kind": "link", "path": away }]);
         with_saved(&pins.to_string(), || {
@@ -495,7 +495,7 @@ mod tests {
         assert!(parse(r#"{"id":"x"}"#).is_empty());
         let pins = parse(
             r#"[{"id":"C:\\a.exe","name":"A","kind":"exe","path":"C:\\a.exe"},
-                {"id":"crest-pin:1","name":"B","kind":"future","url":"x"},
+                {"id":"notch-pin:1","name":"B","kind":"future","url":"x"},
                 {"id":"C:\\b.lnk","name":"C","kind":"link","path":"C:\\b.lnk"}]"#,
         );
         assert_eq!(pins.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [r"C:\a.exe", r"C:\b.lnk"]);
@@ -576,7 +576,7 @@ mod tests {
             decide(Some("Chrome.Work"), Some((r#""C:\Chrome\chrome.exe" --profile-directory=Work"#, "Work")), false, exe),
             Some(Target::Command { file: exe.into(), params: "--profile-directory=Work".into(), aumid: "Chrome.Work".into() })
         );
-        // Without a display name Windows ignores the command, and so does Crest: the exe pin keeps the window's id.
+        // Without a display name Windows ignores the command, and so does Notch: the exe pin keeps the window's id.
         let stamped = Some(Target::Exe { path: exe.into(), aumid: Some("Chrome.Work".into()) });
         assert_eq!(decide(Some("Chrome.Work"), Some(("chrome.exe --x", "")), false, exe), stamped);
         assert_eq!(decide(Some("Chrome.Work"), None, false, exe), stamped);
@@ -589,7 +589,7 @@ mod tests {
     #[test]
     fn a_command_id_is_the_same_for_any_case() {
         let id = command_id(r#""C:\Chrome\chrome.exe" --profile-directory=Work"#);
-        let hex = id.strip_prefix("crest-pin:").unwrap();
+        let hex = id.strip_prefix("notch-pin:").unwrap();
         assert!(hex.len() == 16 && hex.chars().all(|c| c.is_ascii_hexdigit()));
         assert_eq!(id, command_id(r#""c:\chrome\CHROME.EXE" --PROFILE-DIRECTORY=work"#));
         assert_ne!(id, command_id(r#""C:\Chrome\chrome.exe" --profile-directory=Home"#));
@@ -599,7 +599,7 @@ mod tests {
     fn keep_forgets_the_saved_pins_no_longer_listed() {
         let pins = parse(
             r#"[{"id":"C:\\a.exe","name":"A","kind":"exe","path":"C:\\a.exe"},
-                {"id":"crest-pin:1","name":"B","kind":"command","file":"C:\\b.exe","params":"","aumid":"B"},
+                {"id":"notch-pin:1","name":"B","kind":"command","file":"C:\\b.exe","params":"","aumid":"B"},
                 {"id":"C:\\c.lnk","name":"C","kind":"link","path":"C:\\c.lnk"}]"#,
         );
         let ids = |pins: &[OwnPin]| pins.iter().map(|p| p.id.clone()).collect::<Vec<_>>();

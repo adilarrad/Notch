@@ -17,10 +17,10 @@ export function setAside(key: string, raw: string | null) {
 
 /**
  * Minimal global store. With `persist` the state is mirrored to localStorage (in Tauri the WebView profile persists), and a write
- * another Crest window makes to the same key reaches this one too (storeCore.ts).
+ * another Notch window makes to the same key reaches this one too (storeCore.ts).
  */
 export function createStore<T>(initial: T, options: { persist?: string } = {}): Store<T> {
-  const key = options.persist && `notch:${options.persist}`;
+  const key = options.persist && `io.github.adilarrad.notch:${options.persist}`;
   if (!key) return makeStore(initial, null);
   let storage: Storage | null = null;
   try {

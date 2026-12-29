@@ -14,7 +14,7 @@ import { creditOf, screenOf, setWallpaper, useWallNow, wallShow } from "./store"
 import { THUMBS } from "./thumbs";
 
 /*
- * Wallpapers: Crest's collection or a folder, a click on a picture to set it on every screen or the one chosen in Monitor, the fit
+ * Wallpapers: Notch's collection or a folder, a click on a picture to set it on every screen or the one chosen in Monitor, the fit
  * and the automatic change. A picture of the collection comes from GitHub the first time it is used; Download fetches the rest at
  * once, Remove deletes them. The tool follows the wallpaper while it is open (store.ts followWall).
  */
@@ -32,7 +32,7 @@ export function WallpapersView() {
   const [picked, setPicked] = useState<string | null>(null);
   const screen = screens.some((s) => s.id === picked) ? picked : null;
   // The picture being set, and whether the last change failed (said until the next one).
-  const [pending, setPending] = useState<{ crest?: string; path?: string } | null>(null);
+  const [pending, setPending] = useState<{ notch?: string; path?: string } | null>(null);
   const [failed, setFailed] = useState(false);
   // Which pictures of the collection are on the PC; read again after each download, removal and choice.
   const [present, setPresent] = useState<string[] | null>(null);
@@ -41,11 +41,11 @@ export function WallpapersView() {
 
   useEffect(() => {
     let alive = true;
-    void wallpapers.list("crest", "").then((ids) => alive && setPresent(ids), () => alive && setPresent([]));
+    void wallpapers.list("notch", "").then((ids) => alive && setPresent(ids), () => alive && setPresent([]));
     return () => void (alive = false);
   }, [epoch]);
 
-  const change = (pick: { crest?: string; path?: string } | null, job: () => Promise<unknown>) => {
+  const change = (pick: { notch?: string; path?: string } | null, job: () => Promise<unknown>) => {
     setFailed(false);
     setPending(pick);
     void job()
@@ -55,7 +55,7 @@ export function WallpapersView() {
         reread();
       });
   };
-  const choose = (pick: { crest?: string; path?: string }) => change(pick, () => setWallpaper(pick, screen));
+  const choose = (pick: { notch?: string; path?: string }) => change(pick, () => setWallpaper(pick, screen));
   const current = screenOf(now, screen);
   const label = (i: number) => (screens[i].primary ? t("Hauptbildschirm") : t("Bildschirm {n}", { n: i + 1 }));
   const fits: { value: WallFit; label: string }[] = [
@@ -74,7 +74,7 @@ export function WallpapersView() {
           id="wallpapers-source"
           label={t("Hintergründe")}
           value={cfg.source}
-          options={[{ value: "crest", label: t("Sammlung") }, { value: "folder", label: t("Eigener Ordner") }]}
+          options={[{ value: "notch", label: t("Sammlung") }, { value: "folder", label: t("Eigener Ordner") }]}
           onChange={(source) => setWall({ source })}
         />
         {screens.length > 1 && (
@@ -90,13 +90,13 @@ export function WallpapersView() {
         )}
       </div>
 
-      {cfg.source === "crest" ? (
+      {cfg.source === "notch" ? (
         <>
-          <PackRow present={present} fetching={!!pending?.crest && !!present && !present.includes(pending.crest)} busy={busy} onDone={reread} />
+          <PackRow present={present} fetching={!!pending?.notch && !!present && !present.includes(pending.notch)} busy={busy} onDone={reread} />
           <Grid>
             {GALLERY.map((p, i) => {
               const name = p.author ? t("Foto: {name} auf Unsplash", { name: p.author }) : `${t("Bild {n}", { n: i + 1 })}, ${t("Quelle unbekannt")}`;
-              return <Tile key={p.id} src={THUMBS[p.id]} label={name} current={current?.crest === p.id} disabled={busy} onClick={() => choose({ crest: p.id })} />;
+              return <Tile key={p.id} src={THUMBS[p.id]} label={name} current={current?.notch === p.id} disabled={busy} onClick={() => choose({ notch: p.id })} />;
             })}
           </Grid>
         </>

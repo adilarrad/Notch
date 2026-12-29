@@ -78,9 +78,9 @@ jobs:
         ${{ needs.check.outputs.highlights }}
 
         **Install**
-        - Windows: `Crest_${{ needs.check.outputs.version }}_x64-setup.exe`, or `_arm64-setup.exe` on ARM. Already installed? **Settings → General → Updates**. If SmartScreen warns: **More info → Run anyway**.
-        - Portable: `Crest-${{ needs.check.outputs.version }}-Portable-x64.zip` (or `-arm64.zip`), unzip and run Crest.exe; its data stays in the `data` folder beside it.
-        - Mac: `Crest_${{ needs.check.outputs.version }}_aarch64.dmg` (Apple silicon) or `_x64.dmg` (Intel). Not notarized yet: **System Settings → Privacy & Security → Open Anyway**.
+        - Windows: `Notch_${{ needs.check.outputs.version }}_x64-setup.exe`, or `_arm64-setup.exe` on ARM. Already installed? **Settings → General → Updates**. If SmartScreen warns: **More info → Run anyway**.
+        - Portable: `Notch-${{ needs.check.outputs.version }}-Portable-x64.zip` (or `-arm64.zip`), unzip and run Notch.exe; its data stays in the `data` folder beside it.
+        - Mac: `Notch_${{ needs.check.outputs.version }}_aarch64.dmg` (Apple silicon) or `_x64.dmg` (Intel). Not notarized yet: **System Settings → Privacy & Security → Open Anyway**.
         - `SHA256SUMS` has the checksum of every file.
 
         All changes: [${{ needs.check.outputs.previous }}...v${{ needs.check.outputs.version }}](https://github.com/${{ github.repository }}/compare/${{ needs.check.outputs.previous }}...v${{ needs.check.outputs.version }})
@@ -108,17 +108,17 @@ jobs:
           cd src-tauri
           cargo test --lib
           if ($LASTEXITCODE) { exit 1 }
-      # crest-notify ships in the portable zips (scripts/portable-package.ps1): a missing exe must stop the run before
+      # notch-notify ships in the portable zips (scripts/portable-package.ps1): a missing exe must stop the run before
       # tauri-action publishes anything. Building it for arm64 here also compiles the app's library and every dependency
       # for arm64, so a cross-compile problem stops the run before the x64 release is out.
-      - name: Build crest-notify
+      - name: Build notch-notify
         shell: pwsh
         working-directory: src-tauri
         run: |
           foreach ($target in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc') {
-            cargo build --release --bin crest-notify --target $target
+            cargo build --release --bin notch-notify --target $target
             if ($LASTEXITCODE) { exit 1 }
-            if (-not (Test-Path "target/$target/release/crest-notify.exe")) { Write-Error "target/$target/release/crest-notify.exe is missing"; exit 1 }
+            if (-not (Test-Path "target/$target/release/notch-notify.exe")) { Write-Error "target/$target/release/notch-notify.exe is missing"; exit 1 }
           }
       - name: Installer x64
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
@@ -129,7 +129,7 @@ jobs:
         with:
           args: --target x86_64-pc-windows-msvc
           tagName: v__VERSION__
-          releaseName: Crest v__VERSION__
+          releaseName: Notch v__VERSION__
           releaseDraft: false
           prerelease: true
           releaseBody: ${{ env.RELEASE_BODY }}
@@ -143,7 +143,7 @@ jobs:
         with:
           args: --target aarch64-pc-windows-msvc
           tagName: v__VERSION__
-          releaseName: Crest v__VERSION__
+          releaseName: Notch v__VERSION__
           releaseDraft: false
           prerelease: true
           releaseBody: ${{ env.RELEASE_BODY }}
@@ -162,8 +162,8 @@ jobs:
           gh release download $tag --pattern latest.json --clobber
           if ($LASTEXITCODE) { exit 1 }
           foreach ($build in @(@{ Target = 'x86_64-pc-windows-msvc'; Arch = 'x86_64'; Name = 'x64' }, @{ Target = 'aarch64-pc-windows-msvc'; Arch = 'aarch64'; Name = 'arm64' })) {
-            $zip = "Crest-$env:VERSION-Portable-$($build.Name).zip"
-            ./scripts/portable-package.ps1 -Exe "src-tauri/target/$($build.Target)/release/crest.exe" -Destination $zip
+            $zip = "Notch-$env:VERSION-Portable-$($build.Name).zip"
+            ./scripts/portable-package.ps1 -Exe "src-tauri/target/$($build.Target)/release/notch.exe" -Destination $zip
             npx tauri signer sign $zip
             if ($LASTEXITCODE) { exit 1 }
             gh release upload $tag $zip "$zip.sig" --clobber
@@ -213,7 +213,7 @@ jobs:
         with:
           args: --target aarch64-apple-darwin
           tagName: v__VERSION__
-          releaseName: Crest v__VERSION__
+          releaseName: Notch v__VERSION__
           releaseDraft: false
           prerelease: true
           releaseBody: ${{ env.RELEASE_BODY }}
@@ -226,7 +226,7 @@ jobs:
         with:
           args: --target x86_64-apple-darwin
           tagName: v__VERSION__
-          releaseName: Crest v__VERSION__
+          releaseName: Notch v__VERSION__
           releaseDraft: false
           prerelease: true
           releaseBody: ${{ env.RELEASE_BODY }}
@@ -247,10 +247,10 @@ jobs:
           gh release download "$tag" -R "$GITHUB_REPOSITORY" --pattern '*'
           rm -f SHA256SUMS
           # The release is complete: both installers and zips with their signatures, and all six updater entries.
-          for f in "Crest_${VERSION}_x64-setup.exe" "Crest_${VERSION}_arm64-setup.exe" "Crest-${VERSION}-Portable-x64.zip" "Crest-${VERSION}-Portable-arm64.zip"; do
+          for f in "Notch_${VERSION}_x64-setup.exe" "Notch_${VERSION}_arm64-setup.exe" "Notch-${VERSION}-Portable-x64.zip" "Notch-${VERSION}-Portable-arm64.zip"; do
             if [ ! -s "$f" ] || [ ! -s "$f.sig" ]; then echo "::error::$f or $f.sig is missing from the release"; exit 1; fi
           done
-          for f in "Crest_${VERSION}_aarch64.dmg" "Crest_${VERSION}_x64.dmg"; do
+          for f in "Notch_${VERSION}_aarch64.dmg" "Notch_${VERSION}_x64.dmg"; do
             if [ ! -s "$f" ]; then echo "::error::$f is missing from the release"; exit 1; fi
           done
           for k in windows-x86_64 windows-x86_64-nsis windows-x86_64-portable windows-aarch64 windows-aarch64-nsis windows-aarch64-portable darwin-aarch64 darwin-x86_64; do

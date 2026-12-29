@@ -371,7 +371,7 @@ fn extension(path: &std::path::Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-/// A file's tile colour by kind, from Crest's logo: (text, background).
+/// A file's tile colour by kind, from Notch's logo: (text, background).
 fn tint(ext: &str) -> (&'static str, &'static str) {
     match ext {
         "jpg" | "jpeg" | "png" | "gif" | "webp" | "avif" | "heic" | "heif" | "bmp" | "svg" | "tif" | "tiff" => ("#ffc75f", "rgba(255,199,95,.14)"),
@@ -417,7 +417,7 @@ fn page(share: &Share) -> String {
     format!(
         "<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\
 <meta name=\"theme-color\" content=\"#0b0b0e\" media=\"(prefers-color-scheme: dark)\"><meta name=\"theme-color\" content=\"#f3f3f6\" media=\"(prefers-color-scheme: light)\">\
-<link rel=\"icon\" href=\"data:image/svg+xml,{icon}\"><title>{title} · Crest</title><style>{STYLE}</style></head><body><main>\
+<link rel=\"icon\" href=\"data:image/svg+xml,{icon}\"><title>{title} · Notch</title><style>{STYLE}</style></head><body><main>\
 <header>{LOGO}<div>{from}<h1>{title}</h1><p class=\"total\">{count} · {total}</p></div></header>\
 <div class=\"list\">{rows}</div><p class=\"hint\">{hint}</p><footer>{WIFI}<span>{footer}</span></footer></main></body></html>",
         lang = escape(&text.lang),
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn serves_only_the_shared_files_behind_the_token() {
-        let dir = std::env::temp_dir().join(format!("crest-share-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notch-share-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("nota & 1 è.txt");
         std::fs::write(&file, "ciao").unwrap();

@@ -13,17 +13,17 @@ export interface PluginManifest {
   permissions: { network: string[]; storage: boolean; notices: boolean };
 }
 
-/** The API version a page talks (`crest: 1` in every message). */
+/** The API version a page talks (`io.github.adilarrad.notch: 1` in every message). */
 export const API = 1;
 /** Where the notch webview loads plugin pages from (src-tauri/src/plugins.rs; also frame-src in tauri.conf.json). */
-export const PLUGIN_ORIGIN = "http://crestplugin.localhost";
+export const PLUGIN_ORIGIN = "http://notchplugin.localhost";
 export const pageUrl = (m: PluginManifest) => `${PLUGIN_ORIGIN}/${m.id}/${m.entry}`;
 
 /** Plugins are tools with this prefix in the tool list. */
 export const toolId = (id: string) => `plugin:${id}`;
 export const pluginOf = (tool: string): string | null => (tool.startsWith("plugin:") ? tool.slice(7) : null);
 
-/** Icons a plugin or a crest-notify part may name (the same list as ICONS in src-tauri/src/notify_wire.rs). */
+/** Icons a plugin or a notch-notify part may name (the same list as ICONS in src-tauri/src/notify_wire.rs). */
 export const ICON_NAMES = [
   "puzzle", "star", "heart", "bell", "clock", "timer", "calendar", "cloud", "sun", "moon", "chart", "code", "terminal", "music", "book",
   "quote", "globe", "rocket", "lightning", "check", "warning", "flag", "fire", "coffee", "game", "build", "bug", "branch", "download",
@@ -52,7 +52,7 @@ export type PluginRequest =
   | { type: "notify"; title: string; body?: string }
   | { type: "resize"; w: number; h: number };
 
-/** `ignore`: not a Crest message, or one without an id to answer; `error`: answered with the code. */
+/** `ignore`: not a Notch message, or one without an id to answer; `error`: answered with the code. */
 export type Parsed = { kind: "ignore" } | { kind: "error"; id: ReqId; error: string } | { kind: "ok"; id: ReqId; req: PluginRequest };
 
 const MAX_VALUE = 32 * 1024;
@@ -90,8 +90,8 @@ const SPEC: Record<PluginRequest["type"], Record<string, [Check, boolean]>> = {
 
 /** Checks one message from a plugin page. The caller has already checked it came from that plugin's frame. */
 export function parseRequest(data: unknown): Parsed {
-  if (!isPlain(data) || data.crest !== API) return { kind: "ignore" };
-  const { crest: _api, id, type, ...rest } = data;
+  if (!isPlain(data) || data.notch !== API) return { kind: "ignore" };
+  const { notch: _api, id, type, ...rest } = data;
   const idOk = (typeof id === "number" && Number.isSafeInteger(id) && id >= 0) || (typeof id === "string" && id.length > 0 && id.length <= 64);
   if (!idOk) return { kind: "ignore" };
   if (typeof type !== "string" || !Object.hasOwn(SPEC, type)) return { kind: "error", id, error: "unknown-type" };
@@ -125,5 +125,5 @@ export function allowNotice(times: number[], now: number): boolean {
   return true;
 }
 
-/** Text from a plugin shown in Crest: no control characters or direction overrides. */
+/** Text from a plugin shown in Notch: no control characters or direction overrides. */
 export const plainText = (s: string) => s.replace(/[\p{Cc}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu, " ").replace(/\s+/g, " ").trim();

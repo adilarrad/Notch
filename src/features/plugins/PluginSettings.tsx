@@ -13,9 +13,9 @@ import { cancelInstall, confirmInstall, install, pickPlugin, plugins, refreshPlu
 /** Install errors from Rust (plugins.rs), some with the file name after a colon. */
 const errors: Record<string, string> = {
   "not-found": "Ordner oder Datei nicht gefunden",
-  "no-manifest": "Keine crest-plugin.json gefunden",
-  "manifest-json": "crest-plugin.json ist ungültig",
-  "manifest-size": "crest-plugin.json ist zu groß",
+  "no-manifest": "Keine notch-plugin.json gefunden",
+  "manifest-json": "notch-plugin.json ist ungültig",
+  "manifest-size": "notch-plugin.json ist zu groß",
   id: "Ungültige Plugin-ID",
   name: "Ungültiger Name",
   version: "Ungültige Version (erwartet 1.2.3)",
@@ -108,7 +108,7 @@ export function PluginSettings() {
         ) : (
           <Row icon="add"
             label={list.length ? t("Plugin hinzufügen") : t("Noch kein Plugin")}
-            hint={state.error ? <span className="text-orange">{errorText(state.error)}</span> : t("Ein Ordner oder eine .zip mit crest-plugin.json")}
+            hint={state.error ? <span className="text-orange">{errorText(state.error)}</span> : t("Ein Ordner oder eine .zip mit notch-plugin.json")}
           >
             <div className="flex items-center gap-1.5">
               <Button icon={FolderOpen} disabled={state.phase !== "idle"} onClick={() => void pickPlugin(false)}>{t("Ordner …")}</Button>

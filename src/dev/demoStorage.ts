@@ -21,22 +21,22 @@ if (demo) {
     return { path: `C:\\Users\\demo\\Documents\\${name}`, name, kind, ext, size, addedAt: now - ago * min };
   };
   const seeds: Record<string, unknown> = {
-    "notch:shelf": [
+    "io.github.adilarrad.notch:shelf": [
       file("hero-banner.png", "image", 3_204_000, 2),
       file("Q3-Report.pdf", "document", 1_840_000, 9),
       { type: "text", id: "text-demo", text: "Ship the demo, then write the post.", addedAt: now - 14 * min },
       file("Budget-2027.xlsx", "table", 96_000, 30),
       file("voice-memo.m4a", "audio", 1_010_000, 55),
     ],
-    "notch:note": "Launch checklist\n\n- Check the closed row on a small screen\n- Record the demo video\n- Reply to the beta testers\n\nIdea: a pet that sleeps while the timer runs.",
-    "notch:scratchpad": {
+    "io.github.adilarrad.notch:note": "Launch checklist\n\n- Check the closed row on a small screen\n- Record the demo video\n- Reply to the beta testers\n\nIdea: a pet that sleeps while the timer runs.",
+    "io.github.adilarrad.notch:scratchpad": {
       lang: "typescript",
       texts: {
         typescript: "// A spring for the notch, in a few lines.\nconst open = spring({ stiffness: 420, damping: 30 });\n\nfunction clamp(v: number, lo: number, hi: number) {\n  return Math.min(hi, Math.max(lo, v));\n}\n",
         python: "def fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n",
       },
     },
-    "notch:todo-projects": {
+    "io.github.adilarrad.notch:todo-projects": {
       projects: [{ id: "personal", name: "Personal" }, { id: "work", name: "Launch" }],
       active: "personal",
       tasks: [
@@ -50,7 +50,7 @@ if (demo) {
         task(8, "Fix the closed row on small screens", { projectId: "work", done: true, doneAt: now - 90 * min }),
       ],
     },
-    "notch:water": { log: [{ at: at(0, 8, 10), ml: 500, prev: null }, { at: at(0, 10, 40), ml: 500, prev: at(0, 8, 10) }, { at: now - 30 * min, ml: 300, prev: at(0, 10, 40) }].filter((d) => d.at <= now), lastAt: now - 30 * min },
+    "io.github.adilarrad.notch:water": { log: [{ at: at(0, 8, 10), ml: 500, prev: null }, { at: at(0, 10, 40), ml: 500, prev: at(0, 8, 10) }, { at: now - 30 * min, ml: 300, prev: at(0, 10, 40) }].filter((d) => d.at <= now), lastAt: now - 30 * min },
   };
 
   const mem = new Map<string, string>(Object.entries(seeds).map(([k, v]) => [k, JSON.stringify(v)]));
