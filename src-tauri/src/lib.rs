@@ -88,6 +88,7 @@ mod translate;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod screen_policy;
 pub mod secrets;
+mod google_accounts;
 mod settings_window;
 #[cfg(windows)]
 mod shelf;
@@ -468,6 +469,9 @@ pub fn run() {
             ai::ai_cancel,
             secrets::secret_set,
             secrets::secret_has,
+            google_accounts::google_configured,
+            google_accounts::google_import,
+            google_accounts::google_connect,
             trading::portfolio_fetch,
             trading::portfolio_prices,
             trading::portfolio_coin,

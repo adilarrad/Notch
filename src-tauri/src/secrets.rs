@@ -136,9 +136,30 @@ pub fn secret_has(name: String) -> bool {
     read(&name).is_some()
 }
 
+// Separate native-only namespace: the generic frontend secret commands cannot access these keys.
+fn google_target(name: &str) -> Result<String, String> {
+    if name != "config" && !name.strip_prefix("refresh.").is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+        return Err("google-invalid-key".into());
+    }
+    Ok(format!("{PREFIX}oauth.google.{name}"))
+}
+pub(crate) fn google_read(name: &str) -> Option<String> { read_target(&google_target(name).ok()?) }
+pub(crate) fn google_write(name: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() || value.len() > 2500 { return Err("google-credential-size".into()); }
+    write_target(&google_target(name)?, value).map_err(|_| "google-credential-store".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn google_credentials_are_native_only() {
+        assert!(target_name("oauth.google.config").is_err());
+        assert!(google_target("refresh../bad").is_err());
+        assert!(google_target("config").is_ok());
+        assert!(google_target("refresh.0123456789abcdef0123456789abcdef").is_ok());
+    }
 
     #[test]
     fn targets_use_the_notch_prefix() {
