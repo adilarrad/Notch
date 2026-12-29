@@ -472,6 +472,8 @@ pub fn run() {
             google_accounts::google_configured,
             google_accounts::google_import,
             google_accounts::google_connect,
+            google_accounts::google_refresh,
+            google_accounts::google_disconnect,
             trading::portfolio_fetch,
             trading::portfolio_prices,
             trading::portfolio_coin,

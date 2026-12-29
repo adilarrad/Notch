@@ -96,7 +96,8 @@ struct Profile { sub: String, email: String, email_verified: bool, #[serde(defau
 #[serde(rename_all = "camelCase")]
 pub struct Connected { id: String, subject: String, name: String, email: String, expires_in: u64 }
 #[tauri::command]
-pub async fn google_connect() -> Result<Connected, String> {
+pub async fn google_connect(expected_id: Option<String>) -> Result<Connected, String> {
+    if let Some(id) = &expected_id { refresh_key(id)?; }
     let _guard = Guard::enter()?;
     let c = load_config()?;
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|_| "google-callback-failed")?;
@@ -115,12 +116,83 @@ pub async fn google_connect() -> Result<Connected, String> {
     let profile: Profile = client.get(PROFILE).bearer_auth(&tokens.access_token).send().await.map_err(|_| "google-network")?.error_for_status().map_err(|_| "google-profile")?.json().await.map_err(|_| "google-profile")?;
     if !profile.email_verified || profile.email.is_empty() || profile.email.len() > 254 || profile.sub.is_empty() || profile.sub.len() > 256 || profile.sub.trim() != profile.sub { return Err("google-profile".into()); }
     let id = account_id(&profile.sub);
-    let key = format!("refresh.{id}");
+    if expected_id.as_ref().is_some_and(|expected| expected != &id) { return Err("google-wrong-account".into()); }
+    let key = refresh_key(&id)?;
     let refresh = tokens.refresh_token.filter(|s| !s.is_empty()).or_else(|| crate::secrets::google_read(&key)).ok_or("google-no-refresh-token")?;
     crate::secrets::google_write(&key, &refresh)?;
     // Access token discarded; future provider operations refresh and enforce scopes natively.
     Ok(Connected { id, subject: profile.sub, name: profile.name, email: profile.email, expires_in: tokens.expires_in.min(3600) })
 }
+
+fn refresh_key(id: &str) -> Result<String, String> {
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err("google-invalid-account".into());
+    }
+    Ok(format!("refresh.{id}"))
+}
+fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(25)).build().map_err(|_| "google-network".into())
+}
+#[derive(Deserialize)]
+struct OAuthError { error: String }
+
+// Always validate the provider identity before reporting an active session.
+// Access tokens never cross the native boundary or enter localStorage.
+#[tauri::command]
+pub async fn google_refresh(id: String) -> Result<Connected, String> {
+    let _guard = Guard::enter()?;
+    let key = refresh_key(&id)?;
+    let refresh = crate::secrets::google_read(&key).ok_or("google-reauth-required")?;
+    let c = load_config()?;
+    let client = http_client()?;
+    let mut form = Url::parse(TOKEN).map_err(|_| "google-auth-failed")?;
+    form.query_pairs_mut().extend_pairs([
+        ("client_id", c.client_id.as_str()), ("client_secret", c.client_secret.as_str()),
+        ("refresh_token", refresh.as_str()), ("grant_type", "refresh_token"),
+    ]);
+    let response = client.post(TOKEN).header("Content-Type", "application/x-www-form-urlencoded")
+        .body(form.query().unwrap_or("").to_owned()).send().await.map_err(|_| "google-network")?;
+    if !response.status().is_success() {
+        let invalid = response.json::<OAuthError>().await.ok().is_some_and(|e| e.error == "invalid_grant");
+        return Err(if invalid { "google-reauth-required" } else { "google-token-exchange" }.into());
+    }
+    let tokens: TokenResponse = response.json().await.map_err(|_| "google-token-exchange")?;
+    if !tokens.token_type.eq_ignore_ascii_case("bearer") || tokens.access_token.is_empty() || tokens.expires_in == 0 {
+        return Err("google-token-exchange".into());
+    }
+    let profile: Profile = client.get(PROFILE).bearer_auth(&tokens.access_token).send().await
+        .map_err(|_| "google-network")?.error_for_status().map_err(|_| "google-profile")?
+        .json().await.map_err(|_| "google-profile")?;
+    if !profile.email_verified || profile.email.is_empty() || profile.email.len() > 254 || profile.sub.is_empty()
+        || profile.sub.len() > 256 || profile.sub.trim() != profile.sub || account_id(&profile.sub) != id {
+        return Err("google-wrong-account".into());
+    }
+    if let Some(rotated) = tokens.refresh_token.filter(|s| !s.is_empty()) {
+        crate::secrets::google_write(&key, &rotated)?;
+    }
+    Ok(Connected { id, subject: profile.sub, name: profile.name, email: profile.email, expires_in: tokens.expires_in.min(3600) })
+}
+
+// If remote revocation fails, keep the credential and metadata so the user can retry.
+#[tauri::command]
+pub async fn google_disconnect(id: String) -> Result<(), String> {
+    let _guard = Guard::enter()?;
+    let key = refresh_key(&id)?;
+    let refresh = crate::secrets::google_read(&key).ok_or("google-no-stored-credential")?;
+    let mut form = Url::parse("https://oauth2.googleapis.com/revoke").map_err(|_| "google-auth-failed")?;
+    form.query_pairs_mut().append_pair("token", &refresh);
+    let response = http_client()?.post("https://oauth2.googleapis.com/revoke")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(form.query().unwrap_or("").to_owned()).send().await.map_err(|_| "google-network")?;
+    if !response.status().is_success() {
+        // Google's invalid_token response means the token is already invalid.
+        let invalid = response.status().as_u16() == 400 && response.json::<OAuthError>().await.ok().is_some_and(|e| e.error == "invalid_token");
+        if !invalid { return Err("google-revoke-failed".into()); }
+    }
+    crate::secrets::google_delete(&key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +208,6 @@ mod tests {
         assert!(config(r#"{"web":{"client_id":"x.apps.googleusercontent.com","client_secret":"x"}}"#).is_err());
         assert!(config(r#"{"installed":{"client_id":"x.apps.googleusercontent.com","client_secret":"x","token_uri":"https://example.invalid"}}"#).is_ok());
     }
+    #[test] fn refresh_keys_are_account_bound() { assert!(refresh_key("../config").is_err()); assert!(refresh_key("ABC").is_err()); assert_ne!(refresh_key(&account_id("a")).unwrap(), refresh_key(&account_id("b")).unwrap()); }
     #[test] fn stable_ids_are_distinct() { assert_eq!(account_id("abc").len(), 32); assert_ne!(account_id("abc"), account_id("def")); }
 }

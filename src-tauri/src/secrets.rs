@@ -149,6 +149,23 @@ pub(crate) fn google_write(name: &str, value: &str) -> Result<(), String> {
     write_target(&google_target(name)?, value).map_err(|_| "google-credential-store".into())
 }
 
+// Native-only deletion. Report failure rather than silently removing account metadata.
+pub(crate) fn google_delete(name: &str) -> Result<(), String> {
+    if !name.starts_with("refresh.") { return Err("google-invalid-key".into()); }
+    let target = google_target(name)?;
+    #[cfg(windows)]
+    {
+        let target = HSTRING::from(target);
+        unsafe { CredDeleteW(&target, CRED_TYPE_GENERIC, None) }.map_err(|_| "google-credential-store".to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        delete_target(&target);
+        if read_target(&target).is_some() { return Err("google-credential-store".into()); }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
