@@ -44,7 +44,7 @@ import { monitor, monitorMetrics, monitors, notchBusy, sharedSpan } from "./moni
 import { useMirror } from "./mirror";
 import { ROW, rowRoom, surfaceWidth } from "./row/layout";
 import { fontEpoch, measureText } from "./row/measure";
-import { adaptivePanelSize, limits, sizeFor, toPageCss } from "../features/window/panelSize";
+import { limits, sizeFor, toPageCss } from "../features/window/panelSize";
 import { HeaderButton, ToolScope, activeTool, headerSlot } from "./header";
 import { sizeExtra, sizeOverride } from "./size";
 import { NotchShape, ShapeHeight } from "./NotchShape";
@@ -457,10 +457,10 @@ export function Notch() {
     detachedRoom >= Math.min(requestedSize.h, 150);
   const detachedOpen = detachedMode && status === "open";
   const size = floating
-    ? adaptivePanelSize(own, requestedSize.w, {
-        w: floating.capacity.w,
-        h: detachedOpen ? detachedRoom : floating.capacity.h,
-      })
+    ? {
+        w: Math.min(requestedSize.w, floating.capacity.w),
+        h: Math.min(requestedSize.h, detachedOpen ? detachedRoom : floating.capacity.h),
+      }
     : requestedSize;
   // Open, a bridged capsule hangs from the edge like the notch; a floating one opens from its top, moved up as far as the panel needs (a notice card the same, so it stays in the window).
   // The line's distance from the edge is a place on the screen, saved at 100 % like display.y.

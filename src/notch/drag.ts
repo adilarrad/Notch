@@ -11,7 +11,6 @@ import {
 import { capsuleY, snapCapsule, windowYFor } from "./capsule";
 import {
   across,
-  DASHBOARD_GAP,
   alongOf,
   anchorAt,
   edgeLine,
@@ -117,9 +116,8 @@ export function floatingLayout(
     ax < 1 ? (width - fixedX) / (1 - ax) : Infinity
   );
 
-  // A bottom-anchored window reserves the dashboard AND the persistent pill.
   const maxH = Math.min(
-    PANEL_MAX.h + (ay === 1 ? h + DASHBOARD_GAP : 0),
+    PANEL_MAX.h,
     ay > 0 ? fixedY / ay : Infinity,
     ay < 1 ? (height - fixedY) / (1 - ay) : Infinity
   );
@@ -282,12 +280,10 @@ export function useDragToMove(status: NotchStatus, _shape: () => { w: number; h:
     if (e.button !== 0) return;
     const target = e.target as Element;
     if (target.closest("button, input, textarea, a, [role=slider], [data-no-drag]")) return;
+    // When open only via the header, otherwise lists and sliders would drag too.
+    if (status === "open" && !target.closest("[data-drag-handle]")) return;
+
     const capsule = effectiveIdleStyle(saved.idleStyle) === "capsule";
-    // A floating pill moves only by a deliberate Alt+drag while not open.
-    // Other idle styles keep the upstream header-drag behavior.
-    if (capsule) {
-      if (status === "open" || !e.altKey) return;
-    } else if (status === "open" && !target.closest("[data-drag-handle]")) return;
     reloadMonitor();
     const { pointerId: id, screenX: x, screenY: sy } = e;
     const from = { offset, y, dock };
