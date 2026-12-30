@@ -11,8 +11,12 @@ import { fetchCalendar, openMeetingLink, type CalendarData, type CalendarEvent }
 import { settings } from "../../settings/store";
 import { dueEvent, nextChange, nextEvent } from "./model";
 
-/** Rust caches for ten minutes; the poll asks a little more often so a change shows within a quarter hour. */
+/** Legacy ICS/CalDAV retains its normal cache; Google is checked more often. */
 const POLL_MS = 12 * 60_000;
+const GOOGLE_ACTIVE_MS = 10_000;
+const GOOGLE_BACKGROUND_MS = 60_000;
+let activeViewers = 0;
+let lastAttemptFinished = 0;
 const RETRY_MS = 60_000;
 const MAX_RETRIES = 3;
 
@@ -110,6 +114,7 @@ export function refreshCalendar(force = false): Promise<void> {
     }
   }).finally(() => {
     inFlight = null;
+    lastAttemptFinished = Date.now();
     calendar.set(c => ({ ...c, loading: false }));
     planRetry();
   });
@@ -153,6 +158,18 @@ function schedule() {
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastSources = "";
+let timerPeriod = 0;
+function pollPeriod() {
+  return isNative && googleCalendarAccounts().length ? (activeViewers > 0 ? GOOGLE_ACTIVE_MS : GOOGLE_BACKGROUND_MS) : POLL_MS;
+}
+function pollIfDue() {
+  // Never queue periodic work behind an in-flight fetch or bypass retry backoff.
+  if (inFlight || retryTimer !== undefined || !calendarSourcesPresent()) return;
+  const state = calendar.get();
+  const failed = (state.error && transient(state.error)) || state.data?.sources.some(s => s.error && transient(s.error));
+  const delay = failed ? Math.max(pollPeriod(), RETRY_MS * 2 ** Math.min(retryCount, MAX_RETRIES)) : pollPeriod();
+  if (Date.now() - lastAttemptFinished >= delay) void refreshCalendar();
+}
 function apply() {
   const s = settings.get();
   const key = JSON.stringify([s.calendar.sources, googleCalendarAccounts().map(a => [a.id,a.email,a.name,a.color])]);
@@ -169,11 +186,17 @@ function apply() {
   if (!wanted) {
     if (timer) clearInterval(timer);
     timer = null;
+    timerPeriod = 0;
     clearRetry();
-  } else if (!timer) {
-    const { data, loading } = calendar.get();
-    if (!loading && (!data || Date.now() - data.fetchedAt >= POLL_MS)) void refreshCalendar();
-    timer = setInterval(() => { retryCount = 0; void refreshCalendar(); }, POLL_MS);
+  } else {
+    const period = pollPeriod();
+    if (!timer || timerPeriod !== period) {
+      if (timer) clearInterval(timer);
+      timerPeriod = period;
+      // Check at short intervals, but measure the actual delay from completion.
+      timer = setInterval(pollIfDue, Math.min(period, 5_000));
+      pollIfDue();
+    }
   }
   schedule();
 }
@@ -189,10 +212,21 @@ export function startCalendar() {
   calendar.subscribe(schedule);
 }
 
-/** For the tool: refreshes on open when the data is older than five minutes. */
+/** Active Calendar views get a faster poll, without forcing legacy source refreshes. */
 export function useCalendarViewer() {
   useEffect(() => {
-    const { data, loading } = calendar.get();
-    if (!loading && calendarSourcesPresent() && (!data || Date.now() - data.fetchedAt >= 5 * 60_000)) void refreshCalendar();
+    if (!isNotchWindow) {
+      if (calendarSourcesPresent()) void refreshCalendar();
+      return;
+    }
+    activeViewers++;
+    apply();
+    if (!inFlight && calendarSourcesPresent() && Date.now() - lastAttemptFinished >= (googleCalendarAccounts().length ? GOOGLE_ACTIVE_MS : 5 * 60_000)) {
+      void refreshCalendar();
+    }
+    return () => {
+      activeViewers = Math.max(0, activeViewers - 1);
+      apply();
+    };
   }, []);
 }
