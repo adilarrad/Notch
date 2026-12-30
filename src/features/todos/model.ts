@@ -2,6 +2,7 @@
 import { advanced, nextOccurrence, PRIORITIES, type Advanced } from "./advanced.ts";
 import { firstAlert, normalizeReminder, type ReminderMeta } from "./reminder.ts";
 import { nextReminderOccurrence } from "./recurrence.ts";
+import { restoreHistory, type ReminderHistoryEntry } from "./history.ts";
 export const TASK_COLORS = ["red", "orange", "yellow", "green", "blue"] as const;
 export type TaskColor = (typeof TASK_COLORS)[number];
 export interface Project { id: string; name: string }
@@ -19,7 +20,7 @@ export interface Task {
   advanced?: Advanced;
   reminder?: ReminderMeta;
 }
-export interface TodoState { projects: Project[]; active: string; tasks: Task[] }
+export interface TodoState { projects: Project[]; active: string; tasks: Task[]; history?: ReminderHistoryEntry[] }
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -48,10 +49,12 @@ export function migrate(saved: unknown, legacy: unknown, now: number): TodoState
     const ids = new Set(projects.map((p) => p.id));
     const tasks = (Array.isArray(saved.tasks) ? saved.tasks : []).map((t, i) => task(t, projects[0].id, i, now)).filter((t): t is Task => !!t).map((t) => (ids.has(t.projectId) ? t : { ...t, projectId: projects[0].id }));
     const active = typeof saved.active === "string" && ids.has(saved.active) ? saved.active : projects[0].id;
-    return { projects, active, tasks };
+    const history = restoreHistory(saved.history, tasks);
+    return { projects, active, tasks, ...(history ? { history } : {}) };
   }
   const tasks = (Array.isArray(legacy) ? legacy : []).map((t, i) => task(t, DEFAULT_PROJECT.id, i, now)).filter((t): t is Task => !!t);
-  return { projects: [DEFAULT_PROJECT], active: DEFAULT_PROJECT.id, tasks };
+  const history = restoreHistory(undefined, tasks);
+  return { projects: [DEFAULT_PROJECT], active: DEFAULT_PROJECT.id, tasks, ...(history ? { history } : {}) };
 }
 /** Keep starred tasks first, then priority, then the original due/newest ordering. */
 export function sortTasks(tasks: Task[]): Task[] {

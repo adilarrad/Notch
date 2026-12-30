@@ -1,12 +1,13 @@
 import { createStore } from "../../lib/store";
 import { alarmRinging, playAlarm } from "../../lib/sound";
 import { settings } from "../../settings/store";
-import { DEFAULT_PROJECT, completeNextTask, completeTask, makeReminder, migrate, type Task, type TodoState } from "./model";
+import { DEFAULT_PROJECT, nextTask, completeTask, makeReminder, migrate, type Task, type TodoState } from "./model";
 import { firstAlert, nextAdvance, reminderSnooze, normalizeReminder, type ReminderMeta } from "./reminder";
 import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence";
 import { advanced, type Advanced } from "./advanced";
 import { dueReminders, nextAlert, wait } from "./schedule";
 import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline } from "./recovery";
+import { recordCompletion } from "./history";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
 function readRaw(key: string): unknown {
@@ -18,7 +19,14 @@ todos.set((s) => migrate(hadState ? s : null, hadState ? null : readRaw(LEGACY_K
 export const dueTasks = createStore<Task[]>([]);
 const patchTask = (id: string, p: Partial<Task> | ((t: Task) => Partial<Task>)) =>
   todos.set((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...(typeof p === "function" ? p(t) : p) } : t)) }));
+function completeInState(s: TodoState, id: string, now: number): TodoState {
+  const task = s.tasks.find(t => t.id === id);
+  if (!task || task.done) return s;
+  const history = recordCompletion(s.history, task, now);
+  return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
+}
 export const todoActions = {
+  clearReminderHistory: () => todos.set(s=>({...s,history:[]})),
   add(text: string, due: number | null = null) {
     const now = Date.now();
     todos.set((s) => ({ ...s, tasks: [{ id: crypto.randomUUID(), projectId: s.active, text, done: false, starred: false, color: null, due, alertAt: due, createdAt: now, doneAt: null }, ...s.tasks] }));
@@ -55,9 +63,15 @@ export const todoActions = {
     if (!text.trim() || (due !== null && !Number.isFinite(due))) return;
     patchTask(id, (t) => ({ text: text.trim(), advanced: { ...advanced(a), ...(due === null ? { repeat: "none" as const } : {}) }, due, alertAt: t.done ? null : t.due === due ? t.alertAt : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null || a.repeat !== "none" ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}) }));
   },
-  toggleDone: (id: string) => patchTask(id, (t) => t.done ? { done: false, doneAt: null, alertAt: t.due !== null && t.due > Date.now() ? firstAlert(t.due, t.reminder, Date.now()) : null } : completeTask(t, Date.now())),
-  done: (id: string) => patchTask(id, (t) => completeTask(t, Date.now())),
-  doneNext: () => todos.set((s) => { const tasks = completeNextTask(s.tasks, s.active, Date.now()); return tasks === s.tasks ? s : { ...s, tasks }; }),
+  toggleDone: (id: string) => todos.set(s=>{
+    const t=s.tasks.find(t=>t.id===id);
+    if(!t) return s;
+    const now=Date.now();
+    if(!t.done) return completeInState(s,id,now);
+    return {...s,tasks:s.tasks.map(x=>x.id===id?{...x,done:false,doneAt:null,alertAt:x.due!==null&&x.due>now?firstAlert(x.due,x.reminder,now):null}:x)};
+  }),
+  done: (id: string) => todos.set(s=>completeInState(s,id,Date.now())),
+  doneNext: () => todos.set(s=>{const next=nextTask(s.tasks,s.active);return next?completeInState(s,next.id,Date.now()):s;}),
   snooze: (id: string, minutes?: number) => patchTask(id, t => t.done ? {} : { alertAt: reminderSnooze(t.due, t.alertAt, Date.now(), minutes ?? t.reminder?.snoozeMinutes ?? 10) }),
   acknowledgeAdvance: (id: string) => patchTask(id, t => {
     const next = nextAdvance(t.due, t.alertAt, t.reminder, Date.now());
@@ -66,7 +80,7 @@ export const todoActions = {
   clearDone: (projectId: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => !(t.projectId === projectId && t.done)) })),
   addProject(name: string) { const id = crypto.randomUUID(); todos.set((s) => ({ ...s, projects: [...s.projects, { id, name }], active: id })); },
   renameProject: (id: string, name: string) => todos.set((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, name } : p)) })),
-  removeProject: (id: string) => todos.set((s) => { if (s.projects.length <= 1) return s; const projects = s.projects.filter((p) => p.id !== id); return { projects, active: s.active === id ? projects[0].id : s.active, tasks: s.tasks.filter((t) => t.projectId !== id) }; }),
+  removeProject: (id: string) => todos.set((s) => { if (s.projects.length <= 1) return s; const projects = s.projects.filter((p) => p.id !== id); return { ...s, projects, active: s.active === id ? projects[0].id : s.active, tasks: s.tasks.filter((t) => t.projectId !== id) }; }),
   setActive: (id: string) => todos.set((s) => ({ ...s, active: id })),
 };
 // One scheduler. Outstanding alerts remain on the task; the separate delivery ledger
