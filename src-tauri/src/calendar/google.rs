@@ -12,7 +12,7 @@ const MAX_EVENTS: usize = 5000;
 struct Page<T> { #[serde(default)] items: Vec<T>, next_page_token: Option<String> }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct GoogleCalendar { id: String, #[serde(default)] summary: String, summary_override: Option<String>, background_color: Option<String>, access_role: Option<String> }
+struct GoogleCalendar { id: String, #[serde(default)] summary: String, summary_override: Option<String>, background_color: Option<String>, access_role: Option<String>, time_zone: Option<String> }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Moment { date_time: Option<String>, date: Option<String> }
@@ -226,4 +226,55 @@ pub async fn google_calendar_editable_list(id: String, calendar_id: String) -> R
         if next.is_none() { return Ok(result); }
     }
     Err("too-large".into())
+}
+
+
+// Availability returns only time ranges, never event titles or credentials.
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+struct BusyEvent { id:String, start:Option<Moment>, end:Option<Moment>, status:Option<String>, transparency:Option<String> }
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct Availability { busy:Vec<(i64,i64)>, incomplete:bool }
+async fn availability(id:&str, start:&str,end:&str,exclude_calendar:Option<&str>,exclude_event:Option<&str>)->Result<Availability,String>{
+    let from=start.parse::<Timestamp>().map_err(|_| "google-calendar-invalid-event")?;
+    let to=end.parse::<Timestamp>().map_err(|_| "google-calendar-invalid-event")?;
+    let lo=from.as_millisecond(); let hi=to.as_millisecond();
+    if hi<=lo || hi-lo>8*86400000 {return Err("google-calendar-invalid-range".into());}
+    let _guard=Guard::enter()?; let (client,access)=calendar_access(id).await?;
+    let mut result=Availability{busy:Vec::new(),incomplete:false};
+    let mut next:Option<String>=None; let mut calendars=Vec::new();
+    for _ in 0..10 {
+        let mut url=base()?.join("users/me/calendarList").map_err(|_| "failed")?;
+        url.query_pairs_mut().append_pair("maxResults","100").append_pair("showHidden","true");
+        if let Some(t)=&next {url.query_pairs_mut().append_pair("pageToken",t);}
+        let p=page::<GoogleCalendar>(&client,&access,url).await?; calendars.extend(p.items); next=p.next_page_token;
+        if next.is_none() || calendars.len()>MAX_CALENDARS {break;}
+    }
+    if next.is_some() || calendars.len()>MAX_CALENDARS {result.incomplete=true;}
+    if calendars.is_empty(){result.incomplete=true;}
+    for cal in calendars.into_iter().take(MAX_CALENDARS){
+        if !matches!(cal.access_role.as_deref(),Some("owner"|"writer"|"reader")){result.incomplete=true;continue;}
+        let zone=match cal.time_zone.as_deref().and_then(|z|TimeZone::get(z).ok()){Some(z)=>z,None=>{result.incomplete=true;TimeZone::system()}};
+        let mut token:Option<String>=None;
+        for _ in 0..20 {
+            let mut url=event_url(&cal.id,None)?;
+            url.query_pairs_mut().append_pair("timeMin",start).append_pair("timeMax",end).append_pair("singleEvents","true").append_pair("showDeleted","false").append_pair("maxResults","250").append_pair("fields","nextPageToken,items(id,start,end,status,transparency)");
+            if let Some(t)=&token{url.query_pairs_mut().append_pair("pageToken",t);}
+            let p=match page::<BusyEvent>(&client,&access,url).await{Ok(p)=>p,Err(_)=>{result.incomplete=true;break;}};
+            for e in p.items {
+                if e.status.as_deref()==Some("cancelled") || e.transparency.as_deref()==Some("transparent") || (exclude_calendar==Some(cal.id.as_str()) && exclude_event==Some(e.id.as_str())){continue;}
+                let times=e.start.as_ref().and_then(|s|event_time(s,&zone)).zip(e.end.as_ref().and_then(|s|event_time(s,&zone)));
+                if let Some(((a,_),(b,_)))=times {if a<b && a<hi && b>lo {result.busy.push((a.max(lo),b.min(hi)));}} else {result.incomplete=true;}
+                if result.busy.len()>MAX_EVENTS {return Err("too-large".into());}
+            }
+            token=p.next_page_token; if token.is_none(){break;}
+        }
+        if token.is_some(){result.incomplete=true;}
+    }
+    result.busy.sort_unstable(); Ok(result)
+}
+#[tauri::command]
+pub async fn google_calendar_availability(id:String,start:String,end:String,exclude_calendar:Option<String>,exclude_event:Option<String>)->Result<Availability,String>{
+    tokio::time::timeout(std::time::Duration::from_secs(90),availability(&id,&start,&end,exclude_calendar.as_deref(),exclude_event.as_deref())).await.map_err(|_| "offline".to_string())?
 }
