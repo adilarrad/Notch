@@ -15,7 +15,9 @@ export function AdvancedTodosView() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [priority, setPriority] = useState("all");
-  const [dueFilter, setDueFilter] = useState("all");
+  const [repeatFilter, setRepeatFilter] = useState("all");
+  const [starFilter, setStarFilter] = useState("all");
+  const [filterType, setFilterType] = useState("status");
   const [order, setOrder] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -26,39 +28,46 @@ export function AdvancedTodosView() {
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
   const task = tasks.find((t) => t.id === selected);
   const currentProject = projects.some((p) => p.id === project) ? project : active;
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const weekEnd = new Date(today);
-  weekEnd.setDate(weekEnd.getDate() + 7);
   const scoped = tasks.filter((t) => project === "*" || t.projectId === currentProject);
   const completed = scoped.filter((t) => t.done).length;
   const filtered = sortTasks(scoped.filter((t) => {
     const a = advanced(t.advanced);
-    return (dueFilter === "all" || (dueFilter === "none" && t.due === null) || (t.due !== null && ((dueFilter === "today" && t.due >= today.getTime() && t.due < tomorrow.getTime()) || (dueFilter === "week" && t.due >= today.getTime() && t.due < weekEnd.getTime())))) && (priority === "all" || a.priority === priority) &&
-      (status === "all" || (status === "open" && !t.done) || (status === "pending" && taskProgress(t) === "pending") || (status === "in-progress" && taskProgress(t) === "in-progress") || (status === "done" && t.done) || (status === "overdue" && !t.done && t.due !== null && t.due <= now) || (status === "recurring" && (a.repeat !== "none" || !!t.reminder?.recurrence)) || (status === "starred" && t.starred)) &&
+    const repeating = !!repeatLabel(t);
+    return (priority === "all" || a.priority === priority) &&
+      (status === "all" || taskProgress(t) === status) &&
+      (repeatFilter === "all" || (repeatFilter === "repeating" ? repeating : !repeating)) &&
+      (starFilter === "all" || t.starred) &&
       `${t.text}\n${a.description}\n${a.subtasks.map((s) => s.text).join("\n")}`.toLowerCase().includes(query.trim().toLowerCase());
   }));
   if (order === "title") filtered.sort((a, b) => a.text.localeCompare(b.text));
   if (order === "newest") filtered.sort((a, b) => b.createdAt - a.createdAt);
   if (order === "due") filtered.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || 0);
+  const filterGroups = [
+    { id: "status", label: "Status", value: status, set: setStatus, options: [["all", "All"], ["pending", "Pending"], ["in-progress", "In progress"], ["completed", "Completed"]] },
+    { id: "priority", label: "Priority", value: priority, set: setPriority, options: [["all", "All"], ...PRIORITIES.map(p => [p, p[0].toUpperCase() + p.slice(1)])] },
+    { id: "repeat", label: "Repeat", value: repeatFilter, set: setRepeatFilter, options: [["all", "All"], ["repeating", "Repeating"], ["non-repeating", "Non-repeating"]] },
+    { id: "starred", label: "Starred", value: starFilter, set: setStarFilter, options: [["all", "All"], ["starred", "Starred only"]] },
+    { id: "sort", label: "Sort", value: order, set: setOrder, options: [["default", "Default order"], ["title", "Name"], ["newest", "Newest"], ["due", "Deadline"]] },
+  ];
+  const group = filterGroups.find(g => g.id === filterType) ?? filterGroups[0];
+  const activeFilters = filterGroups.filter(g => g.value !== g.options[0][0]);
+  const resetFilters = () => { for (const g of filterGroups) g.set(g.options[0][0]); };
   if (task) return <TaskEditor key={task.id} task={task} back={() => setSelected(null)} />;
   return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => setQuery(e.target.value)} />
-      <select aria-label={translate("Status")} className={field} value={status} onChange={(e) => setStatus(e.target.value)}>{["all", "open", "pending", "in-progress", "done", "overdue", "recurring", "starred"].map((s) => <option key={s} value={s}>{s === "all" ? "All statuses" : s === "in-progress" ? "In progress" : s === "done" ? "Completed" : s}</option>)}</select>
-      <select aria-label="Priority" className={field} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="all">All priorities</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select>
+      <Button onClick={() => { setManageProjects(v => !v); setProjectConfirm(null); setProjectName(""); }}>Projects</Button>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1">
-      <select aria-label="Due date filter" className={field} value={dueFilter} onChange={(e) => setDueFilter(e.target.value)}><option value="all">Any date</option><option value="today">{translate("Heute")}</option><option value="week">Next 7 days</option><option value="none">No due date</option></select>
-      <select aria-label="Sort tasks" className={field} value={order} onChange={(e) => setOrder(e.target.value)}><option value="default">Default order</option><option value="title">{translate("Titel")}</option><option value="newest">Newest</option><option value="due">Due date</option></select>
-      <button type="button" className={field} onClick={() => { setQuery(""); setStatus("all"); setPriority("all"); setDueFilter("all"); setOrder("default"); }}>Reset filters</button>
+      <span className={label}>Filters</span>
+      <select aria-label="Filter type" className={field} value={filterType} onChange={e => setFilterType(e.target.value)}>{filterGroups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
+      <select aria-label={`${group.label} filter`} className={field} value={group.value} onChange={e => group.set(e.target.value)}>{group.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>
+      {activeFilters.length > 0 && <button type="button" className={field} onClick={resetFilters}>Reset</button>}
       <span role="status" className={`${label} ms-auto tabular-nums`}>{completed}/{scoped.length} done · {filtered.length} shown</span>
     </div>
-    <div className="flex shrink-0 flex-wrap items-center gap-1">
-      <Button onClick={() => { setManageProjects(v => !v); setProjectConfirm(null); setProjectName(""); }}>Projects</Button>
+    {activeFilters.length > 0 && <div className="flex shrink-0 flex-wrap gap-1">{activeFilters.map(g => <button type="button" key={g.id} className={field} aria-label={`Clear ${g.label} filter`} onClick={() => g.set(g.options[0][0])}>{g.label}: {g.options.find(([v]) => v === g.value)?.[1]} ×</button>)}</div>}
+    <div className="flex shrink-0 flex-wrap items-center gap-1 empty:hidden">
       {project !== "*" && completed > 0 && <Button onClick={() => setProjectConfirm(v => v === "clear" ? null : "clear")}>Clear completed</Button>}
     </div>
     {manageProjects && <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-[8px] bg-fill-1 p-1">
@@ -72,7 +81,7 @@ export function AdvancedTodosView() {
       <Button onClick={() => { if (projectConfirm === "delete") { todoActions.removeProject(currentProject); setProject(todos.get().active); } else todoActions.clearDone(currentProject); setProjectConfirm(null); }}>Confirm</Button>
       <Button onClick={() => setProjectConfirm(null)}>Cancel</Button>
     </div>}
-    <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); setStatus("all"); setPriority("all"); setDueFilter("all"); }}>
+    <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); resetFilters(); }}>
       <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
