@@ -163,3 +163,26 @@ mod write_tests {
     #[test] fn draft_checks_order_and_exclusive_all_day_end(){ let mut d=EventDraft{summary:"Test".into(),description:String::new(),location:String::new(),start:"2026-12-30".into(),end:"2026-12-31".into(),all_day:true}; assert_eq!(draft_body(&d).unwrap()["start"]["date"],"2026-12-30"); d.end=d.start.clone(); assert!(draft_body(&d).is_err()); }
     #[test] fn write_paths_are_encoded(){ assert!(event_url("a/b",Some("x/y")).unwrap().path().contains("a%2Fb/events/x%2Fy")); assert!(event_url("..",None).is_err()); }
 }
+
+// List editable single events in the same time window as the agenda. Provider IDs stay separate from display hashes.
+#[tauri::command]
+pub async fn google_calendar_editable_list(id: String, calendar_id: String) -> Result<Vec<EditableEvent>, String> {
+    let _guard = Guard::enter()?;
+    let (client, access) = calendar_write_access(&id).await?;
+    writable(&client, &access, &calendar_id).await?;
+    let (from, to) = window(&TimeZone::system());
+    let mut result = Vec::new();
+    let mut next: Option<String> = None;
+    for _ in 0..20 {
+        let mut url = event_url(&calendar_id, None)?;
+        url.query_pairs_mut().append_pair("timeMin", &from.to_string()).append_pair("timeMax", &to.to_string())
+            .append_pair("singleEvents", "true").append_pair("showDeleted", "false").append_pair("orderBy", "startTime").append_pair("maxResults", "250");
+        if let Some(token) = &next { url.query_pairs_mut().append_pair("pageToken", token); }
+        let page = page::<EditableEvent>(&client, &access, url).await?;
+        result.extend(page.items.into_iter().filter(|e| editable(e, &e.etag).is_ok()));
+        if result.len() > MAX_EVENTS { return Err("too-large".into()); }
+        next = page.next_page_token;
+        if next.is_none() { return Ok(result); }
+    }
+    Err("too-large".into())
+}
