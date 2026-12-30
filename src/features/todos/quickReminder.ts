@@ -21,6 +21,12 @@ export function parseQuickReminder(raw: string, now: number): QuickReminder | nu
     if (unit.startsWith('d') || unit.startsWith('w')) {const d=new Date(now); d.setDate(d.getDate()+n*(unit.startsWith('w')?7:1)); d.setSeconds(0,0); return result(relative[1],d.getTime());}
     return result(relative[1],Math.ceil((now+n*(unit.startsWith('h')?3600000:60000))/60000)*60000);
   }
+  const minuteRepeat = /^(.+?)\s+every\s+(?:(\d+)\s+)?(?:minutes?|mins?)$/i.exec(s);
+  if (minuteRepeat) {
+    const interval = Number(minuteRepeat[2] ?? 1);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 365) return null;
+    return result(minuteRepeat[1], Math.ceil(now / 60000) * 60000 + interval * 60000, 'minutely', interval);
+  }
   const recurring = new RegExp('^(.+?)\\s+every\\s+(?:(\\d+)\\s+)?(days?|weeks?|months?|years?)\\s+at\\s+'+clock+'$','i').exec(s);
   if (recurring) {
     const interval=Number(recurring[2]??1); if(interval<1||interval>365)return null;

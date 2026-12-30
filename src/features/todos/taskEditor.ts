@@ -22,7 +22,7 @@ export function taskRepeat(task: Task): { unit: RecurrenceUnit | "none"; interva
 export function repeatLabel(task: Task): string {
   const {unit,interval} = taskRepeat(task);
   if (unit === "none") return "";
-  const noun = {daily:"day",weekly:"week",monthly:"month",yearly:"year"}[unit];
+  const noun = {minutely:"minute",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[unit];
   return interval === 1 ? `Every ${noun}` : `Every ${interval} ${noun}s`;
 }
 export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress }

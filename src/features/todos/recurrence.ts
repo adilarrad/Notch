@@ -1,5 +1,5 @@
 // Calendar-based repetition, anchored to the original local date to avoid month-end drift.
-export const RECURRENCE_UNITS = ["daily", "weekly", "monthly", "yearly"] as const;
+export const RECURRENCE_UNITS = ["minutely", "daily", "weekly", "monthly", "yearly"] as const;
 export type RecurrenceUnit = typeof RECURRENCE_UNITS[number];
 export interface Recurrence { unit: RecurrenceUnit; interval: number; anchor: number }
 const validDate = (v: unknown): v is number => typeof v === "number" && Number.isFinite(new Date(v).getTime());
@@ -13,6 +13,13 @@ export function normalizeRecurrence(raw: unknown): Recurrence | undefined {
 export function nextReminderOccurrence(raw: Recurrence, due: number, now: number): number | null {
   const r = normalizeRecurrence(raw);
   if (!r || !validDate(due) || !validDate(now)) return null;
+  if (r.unit === "minutely") {
+    const stride = r.interval * 60_000;
+    const after = Math.max(due, now);
+    const step = Math.max(0, Math.floor((after - r.anchor) / stride) + 1);
+    const result = r.anchor + step * stride;
+    return validDate(result) && result > after ? result : null;
+  }
   const a = new Date(r.anchor), after = Math.max(due, now), b = new Date(after);
   const dayNumber = (d: Date) => { const x = new Date(0); x.setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate()); x.setUTCHours(0,0,0,0); return x.getTime()/86400000; };
   const months = r.unit === "monthly" || r.unit === "yearly";
