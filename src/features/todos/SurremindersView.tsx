@@ -6,7 +6,8 @@ import { CalendarReminderPicker } from "./CalendarReminderPicker";
 import { Plus } from "../../ui/iconset";
 import { categories, categoryOf } from "./history";
 import { parseQuickReminder } from "./quickReminder";
-import { localDateTime } from "./advanced";
+import { DateTime24Input } from "./DateTime24Input";
+import { formatDateTime24, minuteDateTime, parseDateTime24 } from "./dateTime24";
 import { reminderTasks, type Task } from "./model";
 import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
 import { todos, todoActions } from "./store";
@@ -16,7 +17,7 @@ type Draft = { text: string; date: string; category: string; unit: RecurrenceUni
 const field = "min-w-0 rounded bg-fill-2 px-2 py-1 text-label text-footnote";
 const filters: {value: Filter; label: string}[] = [{value:"upcoming",label:"Upcoming"},{value:"overdue",label:"Overdue"},{value:"completed",label:"Completed"},{value:"history",label:"History"}];
 function initial(task?: Task): Draft {
-  return {text:task?.text ?? "",date:localDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10};
+  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10};
 }
 export function SurremindersView() {
   const {tasks,history=[]} = todos.use();
@@ -44,11 +45,11 @@ export function SurremindersView() {
   function previewQuick(){
     const parsed=parseQuickReminder(quick,Date.now());
     if(!parsed){setQuickError("Use a title followed by a time, e.g. Call Sam tomorrow at 9am, or Pay bill in 2 hours.");return;}
-    open(); setDraft({...initial(),text:parsed.text,date:localDateTime(parsed.due),unit:parsed.unit,interval:parsed.interval}); setQuickError("");setQuick("");
+    open(); setDraft({...initial(),text:parsed.text,date:minuteDateTime(parsed.due),unit:parsed.unit,interval:parsed.interval}); setQuickError("");setQuick("");
   }
   function close(){setEdit(null);setError("");}
   function save(){
-    const due=new Date(draft.date).getTime();
+    const due=parseDateTime24(draft.date, tasks.find(t=>t.id===edit)?.due ?? null);
     if(!draft.text.trim()||!Number.isFinite(due)){setError("Enter a title and a valid date and time.");return;}
     if(draft.unit!=="none"&&(!Number.isInteger(draft.interval)||draft.interval<1||draft.interval>365)){setError("Repeat interval must be 1–365.");return;}
     const old=tasks.find(t=>t.id===edit);
@@ -78,7 +79,7 @@ export function SurremindersView() {
       {edit!==null&&<form className="mb-2 grid gap-2 rounded bg-fill-1 p-2" onSubmit={e=>{e.preventDefault();save();}}>
         <strong>{edit==="new"?"New reminder":"Edit reminder"}</strong>
         <label>Title<input autoFocus className={`${field} w-full`} value={draft.text} maxLength={1000} onChange={e=>setDraft(d=>({...d,text:e.target.value}))}/></label>
-        <label>Date and time <input className={field} type="datetime-local" value={draft.date} onChange={e=>setDraft(d=>({...d,date:e.target.value}))}/></label>
+        <label>Date and time <DateTime24Input className={field} value={draft.date} onChange={value=>setDraft(d=>({...d,date:value}))}/></label>
         <label>Category <input className={field} value={draft.category} maxLength={80} onChange={e=>setDraft(d=>({...d,category:e.target.value}))}/></label>
         <div className="flex flex-wrap items-center gap-2"><span>Repeat</span><Select value={draft.unit} options={[{value:"none",label:"Never"},...RECURRENCE_UNITS.map(value=>({value,label:value==="minutely"?"Minutes":value}))]} onChange={unit=>setDraft(d=>({...d,unit}))}/>{draft.unit!=="none"&&<label>Every <input className={field} type="number" min={1} max={365} value={draft.interval} onChange={e=>setDraft(d=>({...d,interval:Number(e.target.value)}))}/></label>}</div>
         <label>Advance alerts (minutes before due)<input className={`${field} w-full`} placeholder="e.g. 60, 15, 5" value={draft.offsets} onChange={e=>setDraft(d=>({...d,offsets:e.target.value}))}/></label>
@@ -86,9 +87,9 @@ export function SurremindersView() {
         {error&&<span role="alert">{error}</span>}
         <div className="flex gap-2"><button type="submit" className="pressable rounded bg-fill-2 px-3 py-1 text-label">Save reminder</button><button type="button" className="pressable rounded bg-fill-2 px-3 py-1 text-label" onClick={close}>Cancel</button></div>
       </form>}
-      {filter==="history"&&<div className="grid gap-1">{visibleHistory.length===0?<div className="py-4 text-center text-label-2">No completion history</div>:visibleHistory.map(h=><div key={JSON.stringify([h.taskId,h.due,h.completedAt])} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><span className="block break-words font-medium text-label">{h.title}</span><span className="text-label-2">Completed {new Date(h.completedAt).toLocaleString()}{h.category?` · ${h.category}`:""}{h.due!==null?` · Due ${new Date(h.due).toLocaleString()}`:""}</span></div>)}</div>}
+      {filter==="history"&&<div className="grid gap-1">{visibleHistory.length===0?<div className="py-4 text-center text-label-2">No completion history</div>:visibleHistory.map(h=><div key={JSON.stringify([h.taskId,h.due,h.completedAt])} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><span className="block break-words font-medium text-label">{h.title}</span><span className="text-label-2">Completed {formatDateTime24(h.completedAt)}{h.category?` · ${h.category}`:""}{h.due!==null?` · Due ${formatDateTime24(h.due)}`:""}</span></div>)}</div>}
       {filter!=="history"&&!visible.length&&<div className="py-4 text-center text-label-2">No {filter} reminders</div>}
-      {visible.map(t=><div key={t.id} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><div className="flex items-center gap-2"><span className="min-w-0 flex-1"><span className="block break-words font-medium text-label">{t.text}</span><span className="text-label-2">{t.due===null?"No date":new Date(t.due).toLocaleString()}{t.reminder?.category?` · ${t.reminder.category}`:""}{t.reminder?.calendarOrigin?" · Google Calendar (local copy)":""}{t.reminder?.recurrence?t.reminder.recurrence.unit==="minutely"?` · Every ${t.reminder.recurrence.interval} min`:` · ${t.reminder.recurrence.unit} / ${t.reminder.recurrence.interval}`:""}</span></span>{!t.done&&<Button onClick={()=>open(t)}>Edit</Button>}{!t.done&&t.alertAt!==null&&t.alertAt<=now&&<Button onClick={()=>todoActions.snooze(t.id)}>Snooze {t.reminder?.snoozeMinutes??10}m</Button>}{!t.done&&<Button onClick={()=>todoActions.done(t.id)}>Done</Button>}<Button onClick={()=>{close();setRemove(v=>v===t.id?null:t.id);}}>Delete</Button></div>{remove===t.id&&<div className="flex flex-wrap items-center gap-2 pt-2"><span>Delete this {t.reminder?.kind==="standalone"?"reminder":"task and its reminder"}?</span><Button onClick={()=>{todoActions.remove(t.id);setRemove(null);}}>Confirm delete</Button><Button onClick={()=>setRemove(null)}>Cancel</Button></div>}</div>)}
+      {visible.map(t=><div key={t.id} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><div className="flex items-center gap-2"><span className="min-w-0 flex-1"><span className="block break-words font-medium text-label">{t.text}</span><span className="text-label-2">{t.due===null?"No date":formatDateTime24(t.due)}{t.reminder?.category?` · ${t.reminder.category}`:""}{t.reminder?.calendarOrigin?" · Google Calendar (local copy)":""}{t.reminder?.recurrence?t.reminder.recurrence.unit==="minutely"?` · Every ${t.reminder.recurrence.interval} min`:` · ${t.reminder.recurrence.unit} / ${t.reminder.recurrence.interval}`:""}</span></span>{!t.done&&<Button onClick={()=>open(t)}>Edit</Button>}{!t.done&&t.alertAt!==null&&t.alertAt<=now&&<Button onClick={()=>todoActions.snooze(t.id)}>Snooze {t.reminder?.snoozeMinutes??10}m</Button>}{!t.done&&<Button onClick={()=>todoActions.done(t.id)}>Done</Button>}<Button onClick={()=>{close();setRemove(v=>v===t.id?null:t.id);}}>Delete</Button></div>{remove===t.id&&<div className="flex flex-wrap items-center gap-2 pt-2"><span>Delete this {t.reminder?.kind==="standalone"?"reminder":"task and its reminder"}?</span><Button onClick={()=>{todoActions.remove(t.id);setRemove(null);}}>Confirm delete</Button><Button onClick={()=>setRemove(null)}>Cancel</Button></div>}</div>)}
     </div>
   </div>;
 }

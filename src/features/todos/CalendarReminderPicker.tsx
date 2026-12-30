@@ -1,3 +1,4 @@
+import { formatDateTime24 } from "./dateTime24";
 import { useState } from "react";
 import { Button } from "../../ui/controls";
 import { ReminderSelect as Select } from "./ReminderSelect";
@@ -33,10 +34,10 @@ export function CalendarReminderPicker({onClose,onCreated}:{onClose:()=>void;onC
     {loading&&<span role="status">Synchronizing calendars…</span>}
     {error&&<span role="status">Calendar synchronization failed. Refresh and retry.</span>}
     {!loading&&!rows.length&&<span>No upcoming timed events from synchronized Google accounts. Enable Calendar in Connections and refresh.</span>}
-    <Select width="w-full" value={row?selected:""} options={[{value:"",label:"Choose an event"},...rows.map(r=>({value:r.key,label:`${r.title} · ${new Date(r.origin.start).toLocaleString()} · ${r.calendarName}`}))]} onChange={v=>{setSelected(v);setMessage("");}}/>
+    <Select width="w-full" value={row?selected:""} options={[{value:"",label:"Choose an event"},...rows.map(r=>({value:r.key,label:`${r.title} · ${formatDateTime24(r.origin.start)} · ${r.calendarName}`}))]} onChange={v=>{setSelected(v);setMessage("");}}/>
     <label>Minutes before event <input className="min-w-0 rounded bg-fill-2 px-2 py-1 text-label" type="number" min={0} max={40320} value={Number.isNaN(minutes)?"":minutes} onChange={e=>{setMinutes(e.target.valueAsNumber);setMessage("");}}/></label>
-    {row&&<span>Event starts: {new Date(row.origin.start).toLocaleString()}</span>}
-    {row&&<span>{due===null?"Choose a future reminder time.":`Reminder: ${new Date(due).toLocaleString()}`}</span>}
+    {row&&<span>Event starts: {formatDateTime24(row.origin.start)}</span>}
+    {row&&<span>{due===null?"Choose a future reminder time.":`Reminder: ${formatDateTime24(due)}`}</span>}
     {duplicate&&<span>A pending reminder already exists for this event.</span>}
     {message&&<span role="alert">{message}</span>}
     <div className="flex gap-2"><Button disabled={!row||due===null||duplicate||loading||!!error} onClick={add}>Create local reminder</Button><Button onClick={onClose}>Cancel</Button></div>
