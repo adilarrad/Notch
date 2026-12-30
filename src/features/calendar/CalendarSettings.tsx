@@ -30,6 +30,7 @@ export function CalendarSettings() {
 
   return (
     <Group title={t("Kalender")} id="settings-calendar">
+      <Row label="Google Calendar+" hint="Enable read-only Calendar access under Multi-account Manager → account Preferences. Existing ICS and CalDAV sources are unchanged." />
       {c.sources.map((s) => {
         const error = status.find((x) => x.id === s.id)?.error;
         const where = s.kind === "ics" ? s.host : `${s.user} · ${linkHost(s.url)}`;

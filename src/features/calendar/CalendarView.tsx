@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { ArrowClockwise, CalendarBlank, CaretLeft, CaretRight, SlidersHorizontal, VideoCamera, WarningCircle } from "../../ui/iconset";
 import { content, spin } from "../../design/motion";
@@ -11,6 +11,7 @@ import { Button, Empty, Skeleton } from "../../ui/controls";
 import { locale, t } from "../../i18n";
 import { agenda, dayLabel, firstWeekday, meetingLink, monthGrid, startOfDay } from "./model";
 import { calendar, joinMeeting, refreshCalendar, useCalendarViewer } from "./store";
+import { accountDirectory } from "../accounts/store";
 
 const DAYS = 7;
 
@@ -44,6 +45,10 @@ export function eventTime(e: CalendarEvent): string {
 export function CalendarView() {
   useCalendarViewer();
   const sources = settings.use().calendar.sources;
+  const directory = useSyncExternalStore(accountDirectory.subscribe, accountDirectory.get);
+  const googleAccounts = directory.accounts.filter(a => a.provider === "google");
+  const hasSources = sources.length > 0 || googleAccounts.length > 0;
+  const [accountFilter, setAccountFilter] = useState("all");
   const { data, error, loading } = calendar.use();
   // The day the list starts from, picked in the month; null is today (so it moves on at midnight).
   const [picked, setPicked] = useState<number | null>(null);
@@ -56,7 +61,7 @@ export function CalendarView() {
 
   const actions = (
     <HeaderActions>
-      <HeaderButton label={t("Aktualisieren")} disabled={!sources.length} onClick={() => void refreshCalendar(true)}>
+      <HeaderButton label={t("Aktualisieren")} disabled={!hasSources} onClick={() => void refreshCalendar(true)}>
         <motion.span className="flex" animate={{ rotate: loading ? 360 : 0 }} transition={loading ? spin : { duration: 0 }}>
           <ArrowClockwise size={14} weight="bold" />
         </motion.span>
@@ -71,7 +76,7 @@ export function CalendarView() {
   const pick = (d: number) => setPicked(d === startOfDay(now) ? null : d);
 
   // The month shows without a calendar too: the clock on Crest's bar opens here, and people look there for the date.
-  if (!sources.length) {
+  if (!hasSources) {
     return (
       <div className="flex h-full gap-5 px-5 pt-1 pb-2">
         {actions}
@@ -107,7 +112,9 @@ export function CalendarView() {
   const colors = new Map(data.calendars.map((c) => [c.id, c.color]));
   const names = new Map(data.calendars.map((c) => [c.id, c.name]));
   // The picked day always shows; later days only when something is on.
-  const days = agenda(data.events, from, DAYS).filter((d, i) => i === 0 || d.events.length);
+  const visibleCalendars = new Set(data.calendars.filter(c => accountFilter === "all" || c.source === accountFilter).map(c => c.id));
+  const visibleEvents = data.events.filter(e => visibleCalendars.has(e.calendar));
+  const days = agenda(visibleEvents, from, DAYS).filter((d, i) => i === 0 || d.events.length);
   const failing = data.sources.filter((s) => s.error);
   const label = (day: number) => {
     const date = new Date(day).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
@@ -116,7 +123,7 @@ export function CalendarView() {
   };
   const failText = failing
     .map((f) => {
-      const name = settings.get().calendar.sources.find((s) => s.id === f.id)?.name || t("Kalender");
+      const name = googleAccounts.find(a => `google:${a.id}` === f.id)?.email || settings.get().calendar.sources.find((s) => s.id === f.id)?.name || t("Kalender");
       return `${name}: ${t(calendarError[f.error!] ?? "Abruf fehlgeschlagen")}`;
     })
     .join(" · ");
@@ -128,8 +135,9 @@ export function CalendarView() {
       animate={{ opacity: 1, transition: content.enter }}
     >
       {actions}
+      {googleAccounts.length > 0 && <div className="flex items-center gap-2 pb-1 text-caption"><label htmlFor="calendar-account-filter">Account</label><select id="calendar-account-filter" className="min-w-0 rounded bg-fill-2 text-label" value={accountFilter} onChange={e => setAccountFilter(e.target.value)}><option value="all">All calendars</option>{googleAccounts.map(a => <option key={a.id} value={`google:${a.id}`}>{a.email || a.name}</option>)}</select>{!data.calendars.some(c => c.source.startsWith("google:")) && <Button onClick={() => navigate("settings", "calendar")}>Enable Calendar in Connections</Button>}</div>}
       <div className="flex min-h-0 flex-1 gap-5">
-        <Month events={data.events} colors={colors} now={now} picked={from} onPick={pick} />
+        <Month events={visibleEvents} colors={colors} now={now} picked={from} onPick={pick} />
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-width:none]" style={{ maskImage: "linear-gradient(180deg, #000 calc(100% - 20px), transparent)" }}>
           {days.map((d) => (
             <section key={d.day} className="pb-2">

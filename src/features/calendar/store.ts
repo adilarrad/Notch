@@ -1,6 +1,10 @@
 import { askNotch } from "../../lib/tauriTransport";
 import { isNotchWindow } from "../../lib/windowKind";
 import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { isNative } from "../../platform/native";
+import { accountDirectory } from "../accounts/store";
+import { integrationEvents } from "../../lib/integrationEvents";
 import { createStore } from "../../lib/store";
 import { barParts } from "../../notch/row/visibility";
 import { fetchCalendar, openMeetingLink, type CalendarData, type CalendarEvent } from "../../platform/services";
@@ -34,6 +38,25 @@ let latest = 0;
 
 const toolOn = () => settings.get().tools.some((t) => t.id === "calendar" && t.enabled);
 
+export const googleCalendarAccounts = () => accountDirectory.get().accounts.filter(a => a.provider === "google");
+export function calendarSourcesPresent(): boolean { return settings.get().calendar.sources.length > 0 || googleCalendarAccounts().length > 0; }
+async function fetchCombined(sources: Parameters<typeof fetchCalendar>[0], force: boolean): Promise<CalendarData> {
+  const data = await fetchCalendar(sources, force);
+  if (!isNative) return data;
+  const calendars = [...data.calendars], events = [...data.events], statuses = [...data.sources];
+  for (const a of googleCalendarAccounts()) {
+    try {
+      const enabled = await invoke<boolean>("google_calendar_configured", { id: a.id });
+      if (!enabled) continue;
+      const extra = await invoke<CalendarData>("google_calendar_fetch", { id: a.id, name: a.email || a.name, color: a.color });
+      if (!googleCalendarAccounts().some(current => current.id === a.id)) continue;
+      calendars.push(...extra.calendars); events.push(...extra.events); statuses.push(...extra.sources);
+    } catch { statuses.push({ id: `google:${a.id}`, error: "failed", fetchedAt: null }); }
+  }
+  events.sort((a,b) => a.start-b.start || a.end-b.end);
+  return { calendars, events, sources: statuses, fetchedAt: Date.now() };
+}
+
 export function refreshCalendar(force = false): Promise<void> {
   if (!isNotchWindow) {
     askNotch({ kind: "refresh", what: "calendar", force });
@@ -42,7 +65,7 @@ export function refreshCalendar(force = false): Promise<void> {
   const call = ++latest;
   const sources = settings.get().calendar.sources.map(({ id, kind, url, user, name, color }) => ({ id, kind, url, user, name, color }));
   calendar.set((c) => ({ ...c, loading: true }));
-  return fetchCalendar(sources, force).then(
+  return fetchCombined(sources, force).then(
     (data) => {
       if (call === latest) calendar.set({ data, error: null, loading: false });
     },
@@ -91,13 +114,13 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let lastSources = "";
 function apply() {
   const s = settings.get();
-  const key = JSON.stringify(s.calendar.sources);
+  const key = JSON.stringify([s.calendar.sources, googleCalendarAccounts().map(a => [a.id,a.email,a.name,a.color])]);
   // The Day timeline draws the events too, on the bar and in the closed row.
-  const wanted = (toolOn() || barParts.get().includes("calendar") || barParts.get().includes("timeline") || s.closed.parts.timeline) && s.calendar.sources.length > 0;
+  const wanted = (toolOn() || barParts.get().includes("calendar") || barParts.get().includes("timeline") || s.closed.parts.timeline) && calendarSourcesPresent();
   if (key !== lastSources) {
     // Added, edited or removed: fetch at once (an empty list also clears Rust's cache file).
     lastSources = key;
-    if (wanted || !s.calendar.sources.length) void refreshCalendar();
+    if (wanted || !calendarSourcesPresent()) void refreshCalendar();
   }
   if (!wanted) {
     if (timer) clearInterval(timer);
@@ -114,6 +137,9 @@ export function startCalendar() {
   apply();
   settings.subscribe(apply);
   barParts.subscribe(apply);
+  accountDirectory.subscribe(apply);
+  integrationEvents.subscribe("calendar.changed", () => { if (calendarSourcesPresent()) void refreshCalendar(true); });
+  window.addEventListener("storage", e => { if (e.key === "notch:google-calendar-revision" && calendarSourcesPresent()) void refreshCalendar(true); });
   calendar.subscribe(schedule);
 }
 
@@ -121,6 +147,6 @@ export function startCalendar() {
 export function useCalendarViewer() {
   useEffect(() => {
     const { data, loading } = calendar.get();
-    if (!loading && settings.get().calendar.sources.length && (!data || Date.now() - data.fetchedAt >= 5 * 60_000)) void refreshCalendar();
+    if (!loading && calendarSourcesPresent() && (!data || Date.now() - data.fetchedAt >= 5 * 60_000)) void refreshCalendar();
   }, []);
 }
