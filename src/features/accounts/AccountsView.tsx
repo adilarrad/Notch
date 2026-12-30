@@ -20,6 +20,7 @@ const errors: Record<string, string> = {
   "google-wrong-account": "The selected Google identity does not match this account.",
   "google-no-stored-credential": "No stored credential could be read. Reconnect or revoke access in Google account settings.",
   "google-invalid-account": "Invalid account identifier.",
+  "google-calendar-scope-denied": "Calendar permission was not granted. Select the Calendar permission and try again.",
   "google-revoke-failed": "Google did not confirm revocation. The account was kept so you can retry.",
 };
 
@@ -38,6 +39,7 @@ export function AccountsView() {
   const [message, setMessage] = useState("");
   const operation = useRef(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [calendarReady, setCalendarReady] = useState<Record<string, boolean>>({});
   function errorCode(error: unknown): string {
     return typeof error === "string" ? error : error instanceof Error ? error.message : "";
   }
@@ -47,7 +49,7 @@ export function AccountsView() {
     if (saved) accountSessions.setStatus(saved.id, "connected");
     integrationEvents.publish("account.changed");
   }
-  async function googleAction(action: "import" | "connect" | "refresh" | "disconnect", id?: string) {
+  async function googleAction(action: "import" | "connect" | "refresh" | "disconnect" | "calendar", id?: string) {
     if (!isNative || operation.current) return;
     operation.current = true; setBusy(true); setMessage("");
     if (id) accountSessions.setStatus(id, "connecting");
@@ -61,13 +63,19 @@ export function AccountsView() {
         integrationEvents.publish("account.changed");
         setConfirmId(null);
         setMessage("Google authorization revoked and account removed.");
+      } else if (action === "calendar" && id) {
+        acceptProfile(await invoke<GoogleProfile>("google_calendar_authorize", { id }));
+        setCalendarReady(previous => ({ ...previous, [id]: true }));
+        integrationEvents.publish("calendar.changed");
+        try { localStorage.setItem("notch:google-calendar-revision", String(Date.now())); } catch { /* next poll refreshes */ }
+        setMessage("Read-only Calendar access authorized.");
       } else if (action === "refresh" && id) {
         acceptProfile(await invoke<GoogleProfile>("google_refresh", { id }));
         setMessage("Google session verified.");
       } else if (action === "connect") {
         if (!id && accountDirectory.get().accounts.length >= ACCOUNT_LIMIT) throw new Error("account-limit");
         acceptProfile(await invoke<GoogleProfile>("google_connect", { expectedId: id ?? null }));
-        setMessage("Google profile authorized and saved. Calendar and Gmail permissions will be added separately.");
+        setMessage("Google profile authorized and saved. Calendar access is available in account preferences. Gmail will follow.");
       }
     } catch (error) {
       const code = errorCode(error);
@@ -90,6 +98,8 @@ export function AccountsView() {
         if (!ready) return;
         for (const account of accountDirectory.get().accounts.filter(a => a.provider === "google")) {
           if (!active) break;
+          const enabled = await invoke<boolean>("google_calendar_configured", { id: account.id }).catch(() => false);
+          if (active) setCalendarReady(previous => ({ ...previous, [account.id]: enabled }));
           accountSessions.setStatus(account.id, "connecting");
           try {
             const profile = await invoke<GoogleProfile>("google_refresh", { id: account.id });
@@ -108,8 +118,8 @@ export function AccountsView() {
   }, []);
   const matches = searchAccounts(directory, query);
   return (
-    <Group title="Multi-account Manager — 62.4.1" id="settings-multi-account">
-      <Row label="Connected accounts" hint="Google identity sign-in only. Gmail and Calendar access will be added separately.">
+    <Group title="Multi-account Manager — 62.5" id="settings-multi-account">
+      <Row label="Connected accounts" hint="Google identity sign-in and optional read-only Calendar access.">
         <span className="text-footnote text-label-3">{directory.accounts.length} saved</span>
       </Row>
       <Row label="Google OAuth configuration" hint={configured ? "Configuration saved in secure storage" : "Import your Desktop app OAuth JSON locally"}>
@@ -134,6 +144,7 @@ export function AccountsView() {
               <AccountRow key={account.id} account={account} isDefault={directory.defaults[provider] === account.id} expanded={expanded === account.id} toggle={() => setExpanded(previous => previous === account.id ? null : account.id)}
                 busy={busy || !configured || !isNative} confirming={confirmId === account.id}
                 confirm={() => setConfirmId(account.id)} cancel={() => setConfirmId(null)}
+                calendarReady={calendarReady[account.id] === true} authorizeCalendar={() => void googleAction("calendar", account.id)}
                 refresh={() => void googleAction("refresh", account.id)} reconnect={() => void googleAction("connect", account.id)} disconnect={() => void googleAction("disconnect", account.id)} />
             ))}
           </div>
@@ -143,8 +154,9 @@ export function AccountsView() {
   );
 }
 
-function AccountRow({ account, isDefault, expanded, toggle, busy, confirming, confirm, cancel, refresh, reconnect, disconnect }: {
+function AccountRow({ account, isDefault, expanded, toggle, busy, confirming, confirm, cancel, refresh, reconnect, disconnect, calendarReady, authorizeCalendar }: {
   account: Account; isDefault: boolean; expanded: boolean; toggle: () => void; busy: boolean; confirming: boolean;
+  calendarReady: boolean; authorizeCalendar: () => void;
   confirm: () => void; cancel: () => void; refresh: () => void; reconnect: () => void; disconnect: () => void;
 }) {
   const status = useSyncExternalStore(accountSessions.subscribe, () => accountSessions.get(account.id).status);
@@ -159,6 +171,7 @@ function AccountRow({ account, isDefault, expanded, toggle, busy, confirming, co
       {expanded && (
         <>
           {account.provider === "google" && <>
+            <Row label="Google Calendar" hint={calendarReady ? "Permission saved; reconnect if Calendar reports an authorization error." : "Optional read-only calendar access."}><Button disabled={busy} onClick={authorizeCalendar}>{calendarReady ? "Reauthorize Calendar" : "Enable Calendar"}</Button></Row>
             <Row label="Verify session"><Button disabled={busy} onClick={refresh}>Refresh</Button></Row>
             <Row label="Reconnect" hint="Choose the same Google account in your browser."><Button disabled={busy} onClick={reconnect}>Reconnect</Button></Row>
             <Row label="Disconnect" hint="Revokes this app's Google authorization and removes the saved account after confirmation.">
