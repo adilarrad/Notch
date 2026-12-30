@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Select } from "../../ui/controls";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { Plus } from "../../ui/iconset";
+import { parseQuickReminder } from "./quickReminder";
 import { localDateTime } from "./advanced";
 import { reminderTasks, type Task } from "./model";
 import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
@@ -16,6 +17,8 @@ function initial(task?: Task): Draft {
 }
 export function SurremindersView() {
   const {tasks} = todos.use();
+  const [quick,setQuick] = useState("");
+  const [quickError,setQuickError] = useState("");
   const [now,setNow] = useState(Date.now);
   const [filter,setFilter] = useState<Filter>("upcoming");
   const [edit,setEdit] = useState<string|null>(null);
@@ -27,6 +30,11 @@ export function SurremindersView() {
   const isOverdue=(t:Task)=> (t.due ?? t.alertAt ?? Infinity)<=now;
   const visible=reminders.filter(t=>filter==="completed"?t.done:!t.done&&(filter==="overdue"?isOverdue(t):!isOverdue(t))).sort((a,b)=>filter==="completed"?(b.doneAt??0)-(a.doneAt??0):(a.alertAt??a.due??Infinity)-(b.alertAt??b.due??Infinity));
   function open(task?:Task){setEdit(task?.id??"new");setDraft(initial(task));setRemove(null);setError("");}
+  function previewQuick(){
+    const parsed=parseQuickReminder(quick,Date.now());
+    if(!parsed){setQuickError("Use a title followed by a time, e.g. Call Sam tomorrow at 9am, or Pay bill in 2 hours.");return;}
+    open(); setDraft({...initial(),text:parsed.text,date:localDateTime(parsed.due),unit:parsed.unit,interval:parsed.interval}); setQuickError("");setQuick("");
+  }
   function close(){setEdit(null);setError("");}
   function save(){
     const due=new Date(draft.date).getTime();
@@ -47,6 +55,11 @@ export function SurremindersView() {
   return <div className="flex h-full min-h-0 flex-col gap-2 px-4 pt-1 pb-2 text-footnote">
     <HeaderActions><HeaderButton label="Add reminder" onClick={()=>open()}><Plus size={14} weight="bold"/></HeaderButton></HeaderActions>
     <div className="flex items-center gap-2"><div className="flex min-w-0 flex-1 gap-1">{filters.map(f=><Button key={f.value} onClick={()=>{setFilter(f.value);close();setRemove(null);}}>{filter===f.value?"• ":""}{f.label} ({reminders.filter(t=>f.value==="completed"?t.done:!t.done&&(f.value==="overdue"?isOverdue(t):!isOverdue(t))).length})</Button>)}</div><Button onClick={()=>open()}>Add</Button></div>
+    <form className="flex items-center gap-2" onSubmit={e=>{e.preventDefault();previewQuick();}}>
+      <input aria-label="Quick reminder" className={`${field} flex-1`} placeholder="Remind me to call Sam tomorrow at 9am" value={quick} maxLength={1200} onChange={e=>{setQuick(e.target.value);setQuickError("");}}/>
+      <button type="submit" className="pressable rounded bg-fill-2 px-3 py-1 text-label" disabled={!quick.trim() || edit!==null}>Preview</button>
+    </form>
+    {quickError&&<span role="alert">{quickError}</span>}
     <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
       {edit!==null&&<form className="mb-2 grid gap-2 rounded bg-fill-1 p-2" onSubmit={e=>{e.preventDefault();save();}}>
         <strong>{edit==="new"?"New reminder":"Edit reminder"}</strong>

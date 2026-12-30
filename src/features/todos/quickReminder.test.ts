@@ -1,0 +1,11 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseQuickReminder as parse } from './quickReminder.ts';
+const now=new Date(2026,11,30,10,0).getTime();
+const at=(day:number,h:number,m=0)=>new Date(2026,11,day,h,m).getTime();
+test('relative minutes and hours',()=>{assert.equal(parse('Call Sam in 20 minutes',now)?.due,at(30,10,20));assert.equal(parse('Call Sam in 2 hours',now)?.due,at(30,12));});
+test('tomorrow and 12-hour clock',()=>assert.deepEqual(parse('Remind me to pay bill tomorrow at 9pm',now),{text:'pay bill',due:at(31,21),unit:'none',interval:1}));
+test('bare time rolls to tomorrow but today does not',()=>{assert.equal(parse('Call at 9am',now)?.due,at(31,9));assert.equal(parse('Call today at 9am',now),null);});
+test('weekday and ISO date',()=>{assert.equal(parse('Call thursday at 11:30',now)?.due,at(31,11,30));assert.equal(parse('Call 2026-12-31 at 14:00',now)?.due,at(31,14));});
+test('recurrence',()=>{assert.deepEqual(parse('Water plants every 3 days at 18:00',now),{text:'Water plants',due:at(30,18),unit:'daily',interval:3});assert.equal(parse('Renew every year at 9am',now)?.unit,'yearly');});
+test('reject malformed or unsupported input',()=>{for(const s of ['Call sometime','Call in 0 minutes','Call tomorrow at 25:00','Call 2027-02-30 at 10','Call every 0 days at 10','Call at 9:99','Call tomorrow at 13pm'])assert.equal(parse(s,now),null,s);});
