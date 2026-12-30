@@ -13,6 +13,9 @@ import { agenda, dayLabel, firstWeekday, meetingLink, monthGrid, startOfDay } fr
 import { calendar, joinMeeting, refreshCalendar, useCalendarViewer } from "./store";
 import { accountDirectory } from "../accounts/store";
 
+import { CalendarEventManager } from "./CalendarEventManager";
+import { isNative } from "../../platform/native";
+
 const DAYS = 7;
 
 /** Error codes from Rust (src-tauri/src/calendar.rs). */
@@ -49,6 +52,7 @@ export function CalendarView() {
   const googleAccounts = directory.accounts.filter(a => a.provider === "google");
   const hasSources = sources.length > 0 || googleAccounts.length > 0;
   const [accountFilter, setAccountFilter] = useState("all");
+  const [manage, setManage] = useState(false);
   const { data, error, loading } = calendar.use();
   // The day the list starts from, picked in the month; null is today (so it moves on at midnight).
   const [picked, setPicked] = useState<number | null>(null);
@@ -61,6 +65,7 @@ export function CalendarView() {
 
   const actions = (
     <HeaderActions>
+      {isNative && googleAccounts.length > 0 && <HeaderButton label={manage ? "Back to agenda" : "Manage Google events"} onClick={() => setManage(v => !v)}><CalendarBlank size={14} weight="bold" /></HeaderButton>}
       <HeaderButton label={t("Aktualisieren")} disabled={!hasSources} onClick={() => void refreshCalendar(true)}>
         <motion.span className="flex" animate={{ rotate: loading ? 360 : 0 }} transition={loading ? spin : { duration: 0 }}>
           <ArrowClockwise size={14} weight="bold" />
@@ -75,6 +80,12 @@ export function CalendarView() {
   const from = picked ?? startOfDay(now);
   const pick = (d: number) => setPicked(d === startOfDay(now) ? null : d);
 
+  if (manage && isNative && googleAccounts.length > 0) return (
+    <div className="flex h-full min-h-0 flex-col px-5 pt-1 pb-2">
+      {actions}
+      <CalendarEventManager accounts={googleAccounts} defaultId={directory.defaults.google} onClose={() => setManage(false)} />
+    </div>
+  );
   // The month shows without a calendar too: the clock on Crest's bar opens here, and people look there for the date.
   if (!hasSources) {
     return (
