@@ -13,7 +13,7 @@ import { agenda, dayLabel, firstWeekday, meetingLink, monthGrid, startOfDay } fr
 import { calendar, joinMeeting, refreshCalendar, useCalendarViewer } from "./store";
 import { accountDirectory } from "../accounts/store";
 
-import { CalendarEventManager } from "./CalendarEventManager";
+import { CalendarEventManager, type AgendaAction } from "./CalendarEventManager";
 import { isNative } from "../../platform/native";
 
 const DAYS = 7;
@@ -58,7 +58,7 @@ export function CalendarView() {
   const googleAccounts = directory.accounts.filter(a => a.provider === "google");
   const hasSources = sources.length > 0 || googleAccounts.length > 0;
   const [accountFilter, setAccountFilter] = useState("all");
-  const [manage, setManage] = useState(false);
+  const [action, setAction] = useState<AgendaAction | null>(null);
   const { data, error, loading } = calendar.use();
   // The day the list starts from, picked in the month; null is today (so it moves on at midnight).
   const [picked, setPicked] = useState<number | null>(null);
@@ -71,7 +71,8 @@ export function CalendarView() {
 
   const actions = (
     <HeaderActions>
-      {isNative && googleAccounts.length > 0 && <HeaderButton label={manage ? "Back to agenda" : "Manage Google events"} onClick={() => setManage(v => !v)}><CalendarBlank size={14} weight="bold" /></HeaderButton>}
+      {!action && isNative && googleAccounts.length > 0 && <HeaderButton label="Add event" onClick={() => setAction({kind:"create",day:picked ?? startOfDay(now)})}><span className="text-lg leading-none">+</span></HeaderButton>}
+      
       <HeaderButton label={t("Aktualisieren")} disabled={!hasSources} onClick={() => void refreshCalendar(true)}>
         <motion.span className="flex" animate={{ rotate: loading ? 360 : 0 }} transition={loading ? spin : { duration: 0 }}>
           <ArrowClockwise size={14} weight="bold" />
@@ -89,10 +90,10 @@ export function CalendarView() {
   const from = picked ?? startOfDay(now);
   const pick = (d: number) => setPicked(d === startOfDay(now) ? null : d);
 
-  if (manage && isNative && googleAccounts.length > 0) return (
+  if (action && isNative && googleAccounts.length > 0) return (
     <div className="flex h-full min-h-0 flex-col px-5 pt-1 pb-2">
       {actions}
-      <CalendarEventManager accounts={googleAccounts} defaultId={directory.defaults.google} onClose={() => setManage(false)} />
+      <CalendarEventManager accounts={googleAccounts} defaultId={accountFilter === "all" ? directory.defaults.google : accountFilter.slice(7)} action={action} onClose={() => setAction(null)} />
     </div>
   );
   // The month shows without a calendar too: the clock on Crest's bar opens here, and people look there for the date.
@@ -166,6 +167,8 @@ export function CalendarView() {
               {d.events.map((e) => {
                 const past = e.end <= now && !(e.end === e.start && e.start > now);
                 const link = past ? null : meetingLink(e);
+                const source = data.calendars.find(c => c.id === e.calendar)?.source;
+                const owner = source?.startsWith("google:") ? googleAccounts.find(a => a.id === source.slice(7)) : undefined;
                 return (
                   <div key={`${d.day}:${e.id}`} className="flex items-center gap-2.5 py-[3px]" title={names.get(e.calendar)}>
                     <span className={`h-4 w-[3px] shrink-0 rounded-full ${past ? "opacity-45" : ""}`} style={{ background: colors.get(e.calendar) || "var(--color-link)" }} />
@@ -174,6 +177,10 @@ export function CalendarView() {
                       {e.title || t("(Ohne Titel)")}
                       {e.location && <span className="text-label-3"> · {e.location}</span>}
                     </span>
+                    {isNative && owner && <>
+                      <Button onClick={() => setAction({kind:"edit",accountId:owner.id,calendarHash:e.calendar,eventHash:e.id,start:e.start})}>Edit</Button>
+                      <Button onClick={() => setAction({kind:"delete",accountId:owner.id,calendarHash:e.calendar,eventHash:e.id,start:e.start})}>Delete</Button>
+                    </>}
                     {link && (
                       <button aria-label={t("Beitreten")} className="pressable pressable-fill flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-2 text-label" title={`${t("Beitreten")} · ${new URL(link).hostname}`} onClick={() => joinMeeting(e.id, link)}>
                         <VideoCamera size={13} weight="fill" />

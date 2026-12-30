@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Select } from "../../ui/controls";
 import type { Account } from "../accounts/model";
@@ -12,20 +12,25 @@ type Writable = { id: string; name: string };
 type Reminder = { method: "popup" | "email"; minutes: number };
 type Draft = { summary: string; description: string; location: string; start: string; end: string; allDay: boolean; frequency?: string; interval?: number; limit?: string; count?: number; until?: string; reminderMode?: string; reminders?: Reminder[] };
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-function blank(): Draft { const now = new Date(); return { summary: "", description: "", location: "", start: local(now), end: local(new Date(now.getTime() + 3600000)), allDay: false }; }
+function blank(day?: number): Draft { const now = new Date(); if (day !== undefined) { const picked = new Date(day); now.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate()); } return { summary: "", description: "", location: "", start: local(now), end: local(new Date(now.getTime() + 3600000)), allDay: false }; }
 const input = "min-w-0 rounded bg-fill-2 px-2 py-1 text-label text-footnote";
 const errorText = (error: unknown) => String(error instanceof Error ? error.message : error);
-export function CalendarEventManager({ accounts, defaultId, onClose }: { accounts: Account[]; defaultId?: string; onClose: () => void }) {
-  const [id, setId] = useState(defaultId && accounts.some(a => a.id === defaultId) ? defaultId : accounts[0]?.id ?? "");
+export type AgendaAction = { kind: "create"; day: number } | { kind: "edit" | "delete"; accountId: string; calendarHash: string; eventHash: string; start: number };
+// The native agenda hashes NUL-terminated UTF-8 parts with SHA-256, using the first eight bytes.
+async function agendaHash(...parts: string[]): Promise<string> {
+  const bytes = new TextEncoder().encode(parts.map(p => p + "\0").join(""));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return "g-" + Array.from(new Uint8Array(digest).slice(0, 8), b => b.toString(16).padStart(2, "0")).join("");
+}
+export function CalendarEventManager({ accounts, defaultId, onClose, action }: { accounts: Account[]; defaultId?: string; onClose: () => void; action: AgendaAction }) {
+  const [id, setId] = useState(action.kind !== "create" ? action.accountId : defaultId && accounts.some(a => a.id === defaultId) ? defaultId : accounts[0]?.id ?? "");
   const [calendars, setCalendars] = useState<Writable[]>([]);
   const [calendarId, setCalendarId] = useState("");
-  const [events, setEvents] = useState<Event[]>([]);
   const [editing, setEditing] = useState<Event | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const [needsAuth, setNeedsAuth] = useState(false);
   const [workStart, setWorkStart] = useState(9);
   const [workEnd, setWorkEnd] = useState(17);
@@ -60,17 +65,32 @@ export function CalendarEventManager({ accounts, defaultId, onClose }: { account
   const validAccount = accounts.some(a => a.id === id);
   async function run(work: () => Promise<void>) { if (busy || !validAccount) return; setBusy(true); setMessage(""); try { await work(); } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); } }
   function clear() { resetReport(); setDraft(null); setEditing(null); setConfirm(false); }
-  async function listEvents(target: string) { setEvents([]); setLoaded(false); const result = await invoke<Event[]>("google_calendar_editable_list", { id, calendarId: target }); setEvents(result); setLoaded(true); }
   async function loadCalendars(authorize = false) {
-    clear(); setCalendars([]); setCalendarId(""); setEvents([]); setLoaded(false);
+    clear(); setCalendars([]); setCalendarId("");
     if (authorize) await invoke("google_calendar_write_authorize", { id });
     const ready = await invoke<boolean>("google_calendar_write_configured", { id }); setNeedsAuth(!ready);
-    if (!ready) { setMessage("Authorize event management to continue."); return; }
+    if (!ready) { setMessage("Authorize Calendar editing to continue."); return; }
     const list = await invoke<Writable[]>("google_calendar_writable_list", { id }); setCalendars(list);
-    if (!list.length) setMessage("No writable calendars found.");
+    if (!list.length) { setMessage("No writable calendars found."); return; }
+    if (action.kind === "create") { setCalendarId(list[0].id); setDraft(blank(action.day)); return; }
+    const matched = (await Promise.all(list.map(async c => ({ c, hash: await agendaHash(id, c.id) })))).filter(x => x.hash === action.calendarHash);
+    if (matched.length !== 1) throw new Error("This calendar is read-only or unavailable.");
+    const target = matched[0].c.id;
+    const events = await invoke<Event[]>("google_calendar_editable_list", { id, calendarId: target });
+    const matches = (await Promise.all(events.map(async e => ({ e, hash: await agendaHash(action.calendarHash, e.id, String(action.start)) })))).filter(x => x.hash === action.eventHash);
+    if (matches.length !== 1) throw new Error("Event is no longer available for editing. Refresh the agenda and retry.");
+    const e = await invoke<Event>("google_calendar_event_get", { id, calendarId: target, eventId: matches[0].e.id });
+    if (e.locked || e.etag !== matches[0].e.etag) throw new Error("Event changed or is locked. Refresh and retry.");
+    const allDay = !!e.start.date;
+    const moment = (m: Moment) => allDay ? m.date ?? "" : local(new Date(m.dateTime ?? ""));
+    const expectedStart = allDay ? local(new Date(action.start)).slice(0,10) : new Date(action.start).toISOString();
+    if (allDay ? e.start.date !== expectedStart : !e.start.dateTime || new Date(e.start.dateTime).toISOString() !== expectedStart) throw new Error("Event time changed. Refresh and retry.");
+    setCalendarId(target); setEditing(e); setConfirm(action.kind === "delete");
+    setDraft({ summary:e.summary, description:e.description, location:e.location, start:moment(e.start), end:moment(e.end), allDay });
   }
-  function selectCalendar(value: string) { clear(); setCalendarId(value); setEvents([]); setLoaded(false); if (value) void run(() => listEvents(value)); }
-  function edit(event: Event, entireSeries = false) { void run(async () => { const e = await invoke<Event>("google_calendar_event_get", { id, calendarId, eventId: entireSeries ? event.recurringEventId : event.id }); const allDay = !!e.start.date; const moment = (m: Moment) => allDay ? m.date ?? "" : local(new Date(m.dateTime ?? "")); if (e.locked) throw new Error("This event is locked."); setEditing(e); setConfirm(false); setDraft({ summary: e.summary, description: e.description, location: e.location, start: moment(e.start), end: moment(e.end), allDay }); }); }
+  const started = useRef(false);
+  useEffect(() => { if (!started.current) { started.current = true; void run(() => loadCalendars()); } }, []);
+  function selectCalendar(value: string) { if (action.kind !== "create") return; resetReport(); setCalendarId(value); }
   function change(patch: Partial<Draft>) { resetReport(); setDraft(d => d ? { ...d, ...patch } : d); }
   async function save() {
     if (!draft || !calendarId) return;
@@ -83,15 +103,16 @@ export function CalendarEventManager({ accounts, defaultId, onClose }: { account
     if (checked.warning && !acceptRisk) {setMessage("Confirm the availability warning before saving."); return;}
     if (editing) await invoke("google_calendar_event_update", { id, calendarId, eventId: editing.id, etag: editing.etag, draft: payload });
     else await invoke("google_calendar_event_create", { id, calendarId, draft: payload });
-    clear(); setMessage("Event saved."); try { await listEvents(calendarId); } catch { setMessage("Event saved. Reload the event list to see it."); } void refreshCalendar(true);
+    clear(); setMessage("Event saved."); void refreshCalendar(true); onClose();
   }
-  async function remove() { if (!editing || !confirm) return; await invoke("google_calendar_event_delete", { id, calendarId, eventId: editing.id, etag: editing.etag, confirmed: true }); clear(); setMessage("Event deleted."); try { await listEvents(calendarId); } catch { setMessage("Event deleted. Reload the event list."); } void refreshCalendar(true); }
+  async function remove() { if (!editing || !confirm) return; await invoke("google_calendar_event_delete", { id, calendarId, eventId: editing.id, etag: editing.etag, confirmed: true }); clear(); setMessage("Event deleted."); void refreshCalendar(true); onClose(); }
   return <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-footnote">
-    <div className="flex flex-wrap items-center gap-2"><strong>Google event management</strong><Button disabled={busy} onClick={onClose}>Back to agenda</Button></div>
-    <div className="flex flex-wrap items-center gap-2"><span>Account</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: accounts.find(a => a.id === id)?.color }} /><Select width="w-56 max-w-full min-w-0" disabled={busy} value={id} onChange={value => { setId(value); clear(); setCalendars([]); setCalendarId(""); setEvents([]); setLoaded(false); setNeedsAuth(false); setMessage(""); }} options={accounts.map(a => ({ value: a.id, label: a.email || a.name }))} /><Button disabled={busy || !validAccount} onClick={() => void run(() => loadCalendars())}>Load calendars</Button><Button disabled={busy || !validAccount} onClick={() => void run(() => loadCalendars(true))}>{needsAuth ? "Authorize Calendar editing" : "Authorize / renew editing"}</Button></div>
-    {calendars.length > 0 && <div className="flex flex-wrap items-center gap-2"><span>Calendar</span><Select width="w-56 max-w-full min-w-0" value={calendarId} disabled={busy} onChange={selectCalendar} options={[{ value: "", label: "Select calendar" }, ...calendars.map(c => ({ value: c.id, label: c.name || c.id }))]} /><Button disabled={busy || !calendarId} onClick={() => { clear(); setDraft(blank()); }}>New event</Button><Button disabled={busy || !calendarId} onClick={() => { clear(); void run(() => listEvents(calendarId)); }}>Reload</Button></div>}
+    <div className="flex flex-wrap items-center gap-2"><strong>{action.kind === "create" ? "Add event" : action.kind === "delete" ? "Delete event" : "Edit event"}</strong><Button disabled={busy} onClick={onClose}>Back to agenda</Button></div>
+    <div className="flex flex-wrap items-center gap-2"><span>Account</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: accounts.find(a => a.id === id)?.color }} /><Select width="w-56 max-w-full min-w-0" disabled={busy || action.kind !== "create"} value={id} onChange={value => { setId(value); clear(); setCalendars([]); setCalendarId(""); setNeedsAuth(false); setMessage("Load calendars for this account."); }} options={accounts.map(a => ({ value: a.id, label: a.email || a.name }))} /><Button disabled={busy || !validAccount} onClick={() => void run(() => loadCalendars())}>Load calendars</Button><Button disabled={busy || !validAccount} onClick={() => void run(() => loadCalendars(true))}>{needsAuth ? "Authorize Calendar editing" : "Authorize / renew editing"}</Button></div>
+    {calendars.length > 0 && <div className="flex flex-wrap items-center gap-2"><span>Calendar</span><Select width="w-56 max-w-full min-w-0" value={calendarId} disabled={busy || action.kind !== "create"} onChange={selectCalendar} options={[{ value: "", label: "Select calendar" }, ...calendars.map(c => ({ value: c.id, label: c.name || c.id }))]} /></div>}
     {busy && <span role="status">Working…</span>}{message && <span role="status" className="break-words">{message}</span>}
     {draft ? <div className="grid gap-2"><strong>{series ? "Edit entire series" : editing?.recurringEventId ? "Edit this occurrence" : editing ? "Edit event" : "Create event"}</strong><label>Title<input className={`${input} w-full`} value={draft.summary} disabled={busy} onChange={e => change({ summary: e.target.value })} maxLength={1000}/></label><label>Location<input className={`${input} w-full`} value={draft.location} disabled={busy} onChange={e => change({ location: e.target.value })}/></label><label>Description<textarea className={`${input} w-full`} rows={2} value={draft.description} disabled={busy} onChange={e => change({ description: e.target.value })}/></label><label><input type="checkbox" checked={draft.allDay} disabled={busy || series} onChange={e => { const allDay = e.target.checked; change({ allDay, start: allDay ? draft.start.slice(0,10) : draft.start.slice(0,10)+"T09:00", end: allDay ? draft.end.slice(0,10) : draft.end.slice(0,10)+"T10:00" }); }}/> All-day</label><div className="flex flex-wrap gap-2"><label>Start <input className={input} type={draft.allDay ? "date" : "datetime-local"} value={draft.start} disabled={busy || series} onChange={e => change({ start: e.target.value })}/></label><label>{draft.allDay ? "End (exclusive)" : "End (local time)"} <input className={input} type={draft.allDay ? "date" : "datetime-local"} value={draft.end} disabled={busy || series} onChange={e => change({ end: e.target.value })}/></label></div>
+    {editing?.recurringEventId && action.kind === "edit" && <Button disabled={busy} onClick={() => void run(async () => { const e = await invoke<Event>("google_calendar_event_get", { id, calendarId, eventId: editing.recurringEventId }); if (e.locked) throw new Error("This series is locked."); const allDay = !!e.start.date; const moment = (m: Moment) => allDay ? m.date ?? "" : local(new Date(m.dateTime ?? "")); resetReport(); setEditing(e); setConfirm(false); setDraft({summary:e.summary,description:e.description,location:e.location,start:moment(e.start),end:moment(e.end),allDay}); })}>Edit entire series</Button>}
     {series && <span>Series dates and recurrence pattern are preserved. Edit title, location, description or reminders here.</span>}
     {!editing && <div className="grid gap-1"><label>Repeat <select className={input} disabled={busy} value={draft.frequency ?? ""} onChange={e => change({frequency:e.target.value})}><option value="">Never</option>{["DAILY","WEEKLY","MONTHLY","YEARLY"].map(f => <option key={f} value={f}>{f.toLowerCase()}</option>)}</select></label>{draft.frequency && <><label>Repeat every <input className={input} type="number" min={1} max={99} value={draft.interval ?? 1} disabled={busy} onChange={e => change({interval:Number(e.target.value)})}/></label><label>Ends <select className={input} disabled={busy} value={draft.limit ?? "never"} onChange={e => change({limit:e.target.value})}><option value="never">Never</option><option value="count">After occurrences</option><option value="until">On date</option></select></label>{draft.limit === "count" && <label>Occurrences <input className={input} type="number" min={1} max={999} value={draft.count ?? 10} disabled={busy} onChange={e => change({count:Number(e.target.value)})}/></label>}{draft.limit === "until" && <label>Last date <input className={input} type="date" value={draft.until ?? ""} disabled={busy} onChange={e => change({until:e.target.value})}/></label>}</>}</div>}
     <label>Reminders <select className={input} disabled={busy} value={draft.reminderMode ?? "keep"} onChange={e => change({reminderMode:e.target.value})}><option value="keep">{editing ? "Keep existing" : "Calendar default"}</option><option value="default">Use calendar default</option><option value="none">No reminders</option><option value="custom">Custom reminders</option></select></label>
@@ -100,7 +121,7 @@ export function CalendarEventManager({ accounts, defaultId, onClose }: { account
     <div className="grid gap-1 rounded bg-fill-2 p-2"><strong>Availability · all connected Google accounts</strong><span>Working hours for suggested times (weekdays, local time).</span><div className="flex flex-wrap gap-2"><label>From <input className={input} type="number" min={0} max={23} value={workStart} disabled={busy} onChange={e=>{resetReport();setWorkStart(Math.max(0,Math.min(23,Number(e.target.value))));}}/></label><label>To <input className={input} type="number" min={1} max={24} value={workEnd} disabled={busy} onChange={e=>{resetReport();setWorkEnd(Math.max(1,Math.min(24,Number(e.target.value))));}}/></label><Button disabled={busy} onClick={()=>void run(async()=>{await checkAvailability();})}>Check availability</Button></div>
     {report && <><span role="status">{report.warning || "No conflicts found in checked calendars."}</span>{report.rows.map((r,i)=><span key={i}>{r.label}: {r.conflict?"Overlap detected":r.incomplete?"Availability unknown":"No overlap found"}{r.conflict&&r.incomplete?" (partial check)":""}</span>)}{report.slots.length>0 && <><strong>Alternative times</strong>{report.slots.map(t=><Button key={t} disabled={busy} onClick={()=>change({start:local(new Date(t)),end:local(new Date(t+report.duration))})}>{new Date(t).toLocaleString()}</Button>)}</>}{report.warning && <label><input type="checkbox" checked={acceptRisk} disabled={busy} onChange={e=>setAcceptRisk(e.target.checked)}/> Save despite conflicts or incomplete availability</label>}</>}
     </div>
-    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void run(save)}>Save event</Button><Button disabled={busy} onClick={clear}>Cancel</Button>{editing && <Button disabled={busy} onClick={() => setConfirm(true)}>Delete event</Button>}{confirm && <><span>{series ? "Delete the entire recurring series? All occurrences may be removed." : editing?.recurringEventId ? "Delete only this occurrence?" : "Delete this event?"} Google may notify guests.</span><Button disabled={busy} onClick={() => void run(remove)}>Confirm deletion</Button><Button disabled={busy} onClick={() => setConfirm(false)}>Keep event</Button></>}</div></div> : <div className="grid gap-1">{loaded && !events.length && <span>No editable events in this date window.</span>}{events.map(e => <div key={e.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate">{e.start.date || (e.start.dateTime ? new Date(e.start.dateTime).toLocaleString() : "")} · {e.summary || "Untitled"}</span><Button disabled={busy} onClick={() => edit(e)}>{e.recurringEventId ? "Edit occurrence" : "Edit"}</Button>{e.recurringEventId && <Button disabled={busy} onClick={() => edit(e,true)}>Edit series</Button>}</div>)}</div>}
+    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void run(save)}>Save event</Button><Button disabled={busy} onClick={onClose}>Cancel</Button>{editing && <Button disabled={busy} onClick={() => setConfirm(true)}>Delete event</Button>}{confirm && <><span>{series ? "Delete the entire recurring series? All occurrences may be removed." : editing?.recurringEventId ? "Delete only this occurrence?" : "Delete this event?"} Google may notify guests.</span><Button disabled={busy} onClick={() => void run(remove)}>Confirm deletion</Button><Button disabled={busy} onClick={() => setConfirm(false)}>Keep event</Button></>}</div></div> : null}
     <span className="text-label-3">Special and locked events remain read-only. Series timing changes are deferred. Changes may notify invited guests.</span>
   </div>;
 }
