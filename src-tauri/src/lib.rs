@@ -179,7 +179,7 @@ pub(crate) fn own_page(url: &tauri::Url) -> bool {
 /// What the settings window may not call: commands that act on the window calling them (its hit zone, its focus, its
 /// glass) or apply the settings to the system. The notch applies what the settings window saves, so only it does that.
 const SETTINGS_DENIED: &[&str] = &[
-    "google_calendar_fetch", "google_calendar_writable_list", "google_calendar_event_get", "google_calendar_event_create", "google_calendar_event_update", "google_calendar_event_delete",
+    "google_calendar_fetch", "google_calendar_writable_list", "google_calendar_event_get", "google_calendar_editable_list", "google_calendar_event_create", "google_calendar_event_update", "google_calendar_event_delete",
     "display_apply", "keyboard_focus", "set_hit_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
@@ -485,6 +485,7 @@ pub fn run() {
             google_accounts::google_calendar_write_configured,
             calendar::google::google_calendar_writable_list,
             calendar::google::google_calendar_event_get,
+            calendar::google::google_calendar_editable_list,
             calendar::google::google_calendar_event_create,
             calendar::google::google_calendar_event_update,
             calendar::google::google_calendar_event_delete,

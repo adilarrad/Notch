@@ -217,7 +217,7 @@ pub async fn google_disconnect(id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn google_calendar_configured(id: String) -> bool {
-    calendar_key(&id).ok().and_then(|key| crate::secrets::google_read(&key)).is_some()
+    calendar_key(&id).ok().and_then(|key| crate::secrets::google_read(&key)).is_some() || google_calendar_write_configured(id)
 }
 // Called only by native calendar fetch while holding Guard. No access token leaves Rust.
 pub(crate) async fn calendar_access(id: &str) -> Result<(reqwest::Client, String), String> {
@@ -227,7 +227,7 @@ pub(crate) async fn calendar_write_access(id: &str) -> Result<(reqwest::Client, 
     calendar_access_for(id, true).await
 }
 async fn calendar_access_for(id: &str, write: bool) -> Result<(reqwest::Client, String), String> {
-    let key = if write { write_key(id)? } else { calendar_key(id)? };
+    let key = if write || crate::secrets::google_read(&calendar_key(id)?).is_none() { write_key(id)? } else { calendar_key(id)? };
     let refresh = crate::secrets::google_read(&key).ok_or("google-calendar-not-authorized")?;
     let c = load_config()?;
     let client = http_client()?;
