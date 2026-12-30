@@ -89,8 +89,17 @@ export function CalendarEventManager({ accounts, defaultId, onClose, action }: {
     clear(); setMessage("Event saved."); void refreshCalendar(true); onClose();
   }
   async function remove() { if (!editing || !confirm) return; await invoke("google_calendar_event_delete", { id, calendarId, eventId: editing.id, etag: editing.etag, confirmed: true }); clear(); setMessage("Event deleted."); void refreshCalendar(true); onClose(); }
-  return <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-footnote">
-    <div className="flex flex-wrap items-center gap-2"><strong>{action.kind === "create" ? "Add event" : action.kind === "delete" ? "Delete event" : "Edit event"}</strong><Button disabled={busy} onClick={onClose}>Back to agenda</Button></div>
+  if (action.kind === "delete") return <div className="ml-3 my-1 grid gap-1 rounded bg-fill-2 p-2 text-footnote">
+    <span>{editing?.recurringEventId ? "Delete only this occurrence?" : "Delete this event?"}</span>
+    {busy && <span role="status">Working…</span>}
+    {message && <span role="status" className="break-words">{message}</span>}
+    <div className="flex flex-wrap gap-2">
+      <Button disabled={busy || !editing || !confirm} onClick={() => void run(remove)}>Confirm delete</Button>
+      <Button disabled={busy} onClick={onClose}>Cancel</Button>
+    </div>
+  </div>;
+  return <div className={action.kind === "edit" ? "ml-3 my-1 grid min-w-0 gap-2 rounded bg-fill-2 p-2 text-footnote" : "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-footnote"}>
+    <div className="flex flex-wrap items-center gap-2"><strong>{action.kind === "create" ? "Add event" : "Edit event"}</strong><Button disabled={busy} onClick={onClose}>{action.kind === "create" ? "Back to agenda" : "Close"}</Button></div>
     <div className="flex flex-wrap items-center gap-2"><span>Account</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: accounts.find(a => a.id === id)?.color }} /><Select width="w-56 max-w-full min-w-0" disabled={busy || action.kind !== "create"} value={id} onChange={value => { setCalendarId(""); setId(value); }} options={accounts.map(a => ({ value: a.id, label: a.email || a.name }))} /></div>
     <div className="break-all text-label-3">Calendar: {action.kind === "create" ? (accounts.find(a => a.id === id)?.email || "Primary calendar") : calendarId || "Loading event calendar…"}</div>
     {busy && <span role="status">Working…</span>}{message && <span role="status" className="break-words">{message}</span>}
@@ -102,7 +111,7 @@ export function CalendarEventManager({ accounts, defaultId, onClose, action }: {
     <label>Reminders <select className={input} disabled={busy} value={draft.reminderMode ?? "keep"} onChange={e => change({reminderMode:e.target.value})}><option value="keep">{editing ? "Keep existing" : "Calendar default"}</option><option value="default">Use calendar default</option><option value="none">No reminders</option><option value="custom">Custom reminders</option></select></label>
     {editing?.reminders && (draft.reminderMode ?? "keep") === "keep" && <span>{editing.reminders.useDefault ? "Calendar default reminders" : (editing.reminders.overrides ?? []).map(r => `${r.method}: ${r.minutes} min`).join(", ") || "No reminders"}</span>}
     {draft.reminderMode === "custom" && <div className="grid gap-1">{(draft.reminders ?? []).map((r,i) => <div key={i} className="flex flex-wrap gap-2"><select aria-label={`Reminder ${i+1} type`} className={input} value={r.method} disabled={busy} onChange={e => change({reminders:(draft.reminders ?? []).map((x,j) => i===j?{...x,method:e.target.value as Reminder["method"]}:x)})}><option value="popup">Notification</option><option value="email">Email</option></select><input aria-label={`Reminder ${i+1} minutes before`} className={input} type="number" min={0} max={40320} value={r.minutes} disabled={busy} onChange={e => change({reminders:(draft.reminders ?? []).map((x,j) => i===j?{...x,minutes:Number(e.target.value)}:x)})}/> min before <Button disabled={busy} onClick={() => change({reminders:(draft.reminders ?? []).filter((_,j)=>j!==i)})}>Remove</Button></div>)}<Button disabled={busy || (draft.reminders?.length ?? 0)>=5} onClick={() => change({reminders:[...(draft.reminders ?? []),{method:"popup",minutes:10}]})}>Add reminder</Button></div>}
-    <div className="flex flex-wrap gap-2"><Button disabled={busy || !calendarId} onClick={() => void run(save)}>Save event</Button><Button disabled={busy} onClick={onClose}>Cancel</Button>{editing && <Button disabled={busy} onClick={() => setConfirm(true)}>Delete event</Button>}{confirm && <><span>{series ? "Delete the entire recurring series? All occurrences may be removed." : editing?.recurringEventId ? "Delete only this occurrence?" : "Delete this event?"} Google may notify guests.</span><Button disabled={busy} onClick={() => void run(remove)}>Confirm deletion</Button><Button disabled={busy} onClick={() => setConfirm(false)}>Keep event</Button></>}</div></div> : null}
+    <div className="flex flex-wrap gap-2"><Button disabled={busy || !calendarId} onClick={() => void run(save)}>{action.kind === "edit" ? "Save changes" : "Save event"}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div></div> : null}
     <span className="text-label-3">Special and locked events remain read-only. Series timing changes are deferred. Changes may notify invited guests.</span>
   </div>;
 }

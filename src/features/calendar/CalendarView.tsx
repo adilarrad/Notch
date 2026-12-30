@@ -59,8 +59,9 @@ export function CalendarView() {
   const hasSources = sources.length > 0 || googleAccounts.length > 0;
   const [accountFilter, setAccountFilter] = useState("all");
   const [action, setAction] = useState<AgendaAction | null>(null);
+  const [inlineTarget, setInlineTarget] = useState<{ row: string; action: AgendaAction } | null>(null);
   const { data, error, loading } = calendar.use();
-  // The day the list starts from, picked in the month; null is today (so it moves on at midnight).
+  // Null means the upcoming agenda; a picked date restricts the agenda to that day.
   const [picked, setPicked] = useState<number | null>(null);
   // Past events fade, the footer age and "today" follow the clock while the view stays open.
   const [now, setNow] = useState(Date.now);
@@ -71,7 +72,7 @@ export function CalendarView() {
 
   const actions = (
     <HeaderActions>
-      {!action && isNative && googleAccounts.length > 0 && <HeaderButton label="Add event" onClick={() => setAction({kind:"create",day:picked ?? startOfDay(now)})}><span className="text-lg leading-none">+</span></HeaderButton>}
+      {!action && isNative && googleAccounts.length > 0 && <HeaderButton label="Add event" onClick={() => { setInlineTarget(null); setAction({kind:"create",day:picked ?? startOfDay(now)}); }}><span className="text-lg leading-none">+</span></HeaderButton>}
       
       <HeaderButton label={t("Aktualisieren")} disabled={!hasSources} onClick={() => void refreshCalendar(true)}>
         <motion.span className="flex" animate={{ rotate: loading ? 360 : 0 }} transition={loading ? spin : { duration: 0 }}>
@@ -88,7 +89,7 @@ export function CalendarView() {
     if (accountFilter !== "all" && !googleAccounts.some(a => `google:${a.id}` === accountFilter)) setAccountFilter("all");
   }, [accountFilter, directory]);
   const from = picked ?? startOfDay(now);
-  const pick = (d: number) => setPicked(d === startOfDay(now) ? null : d);
+  const pick = (d: number) => { setInlineTarget(null); setPicked(previous => previous === d ? null : d); };
 
   if (action && isNative && googleAccounts.length > 0) return (
     <div className="flex h-full min-h-0 flex-col px-5 pt-1 pb-2">
@@ -101,7 +102,7 @@ export function CalendarView() {
     return (
       <div className="flex h-full gap-5 px-5 pt-1 pb-2">
         {actions}
-        <Month events={[]} colors={new Map()} now={now} picked={from} onPick={pick} />
+        <Month events={[]} colors={new Map()} now={now} picked={picked} onPick={pick} />
         <div className="min-w-0 flex-1">
           <Empty
             icon={CalendarBlank}
@@ -132,10 +133,10 @@ export function CalendarView() {
 
   const colors = new Map(data.calendars.map((c) => [c.id, c.color]));
   const names = new Map(data.calendars.map((c) => [c.id, c.name]));
-  // The picked day always shows; later days only when something is on.
+  // A selected day is exclusive; otherwise retain the seven-day upcoming agenda.
   const visibleCalendars = new Set(data.calendars.filter(c => accountFilter === "all" || c.source === accountFilter).map(c => c.id));
   const visibleEvents = data.events.filter(e => visibleCalendars.has(e.calendar));
-  const days = agenda(visibleEvents, from, DAYS).filter((d, i) => i === 0 || d.events.length);
+  const days = agenda(visibleEvents, from, picked === null ? DAYS : 1).filter((d, i) => i === 0 || d.events.length);
   const failing = data.sources.filter((s) => s.error);
   const label = (day: number) => {
     const date = new Date(day).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
@@ -156,10 +157,10 @@ export function CalendarView() {
       animate={{ opacity: 1, transition: content.enter }}
     >
       {actions}
-      {googleAccounts.length > 0 && <div className="flex items-center gap-2 pb-1 text-caption"><span>Account</span>{accountFilter !== "all" && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: googleAccounts.find(a => `google:${a.id}` === accountFilter)?.color }} />}<Select width="w-56 max-w-full min-w-0" value={accountFilter} options={[{ value: "all", label: "All calendars" }, ...googleAccounts.map(a => ({ value: `google:${a.id}`, label: a.email || a.name }))]} onChange={setAccountFilter} />{!data.calendars.some(c => c.source.startsWith("google:")) && <Button onClick={() => navigate("settings", "calendar")}>Enable Calendar in Connections</Button>}</div>}
+      {googleAccounts.length > 0 && <div className="flex items-center gap-2 pb-1 text-caption"><span>Account</span>{accountFilter !== "all" && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: googleAccounts.find(a => `google:${a.id}` === accountFilter)?.color }} />}<Select width="w-56 max-w-full min-w-0" value={accountFilter} options={[{ value: "all", label: "All calendars" }, ...googleAccounts.map(a => ({ value: `google:${a.id}`, label: a.email || a.name }))]} onChange={value => { setInlineTarget(null); setAccountFilter(value); }} />{!data.calendars.some(c => c.source.startsWith("google:")) && <Button onClick={() => navigate("settings", "calendar")}>Enable Calendar in Connections</Button>}</div>}
       <div className="flex min-h-0 flex-1 gap-5">
-        <Month events={visibleEvents} colors={colors} now={now} picked={from} onPick={pick} />
-        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-width:none]" style={{ maskImage: "linear-gradient(180deg, #000 calc(100% - 20px), transparent)" }}>
+        <Month events={visibleEvents} colors={colors} now={now} picked={picked} onPick={pick} />
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-width:none]" style={inlineTarget ? undefined : { maskImage: "linear-gradient(180deg, #000 calc(100% - 20px), transparent)" }}>
           {days.map((d) => (
             <section key={d.day} className="pb-2">
               <h3 className="py-1 text-caption font-medium tracking-wide text-label-3 uppercase">{label(d.day)}</h3>
@@ -170,7 +171,8 @@ export function CalendarView() {
                 const source = data.calendars.find(c => c.id === e.calendar)?.source;
                 const owner = source?.startsWith("google:") ? googleAccounts.find(a => a.id === source.slice(7)) : undefined;
                 return (
-                  <div key={`${d.day}:${e.id}`} className="flex items-center gap-2.5 py-[3px]" title={names.get(e.calendar)}>
+                  <div key={`${d.day}:${e.id}`}>
+                  <div className="flex items-center gap-2.5 py-[3px]" title={names.get(e.calendar)}>
                     <span className={`h-4 w-[3px] shrink-0 rounded-full ${past ? "opacity-45" : ""}`} style={{ background: colors.get(e.calendar) || "var(--color-link)" }} />
                     <span className="tabular min-w-[104px] shrink-0 whitespace-nowrap text-footnote text-label-3">{eventTime(e)}</span>
                     <span dir="auto" className={`min-w-0 flex-1 truncate text-footnote ${past ? "text-label-2" : "text-label"}`}>
@@ -178,14 +180,16 @@ export function CalendarView() {
                       {e.location && <span className="text-label-3"> · {e.location}</span>}
                     </span>
                     {isNative && owner && <>
-                      <Button onClick={() => setAction({kind:"edit",accountId:owner.id,calendarHash:e.calendar,eventHash:e.id,start:e.start})}>Edit</Button>
-                      <Button onClick={() => setAction({kind:"delete",accountId:owner.id,calendarHash:e.calendar,eventHash:e.id,start:e.start})}>Delete</Button>
+                      <Button onClick={() => { setInlineTarget(previous => previous?.row === `${d.day}:${e.id}` && previous.action.kind === "edit" ? null : { row: `${d.day}:${e.id}`, action: {kind:"edit",accountId:owner.id,calendarHash:e.calendar,eventHash:e.id,start:e.start} }); }}>Edit</Button>
+                      <Button onClick={() => setInlineTarget(previous => previous?.row === `${d.day}:${e.id}` && previous.action.kind === "delete" ? null : { row: `${d.day}:${e.id}`, action: {kind:"delete",accountId:owner.id,calendarHash:e.calendar,eventHash:e.id,start:e.start} })}>Delete</Button>
                     </>}
                     {link && (
                       <button aria-label={t("Beitreten")} className="pressable pressable-fill flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-2 text-label" title={`${t("Beitreten")} · ${new URL(link).hostname}`} onClick={() => joinMeeting(e.id, link)}>
                         <VideoCamera size={13} weight="fill" />
                       </button>
                     )}
+                  </div>
+                  {owner && inlineTarget?.row === `${d.day}:${e.id}` && <CalendarEventManager key={`${inlineTarget.row}:${inlineTarget.action.kind}`} accounts={googleAccounts} action={inlineTarget.action} onClose={() => setInlineTarget(null)} />}
                   </div>
                 );
               })}
@@ -206,7 +210,7 @@ export function CalendarView() {
  *   26 27 28 29 30 31  1
  *    2  3  4 ...           a dot per calendar with events that day
  */
-function Month(p: { events: CalendarEvent[]; colors: Map<string, string>; now: number; picked: number; onPick: (day: number) => void }) {
+function Month(p: { events: CalendarEvent[]; colors: Map<string, string>; now: number; picked: number | null; onPick: (day: number) => void }) {
   const today = startOfDay(p.now);
   // From the previous month to two ahead: the span calendar.rs fetches.
   const [shift, setShift] = useState(0);
