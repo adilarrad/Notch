@@ -97,16 +97,23 @@ struct Profile { sub: String, email: String, email_verified: bool, #[serde(defau
 pub struct Connected { id: String, subject: String, name: String, email: String, expires_in: u64 }
 #[tauri::command]
 pub async fn google_connect(expected_id: Option<String>) -> Result<Connected, String> {
-    connect(expected_id, false).await
+    connect(expected_id, 0).await
 }
 const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.readonly";
 fn calendar_scope(scope: &str) -> bool { scope.split_whitespace().any(|s| s == CALENDAR_SCOPE) }
 fn calendar_key(id: &str) -> Result<String, String> { refresh_key(id)?; Ok(format!("calendar.{id}")) }
 #[tauri::command]
 pub async fn google_calendar_authorize(id: String) -> Result<Connected, String> {
-    connect(Some(id), true).await
+    connect(Some(id), 1).await
 }
-async fn connect(expected_id: Option<String>, calendar: bool) -> Result<Connected, String> {
+const WRITE_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events";
+fn write_scope(scope: &str) -> bool { scope.split_whitespace().any(|s| s == WRITE_SCOPE) }
+fn write_key(id: &str) -> Result<String, String> { refresh_key(id)?; Ok(format!("calendar-write.{id}")) }
+#[tauri::command]
+pub async fn google_calendar_write_authorize(id: String) -> Result<Connected, String> { connect(Some(id), 2).await }
+#[tauri::command]
+pub fn google_calendar_write_configured(id: String) -> bool { write_key(&id).ok().and_then(|key| crate::secrets::google_read(&key)).is_some() }
+async fn connect(expected_id: Option<String>, mode: u8) -> Result<Connected, String> {
     if let Some(id) = &expected_id { refresh_key(id)?; }
     let _guard = Guard::enter()?;
     let c = load_config()?;
@@ -114,7 +121,7 @@ async fn connect(expected_id: Option<String>, calendar: bool) -> Result<Connecte
     let redirect = format!("http://127.0.0.1:{}/oauth/callback", listener.local_addr().map_err(|_| "google-callback-failed")?.port());
     let state = random(); let verifier = random(); let proof = challenge(&verifier);
     let mut url = Url::parse(AUTH).map_err(|_| "google-auth-failed")?;
-    url.query_pairs_mut().extend_pairs([("client_id", c.client_id.as_str()), ("redirect_uri", redirect.as_str()), ("response_type", "code"), ("scope", if calendar { "openid email profile https://www.googleapis.com/auth/calendar.readonly" } else { "openid email profile" }), ("state", state.as_str()), ("code_challenge", proof.as_str()), ("code_challenge_method", "S256"), ("access_type", "offline"), ("prompt", "consent select_account")]);
+    url.query_pairs_mut().extend_pairs([("client_id", c.client_id.as_str()), ("redirect_uri", redirect.as_str()), ("response_type", "code"), ("scope", match mode { 2 => "openid email profile https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events", 1 => "openid email profile https://www.googleapis.com/auth/calendar.readonly", _ => "openid email profile" }), ("state", state.as_str()), ("code_challenge", proof.as_str()), ("code_challenge_method", "S256"), ("access_type", "offline"), ("prompt", "consent select_account")]);
     let browser_url = url.to_string();
     tauri::async_runtime::spawn_blocking(move || crate::open_url(&browser_url)).await.map_err(|_| "google-browser-failed")?.map_err(|_| "google-browser-failed")?;
     let code = receive(listener, &state).await?;
@@ -127,9 +134,9 @@ async fn connect(expected_id: Option<String>, calendar: bool) -> Result<Connecte
     if !profile.email_verified || profile.email.is_empty() || profile.email.len() > 254 || profile.sub.is_empty() || profile.sub.len() > 256 || profile.sub.trim() != profile.sub { return Err("google-profile".into()); }
     let id = account_id(&profile.sub);
     if expected_id.as_ref().is_some_and(|expected| expected != &id) { return Err("google-wrong-account".into()); }
-    if calendar && !calendar_scope(&tokens.scope) { return Err("google-calendar-scope-denied".into()); }
-    let key = if calendar { calendar_key(&id)? } else { refresh_key(&id)? };
-    let refresh = tokens.refresh_token.filter(|s| !s.is_empty()).or_else(|| if calendar { None } else { crate::secrets::google_read(&key) }).ok_or("google-no-refresh-token")?;
+    if mode != 0 && (!calendar_scope(&tokens.scope) || (mode == 2 && !write_scope(&tokens.scope))) { return Err("google-calendar-scope-denied".into()); }
+    let key = match mode { 2 => write_key(&id)?, 1 => calendar_key(&id)?, _ => refresh_key(&id)? };
+    let refresh = tokens.refresh_token.filter(|s| !s.is_empty()).or_else(|| if mode != 0 { None } else { crate::secrets::google_read(&key) }).ok_or("google-no-refresh-token")?;
     crate::secrets::google_write(&key, &refresh)?;
     // Access token discarded; future provider operations refresh and enforce scopes natively.
     Ok(Connected { id, subject: profile.sub, name: profile.name, email: profile.email, expires_in: tokens.expires_in.min(3600) })
@@ -203,6 +210,8 @@ pub async fn google_disconnect(id: String) -> Result<(), String> {
     }
     let cal = calendar_key(&id)?;
     if crate::secrets::google_read(&cal).is_some() { crate::secrets::google_delete(&cal)?; }
+    let write = write_key(&id)?;
+    if crate::secrets::google_read(&write).is_some() { crate::secrets::google_delete(&write)?; }
     crate::secrets::google_delete(&key)
 }
 
@@ -212,7 +221,13 @@ pub fn google_calendar_configured(id: String) -> bool {
 }
 // Called only by native calendar fetch while holding Guard. No access token leaves Rust.
 pub(crate) async fn calendar_access(id: &str) -> Result<(reqwest::Client, String), String> {
-    let key = calendar_key(id)?;
+    calendar_access_for(id, false).await
+}
+pub(crate) async fn calendar_write_access(id: &str) -> Result<(reqwest::Client, String), String> {
+    calendar_access_for(id, true).await
+}
+async fn calendar_access_for(id: &str, write: bool) -> Result<(reqwest::Client, String), String> {
+    let key = if write { write_key(id)? } else { calendar_key(id)? };
     let refresh = crate::secrets::google_read(&key).ok_or("google-calendar-not-authorized")?;
     let c = load_config()?;
     let client = http_client()?;
@@ -225,7 +240,7 @@ pub(crate) async fn calendar_access(id: &str) -> Result<(reqwest::Client, String
         return Err(if invalid { "google-reauth-required" } else { "google-token-exchange" }.into());
     }
     let tokens: TokenResponse = response.json().await.map_err(|_| "google-token-exchange")?;
-    if !tokens.token_type.eq_ignore_ascii_case("bearer") || tokens.access_token.is_empty() || tokens.expires_in == 0 || (!tokens.scope.is_empty() && !calendar_scope(&tokens.scope)) { return Err("google-calendar-scope-denied".into()); }
+    if !tokens.token_type.eq_ignore_ascii_case("bearer") || tokens.access_token.is_empty() || tokens.expires_in == 0 || (!tokens.scope.is_empty() && (!calendar_scope(&tokens.scope) || (write && !write_scope(&tokens.scope)))) { return Err("google-calendar-scope-denied".into()); }
     let profile: Profile = client.get(PROFILE).bearer_auth(&tokens.access_token).send().await.map_err(|_| "google-network")?.error_for_status().map_err(|_| "google-profile")?.json().await.map_err(|_| "google-profile")?;
     if !profile.email_verified || account_id(&profile.sub) != id { return Err("google-wrong-account".into()); }
     if let Some(rotated) = tokens.refresh_token.filter(|s| !s.is_empty()) { crate::secrets::google_write(&key, &rotated)?; }
