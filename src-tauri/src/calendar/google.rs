@@ -12,7 +12,7 @@ const MAX_EVENTS: usize = 5000;
 struct Page<T> { #[serde(default)] items: Vec<T>, next_page_token: Option<String> }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct GoogleCalendar { id: String, #[serde(default)] summary: String, summary_override: Option<String>, background_color: Option<String>, access_role: Option<String>, time_zone: Option<String> }
+struct GoogleCalendar { id: String, #[serde(default)] primary: bool, #[serde(default)] summary: String, summary_override: Option<String>, background_color: Option<String>, access_role: Option<String>, time_zone: Option<String> }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Moment { date_time: Option<String>, date: Option<String> }
@@ -104,7 +104,7 @@ use serde::Serialize;
 use crate::google_accounts::calendar_write_access;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WritableCalendar { id: String, name: String }
+pub struct WritableCalendar { id: String, name: String, primary: bool }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EventDraft { summary: String, description: String, location: String, start: String, end: String, all_day: bool, recurrence: Option<RepeatDraft>, reminders: Option<ReminderDraft> }
@@ -182,7 +182,7 @@ fn editable(event:&EditableEvent,etag:&str)->Result<(),String> {
 pub async fn google_calendar_writable_list(id:String)->Result<Vec<WritableCalendar>,String> {
     let _guard=Guard::enter()?; let (client,access)=calendar_write_access(&id).await?; let mut result=Vec::new(); let mut next:Option<String>=None;
     for _ in 0..10 { let mut url=base()?.join("users/me/calendarList").map_err(|_| "failed")?; url.query_pairs_mut().append_pair("minAccessRole","writer").append_pair("maxResults","100"); if let Some(t)=&next {url.query_pairs_mut().append_pair("pageToken",t);}
-      let p=page::<GoogleCalendar>(&client,&access,url).await?; for c in p.items {if matches!(c.access_role.as_deref(),Some("owner"|"writer")){result.push(WritableCalendar{id:c.id,name:c.summary_override.unwrap_or(c.summary)});}} next=p.next_page_token; if next.is_none(){return Ok(result);} }
+      let p=page::<GoogleCalendar>(&client,&access,url).await?; for c in p.items {if matches!(c.access_role.as_deref(),Some("owner"|"writer")){result.push(WritableCalendar{id:c.id,name:c.summary_override.unwrap_or(c.summary),primary:c.primary});}} next=p.next_page_token; if next.is_none(){return Ok(result);} }
     Err("too-large".into())
 }
 #[tauri::command]
