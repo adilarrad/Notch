@@ -41,6 +41,7 @@ export const toolInfo: Record<string, { label: string; icon: Icon; hue?: Hue }> 
   overview: { label: "Übersicht", icon: SquaresFour, hue: "blue" },
   media: { label: "Wiedergabe", icon: MusicNotesSimple, hue: "pink" },
   todos: { label: "To-Dos", icon: CheckCircle, hue: "green" },
+  surreminders: { label: "Surreminders", icon: BellSimple, hue: "orange" },
   notes: { label: "Notiz", icon: NotePencil, hue: "yellow" },
   "sticky-notes": { label: "Sticky Notes", icon: NotePencil, hue: "yellow" },
   clipboard: { label: "Zwischenablage", icon: ClipboardText, hue: "teal" },

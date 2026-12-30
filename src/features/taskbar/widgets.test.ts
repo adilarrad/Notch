@@ -187,7 +187,8 @@ test("Add tool offers the tools not on the bar, those of the notch only while on
   assert.ok(offered.includes("notes") && offered.includes("media") && offered.includes("find"));
   const factory = TOOL_IDS.map((id) => ({ id, enabled: !DEFAULT_OFF.has(id) }));
   // Wallpapers, off in the notch by default, opens in the panel all the same.
-  assert.equal(addableTools(TASKBAR_DEFAULTS.zones, factory).length, 25);
+  assert.equal(addableTools(TASKBAR_DEFAULTS.zones, factory).length, 26);
+  assert.ok(addableTools(TASKBAR_DEFAULTS.zones, factory).includes("surreminders"));
   assert.ok(addableTools(TASKBAR_DEFAULTS.zones, factory).includes("wallpapers"));
   assert.ok(addableTools(TASKBAR_DEFAULTS.zones, factory).every((id) => TOOL_BUTTONS.includes(id)));
 });
