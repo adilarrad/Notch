@@ -89,6 +89,7 @@ mod translate;
 mod screen_policy;
 pub mod secrets;
 mod google_accounts;
+mod account_directory;
 mod settings_window;
 #[cfg(windows)]
 mod shelf;
@@ -470,6 +471,8 @@ pub fn run() {
             ai::ai_cancel,
             secrets::secret_set,
             secrets::secret_has,
+            account_directory::account_directory_load,
+            account_directory::account_directory_save,
             google_accounts::google_configured,
             google_accounts::google_import,
             google_accounts::google_connect,
