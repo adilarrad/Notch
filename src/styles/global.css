@@ -503,3 +503,19 @@ body {
   mask: var(--tick) center / 100% no-repeat;
   pointer-events: none;
 }
+
+
+/* Native select popups in Windows WebView2 must not inherit light system
+   backgrounds while using the app's dark text palette (and vice versa).
+   Scope color-scheme to selects so the rest of the window stays unchanged. */
+select { color-scheme: dark; }
+[data-theme="light"] select { color-scheme: light; }
+[data-theme="dark"] select { color-scheme: dark; }
+select :is(option, optgroup) {
+  color: var(--color-label, #f5f5f5);
+  background-color: var(--color-elevated, #1c1c1e);
+}
+@media (forced-colors: active) {
+  select { color-scheme: light dark; }
+  select :is(option, optgroup) { color: CanvasText; background-color: Canvas; }
+}
