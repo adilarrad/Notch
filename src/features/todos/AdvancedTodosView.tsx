@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
-import { dueLabel } from "./TodosView";
 import { todoActions, todos } from "./store";
 import { sortTasks, type Task } from "./model";
-import { advanced, localDateTime, PRIORITIES, REPEATS, type Priority, type Repeat } from "./advanced";
+import { advanced, PRIORITIES, type Priority } from "./advanced";
+import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
+import { taskDateTime, taskRepeat, repeatLabel, taskProgress, taskStatus, type TaskProgress } from "./taskEditor";
 
 const field = "min-w-0 rounded-[8px] bg-fill-1 px-2 py-1 text-footnote text-label outline-none";
 const label = "text-caption text-label-2";
@@ -22,7 +23,7 @@ export function AdvancedTodosView() {
   const [manageProjects, setManageProjects] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectConfirm, setProjectConfirm] = useState<"delete" | "clear" | null>(null);
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(id); }, []);
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
   const task = tasks.find((t) => t.id === selected);
   const currentProject = projects.some((p) => p.id === project) ? project : active;
   const today = new Date(now);
@@ -36,7 +37,7 @@ export function AdvancedTodosView() {
   const filtered = sortTasks(scoped.filter((t) => {
     const a = advanced(t.advanced);
     return (dueFilter === "all" || (dueFilter === "none" && t.due === null) || (t.due !== null && ((dueFilter === "today" && t.due >= today.getTime() && t.due < tomorrow.getTime()) || (dueFilter === "week" && t.due >= today.getTime() && t.due < weekEnd.getTime())))) && (priority === "all" || a.priority === priority) &&
-      (status === "all" || (status === "open" && !t.done) || (status === "done" && t.done) || (status === "overdue" && !t.done && t.due !== null && t.due <= now) || (status === "recurring" && (a.repeat !== "none" || !!t.reminder?.recurrence)) || (status === "starred" && t.starred)) &&
+      (status === "all" || (status === "open" && !t.done) || (status === "pending" && taskProgress(t) === "pending") || (status === "in-progress" && taskProgress(t) === "in-progress") || (status === "done" && t.done) || (status === "overdue" && !t.done && t.due !== null && t.due <= now) || (status === "recurring" && (a.repeat !== "none" || !!t.reminder?.recurrence)) || (status === "starred" && t.starred)) &&
       `${t.text}\n${a.description}\n${a.subtasks.map((s) => s.text).join("\n")}`.toLowerCase().includes(query.trim().toLowerCase());
   }));
   if (order === "title") filtered.sort((a, b) => a.text.localeCompare(b.text));
@@ -47,7 +48,7 @@ export function AdvancedTodosView() {
     <div className="flex shrink-0 flex-wrap gap-1">
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => setQuery(e.target.value)} />
-      <select aria-label={translate("Status")} className={field} value={status} onChange={(e) => setStatus(e.target.value)}>{["all", "open", "done", "overdue", "recurring", "starred"].map((s) => <option key={s} value={s}>{s === "all" ? "All statuses" : s}</option>)}</select>
+      <select aria-label={translate("Status")} className={field} value={status} onChange={(e) => setStatus(e.target.value)}>{["all", "open", "pending", "in-progress", "done", "overdue", "recurring", "starred"].map((s) => <option key={s} value={s}>{s === "all" ? "All statuses" : s === "in-progress" ? "In progress" : s === "done" ? "Completed" : s}</option>)}</select>
       <select aria-label="Priority" className={field} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="all">All priorities</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1">
@@ -77,8 +78,8 @@ export function AdvancedTodosView() {
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
       {filtered.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
       {filtered.map((t) => { const a = advanced(t.advanced); return <div key={t.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
-        <input type="checkbox" aria-label={t.done ? `Reopen ${t.text}` : `Complete ${t.text}`} checked={t.done} onChange={() => todoActions.toggleDone(t.id)} />
-        <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="truncate text-caption text-label-2">{a.priority}{t.reminder?.recurrence ? ` · ${t.reminder.recurrence.unit}` : a.repeat !== "none" ? ` · ${a.repeat}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${dueLabel(t.due, now)}` : ""}</div></button>
+        {!t.done && repeatLabel(t) ? <Button onClick={() => todoActions.done(t.id)}>Complete occurrence</Button> : <input type="checkbox" aria-label={t.done ? `Reopen ${t.text}` : `Complete ${t.text}`} checked={t.done} onChange={() => todoActions.toggleDone(t.id)} />}
+        <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskStatus(t, now)} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${new Date(t.due).toLocaleString(undefined,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})}` : ""}</div></button>
         <Button onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
         <Button onClick={() => setSelected(t.id)}>{translate("Bearbeiten")}</Button>
       </div>; })}
@@ -88,25 +89,29 @@ export function AdvancedTodosView() {
 function TaskEditor({ task, back }: { task: Task; back: () => void }) {
   const [text, setText] = useState(task.text);
   const [a, setA] = useState(() => advanced(task.advanced));
-  const [date, setDate] = useState(() => localDateTime(task.due));
+  const [date, setDate] = useState(() => taskDateTime(task.due));
+  const [rule,setRule] = useState(() => taskRepeat(task));
+  const [progress,setProgress] = useState<TaskProgress>(() => taskProgress(task));
   const [sub, setSub] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const due = date ? (date === localDateTime(task.due) ? task.due : new Date(date).getTime()) : null;
-  const valid = !!text.trim() && (due === null || Number.isFinite(due)) && (a.repeat === "none" || due !== null);
+  const due = date ? (date === taskDateTime(task.due) ? task.due : new Date(date).getTime()) : null;
+  const valid = !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="flex h-full min-h-0 flex-col gap-1 px-4 pb-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveAdvanced(task.id, text, a, due); back(); }}>{translate("Speichern")}</Button></div></div>
+    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress}); back(); }}>{translate("Speichern")}</Button></div></div>
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto [scrollbar-width:thin]">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
       <div className="flex flex-wrap gap-2">
         <label className={`flex flex-col gap-1 ${label}`}>Priority<select className={field} value={a.priority} onChange={(e) => setA({ ...a, priority: e.target.value as Priority })}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></label>
-        <label className={`flex flex-col gap-1 ${label}`}>Due date and time<input type="datetime-local" className={field} value={date} onChange={(e) => { setDate(e.target.value); if (!e.target.value) setA((x) => ({ ...x, repeat: "none" })); }} /></label>
-        <label className={`flex flex-col gap-1 ${label}`}>Repeat<select className={field} disabled={!date} value={a.repeat} onChange={(e) => setA({ ...a, repeat: e.target.value as Repeat })}>{REPEATS.map((r) => <option key={r}>{r}</option>)}</select></label>
+        <label className={`flex flex-col gap-1 ${label}`}>Due date and time<input type="datetime-local" step={1} className={field} value={date} onChange={(e) => { setDate(e.target.value); if (!e.target.value) setRule({unit:"none",interval:1}); }} /></label>
+        <label className={`flex flex-col gap-1 ${label}`}>Repeat<select className={field} disabled={!date} value={rule.unit} onChange={e=>setRule(r=>({...r,unit:e.target.value as RecurrenceUnit | "none"}))}>{["none",...RECURRENCE_UNITS].map(r=><option key={r} value={r}>{r==="none"?"Never":r}</option>)}</select></label>
+        {rule.unit!=="none"&&<label className={`flex flex-col gap-1 ${label}`}>Repeat interval<input type="number" min={1} max={365} className={field} value={Number.isNaN(rule.interval)?"":rule.interval} onChange={e=>setRule(r=>({...r,interval:e.target.valueAsNumber}))}/></label>}
+        <label className={`flex flex-col gap-1 ${label}`}>Status<select className={field} value={progress} onChange={e=>setProgress(e.target.value as TaskProgress)}><option value="pending">Pending</option><option value="in-progress">In progress</option><option value="completed">Completed</option></select></label>
       </div>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
       {a.subtasks.map((s) => <div key={s.id} className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} onChange={(e) => setA({ ...a, subtasks: a.subtasks.map((x) => x.id === s.id ? { ...x, done: e.target.checked } : x) })} /><span className="min-w-0 flex-1 break-words text-footnote">{s.text}</span><Button onClick={() => setA({ ...a, subtasks: a.subtasks.filter((x) => x.id !== s.id) })}>{translate("Entfernen")}</Button></div>)}
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">{translate("Hinzufügen")}</button></form>
-      {a.repeat !== "none" && <p className={label}>Completing this task advances it to the next future occurrence and resets its subtasks.</p>}
+      {rule.unit !== "none" && <p className={label}>Completing this occurrence advances the deadline to the next occurrence and resets its subtasks. The task stays active.</p>}
     </div>
   </div>;
 }

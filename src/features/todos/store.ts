@@ -8,6 +8,7 @@ import { advanced, type Advanced } from "./advanced";
 import { dueReminders, nextAlert, wait } from "./schedule";
 import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline } from "./recovery";
 import { recordCompletion } from "./history";
+import { prepareTaskEdit, type TaskEdit } from "./taskEditor";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
 function readRaw(key: string): unknown {
@@ -59,6 +60,17 @@ export const todoActions = {
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
   remove: (id: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) })),
   setDue: (id: string, due: number | null) => patchTask(id, (t) => ({ due, alertAt: t.done ? null : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}), ...(due === null && t.advanced ? { advanced: { ...t.advanced, repeat: "none" as const } } : {}) })),
+  saveTaskEditor(id: string, edit: TaskEdit) {
+    const now=Date.now();
+    todos.set(s=>{
+      const original=s.tasks.find(t=>t.id===id);
+      if (!original) return s;
+      const updated=prepareTaskEdit(original,edit,now);
+      if (!updated) return s;
+      const next={...s,tasks:s.tasks.map(t=>t.id===id?updated:t)};
+      return edit.progress==="completed" && !updated.done ? completeInState(next,id,now) : next;
+    });
+  },
   saveAdvanced: (id: string, text: string, a: Advanced, due: number | null) => {
     if (!text.trim() || (due !== null && !Number.isFinite(due))) return;
     patchTask(id, (t) => ({ text: text.trim(), advanced: { ...advanced(a), ...(due === null ? { repeat: "none" as const } : {}) }, due, alertAt: t.done ? null : t.due === due ? t.alertAt : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null || a.repeat !== "none" ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}) }));

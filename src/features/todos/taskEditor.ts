@@ -1,0 +1,43 @@
+import { advanced, localDateTime, type Advanced } from "./advanced.ts";
+import { firstAlert, normalizeReminder } from "./reminder.ts";
+import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence.ts";
+import type { Task } from "./model.ts";
+
+export type TaskProgress = "pending" | "in-progress" | "completed";
+export function taskProgress(task: Task): TaskProgress {
+  return task.done ? "completed" : task.inProgress ? "in-progress" : "pending";
+}
+export function taskStatus(task: Task, now: number): string {
+  const progress = taskProgress(task);
+  return progress === "completed" ? "Completed" : task.due !== null && task.due <= now ? (progress === "in-progress" ? "In progress · Overdue" : "Overdue") : progress === "in-progress" ? "In progress" : "Pending";
+}
+export function taskDateTime(due: number | null): string {
+  const minute = localDateTime(due);
+  return minute && due !== null ? `${minute}:${String(new Date(due).getSeconds()).padStart(2, "0")}` : "";
+}
+export function taskRepeat(task: Task): { unit: RecurrenceUnit | "none"; interval: number } {
+  const r = task.reminder?.recurrence;
+  return r ? { unit: r.unit, interval: r.interval } : { unit: advanced(task.advanced).repeat, interval: 1 };
+}
+export function repeatLabel(task: Task): string {
+  const {unit,interval} = taskRepeat(task);
+  if (unit === "none") return "";
+  const noun = {daily:"day",weekly:"week",monthly:"month",yearly:"year"}[unit];
+  return interval === 1 ? `Every ${noun}` : `Every ${interval} ${noun}s`;
+}
+export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress }
+/** Prepare one atomic edit; the store handles completion/history using its existing path. */
+export function prepareTaskEdit(task: Task, edit: TaskEdit, now: number): Task | null {
+  const {text,details,due,unit,interval,progress} = edit;
+  if (!text.trim() || (due !== null && !Number.isFinite(new Date(due).getTime()))) return null;
+  const previous = task.reminder?.recurrence;
+  const recurrence = unit === "none" || due === null ? undefined : normalizeRecurrence({unit,interval,anchor:previous && previous.unit===unit && previous.interval===interval && due===task.due ? previous.anchor : due});
+  if (unit !== "none" && !recurrence) return null;
+  const reminder = task.reminder || recurrence ? normalizeReminder({...task.reminder,kind:task.reminder?.kind ?? "task",recurrence}) : undefined;
+  const reopened = task.done && progress !== "completed";
+  const done = task.done && !reopened;
+  const result: Task = {...task,text:text.trim(),advanced:{...advanced(details),repeat:"none"},due,alertAt:done ? null : reopened || due!==task.due ? firstAlert(due,reminder,now) : task.alertAt,done,doneAt:done ? task.doneAt : null};
+  if (reminder) result.reminder=reminder; else delete result.reminder;
+  if (!done && progress === "in-progress") result.inProgress=true; else delete result.inProgress;
+  return result;
+}

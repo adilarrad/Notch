@@ -19,6 +19,7 @@ export interface Task {
   doneAt: number | null;
   advanced?: Advanced;
   reminder?: ReminderMeta;
+  inProgress?: true;
 }
 export interface TodoState { projects: Project[]; active: string; tasks: Task[]; history?: ReminderHistoryEntry[] }
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
@@ -39,6 +40,7 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
     createdAt: num(raw.createdAt) ?? now - i,
     doneAt: done ? (num(raw.doneAt) ?? now) : null,
     ...(reminder ? { reminder } : {}),
+    ...(!done && raw.inProgress === true ? { inProgress: true as const } : {}),
     ...(raw.advanced !== undefined ? { advanced: { ...advanced(raw.advanced), ...(due === null ? { repeat: "none" as const } : {}) } } : {}),
   };
 }
@@ -75,9 +77,11 @@ export function nextTask(tasks: Task[], projectId: string): Task | null {
 export function completeTask(t: Task, now: number): Task {
   if (t.done) return t;
   const a = advanced(t.advanced);
+  // Completing a task or occurrence clears its in-progress status.
+  const base = { ...t }; delete base.inProgress;
   const due = t.reminder?.recurrence && t.due !== null ? nextReminderOccurrence(t.reminder.recurrence, t.due, now) : nextOccurrence(t.due, a.repeat, now);
-  if (due !== null) return { ...t, due, alertAt: firstAlert(due, t.reminder, now), done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => ({ ...s, done: false })) } };
-  return { ...t, done: true, doneAt: now, alertAt: null };
+  if (due !== null) return { ...base, due, alertAt: firstAlert(due, t.reminder, now), done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => ({ ...s, done: false })) } };
+  return { ...base, done: true, doneAt: now, alertAt: null };
 }
 export function completeNextTask(tasks: Task[], projectId: string, now: number): Task[] {
   const next = nextTask(tasks, projectId);
