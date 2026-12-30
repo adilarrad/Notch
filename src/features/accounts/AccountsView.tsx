@@ -70,11 +70,11 @@ export function AccountsView() {
         setConfirmId(null);
         setMessage("Google authorization revoked and account removed.");
       } else if (action === "calendar" && id) {
-        await acceptProfile(await invoke<GoogleProfile>("google_calendar_authorize", { id }));
+        await acceptProfile(await invoke<GoogleProfile>("google_calendar_write_authorize", { id }));
         setCalendarReady(previous => ({ ...previous, [id]: true }));
         integrationEvents.publish("calendar.changed");
         try { localStorage.setItem("notch:google-calendar-revision", String(Date.now())); } catch { /* next poll refreshes */ }
-        setMessage("Read-only Calendar access authorized.");
+        setMessage("Calendar viewing and editing authorized.");
       } else if (action === "refresh" && id) {
         await acceptProfile(await invoke<GoogleProfile>("google_refresh", { id }));
         setMessage("Google session verified.");
@@ -105,7 +105,7 @@ export function AccountsView() {
         if (!ready) return;
         for (const account of accountDirectory.get().accounts.filter(a => a.provider === "google")) {
           if (!active) break;
-          const enabled = await invoke<boolean>("google_calendar_configured", { id: account.id }).catch(() => false);
+          const enabled = await invoke<boolean>("google_calendar_write_configured", { id: account.id }).catch(() => false);
           if (active) setCalendarReady(previous => ({ ...previous, [account.id]: enabled }));
           accountSessions.setStatus(account.id, "connecting");
           try {
@@ -125,8 +125,8 @@ export function AccountsView() {
   }, []);
   const matches = searchAccounts(directory, query);
   return (
-    <Group title="Multi-account Manager — 62.5.2" id="settings-multi-account">
-      <Row label="Connected accounts" hint={persistence === "error" ? "Account storage unavailable. No saved accounts were overwritten. Retry storage before changing accounts." : persistence === "loading" ? "Loading persistent accounts…" : "Persistent account directory · Google identity and read-only Calendar access."}>
+    <Group title="Multi-account Manager — 62.6.10" id="settings-multi-account">
+      <Row label="Connected accounts" hint={persistence === "error" ? "Account storage unavailable. No saved accounts were overwritten. Retry storage before changing accounts." : persistence === "loading" ? "Loading persistent accounts…" : "Persistent account directory · Google identity and Calendar access."}>
         <span className="text-footnote text-label-3">{persistence === "loading" ? "Loading…" : `${directory.accounts.length} saved`}</span>
         {persistence === "error" && <Button onClick={() => void accountDirectory.ready().catch(() => undefined)}>Retry storage</Button>}
       </Row>
@@ -179,7 +179,7 @@ function AccountRow({ account, isDefault, expanded, toggle, busy, confirming, co
       {expanded && (
         <>
           {account.provider === "google" && <>
-            <Row label="Google Calendar" hint={calendarReady ? "Permission saved; reconnect if Calendar reports an authorization error." : "Optional read-only calendar access."}><Button disabled={busy} onClick={authorizeCalendar}>{calendarReady ? "Reauthorize Calendar" : "Enable Calendar"}</Button></Row>
+            <Row label="Google Calendar" hint={calendarReady ? "Viewing and editing permission saved. Renew if Calendar reports an authorization error." : "Enable viewing and editing here, once per account."}><Button disabled={busy} onClick={authorizeCalendar}>{calendarReady ? "Renew Calendar access" : "Enable Calendar editing"}</Button></Row>
             <Row label="Verify session"><Button disabled={busy} onClick={refresh}>Refresh</Button></Row>
             <Row label="Reconnect" hint="Choose the same Google account in your browser."><Button disabled={busy} onClick={reconnect}>Reconnect</Button></Row>
             <Row label="Disconnect" hint="Revokes this app's Google authorization and removes the saved account after confirmation.">
