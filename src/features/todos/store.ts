@@ -29,6 +29,10 @@ export const todoActions = {
     todos.set(s => ({ ...s, tasks: [task, ...s.tasks] }));
     return task.id;
   },
+  saveReminder(id: string, text: string, due: number, meta: Partial<ReminderMeta>) {
+    if (!text.trim() || !Number.isFinite(new Date(due).getTime())) return;
+    patchTask(id, t => ({ text: text.trim(), due, alertAt: t.done ? null : t.due === due ? t.alertAt : due, reminder: normalizeReminder({ ...t.reminder, ...meta, kind: t.reminder?.kind ?? "task" }), advanced: { ...advanced(t.advanced), repeat: "none" } }));
+  },
   setReminderOptions: (id: string, options: Partial<Omit<ReminderMeta, "kind" | "recurrence">>) => patchTask(id, t => ({ reminder: normalizeReminder({ ...t.reminder, ...options, kind: t.reminder?.kind ?? "task" }) })),
   setRecurrence: (id: string, unit: RecurrenceUnit | "none", interval = 1) => patchTask(id, t => {
     const recurrence = unit === "none" || t.due === null ? undefined : normalizeRecurrence({ unit, interval, anchor: t.due });
@@ -61,7 +65,7 @@ function check() {
   const now = Date.now();
   const { tasks } = todos.get();
   const s = settings.get();
-  const on = s.tools.some((t) => t.id === "todos" && t.enabled);
+  const on = s.tools.some((t) => (t.id === "todos" || t.id === "surreminders") && t.enabled);
   const due = on ? dueReminders(tasks, now) : [];
   let fresh = false;
   for (const t of due) {

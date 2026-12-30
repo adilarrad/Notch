@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { AlarmIcon, Check, ClockClockwise } from "../../ui/iconset";
 import { pulse } from "../../design/motion";
+import { settings } from "../../settings/store";
 import { openOn } from "../../notch/nav";
 import { NOTICE_BUTTON as BUTTON, NoticeButton } from "../../notch/row/NoticeButton";
 import { noticeCard } from "../../notch/row/NoticeCard";
@@ -23,7 +24,12 @@ export function reminderNotice(due: Task[], max: number) {
       hue: "orange",
       title: task.text,
       text: t("Zeit ist um") + more,
-      onOpen: () => openOn("todos"),
+      onOpen: () => {
+        const tools = settings.get().tools;
+        const remindersOn = tools.some(t => t.id === "surreminders" && t.enabled);
+        const todosOn = tools.some(t => t.id === "todos" && t.enabled);
+        openOn(remindersOn && (task.reminder?.kind === "standalone" || !todosOn) ? "surreminders" : "todos");
+      },
       actionsWidth: 2 * BUTTON + 6,
       actions: (
         <>
