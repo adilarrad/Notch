@@ -178,6 +178,7 @@ pub(crate) fn own_page(url: &tauri::Url) -> bool {
 /// What the settings window may not call: commands that act on the window calling them (its hit zone, its focus, its
 /// glass) or apply the settings to the system. The notch applies what the settings window saves, so only it does that.
 const SETTINGS_DENIED: &[&str] = &[
+    "google_calendar_fetch",
     "display_apply", "keyboard_focus", "set_hit_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
@@ -474,6 +475,9 @@ pub fn run() {
             google_accounts::google_connect,
             google_accounts::google_refresh,
             google_accounts::google_disconnect,
+            google_accounts::google_calendar_authorize,
+            google_accounts::google_calendar_configured,
+            calendar::google::google_calendar_fetch,
             trading::portfolio_fetch,
             trading::portfolio_prices,
             trading::portfolio_coin,

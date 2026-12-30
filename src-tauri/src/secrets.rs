@@ -138,7 +138,7 @@ pub fn secret_has(name: String) -> bool {
 
 // Separate native-only namespace: the generic frontend secret commands cannot access these keys.
 fn google_target(name: &str) -> Result<String, String> {
-    if name != "config" && !name.strip_prefix("refresh.").is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+    if name != "config" && !name.strip_prefix("refresh.").or_else(|| name.strip_prefix("calendar.")).is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
         return Err("google-invalid-key".into());
     }
     Ok(format!("{PREFIX}oauth.google.{name}"))
@@ -151,7 +151,7 @@ pub(crate) fn google_write(name: &str, value: &str) -> Result<(), String> {
 
 // Native-only deletion. Report failure rather than silently removing account metadata.
 pub(crate) fn google_delete(name: &str) -> Result<(), String> {
-    if !name.starts_with("refresh.") { return Err("google-invalid-key".into()); }
+    if !name.starts_with("refresh.") && !name.starts_with("calendar.") { return Err("google-invalid-key".into()); }
     let target = google_target(name)?;
     #[cfg(windows)]
     {

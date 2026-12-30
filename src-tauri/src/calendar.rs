@@ -6,6 +6,7 @@
 //! Errors: no-key, bad-url, auth, not-found, offline, too-large, parse, no-calendars, failed.
 
 mod caldav;
+pub(crate) mod google;
 mod ics;
 mod recur;
 mod windows_zones;
