@@ -7,7 +7,7 @@ import { HeaderActions, HeaderButton } from "../../notch/header";
 import { navigate } from "../../notch/nav";
 import type { CalendarEvent } from "../../platform/services";
 import { settings } from "../../settings/store";
-import { Button, Empty, Skeleton } from "../../ui/controls";
+import { Button, Empty, Select, Skeleton } from "../../ui/controls";
 import { locale, t } from "../../i18n";
 import { agenda, dayLabel, firstWeekday, meetingLink, monthGrid, startOfDay } from "./model";
 import { calendar, joinMeeting, refreshCalendar, useCalendarViewer } from "./store";
@@ -155,7 +155,7 @@ export function CalendarView() {
       animate={{ opacity: 1, transition: content.enter }}
     >
       {actions}
-      {googleAccounts.length > 0 && <div className="flex items-center gap-2 pb-1 text-caption"><label htmlFor="calendar-account-filter">Account</label><select id="calendar-account-filter" className="min-w-0 rounded bg-fill-2 text-label" value={accountFilter} onChange={e => setAccountFilter(e.target.value)}><option value="all">All calendars</option>{googleAccounts.map(a => <option key={a.id} value={`google:${a.id}`}>{a.email || a.name}</option>)}</select>{!data.calendars.some(c => c.source.startsWith("google:")) && <Button onClick={() => navigate("settings", "calendar")}>Enable Calendar in Connections</Button>}</div>}
+      {googleAccounts.length > 0 && <div className="flex items-center gap-2 pb-1 text-caption"><span>Account</span>{accountFilter !== "all" && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: googleAccounts.find(a => `google:${a.id}` === accountFilter)?.color }} />}<Select width="w-56 max-w-full min-w-0" value={accountFilter} options={[{ value: "all", label: "All calendars" }, ...googleAccounts.map(a => ({ value: `google:${a.id}`, label: a.email || a.name }))]} onChange={setAccountFilter} />{!data.calendars.some(c => c.source.startsWith("google:")) && <Button onClick={() => navigate("settings", "calendar")}>Enable Calendar in Connections</Button>}</div>}
       <div className="flex min-h-0 flex-1 gap-5">
         <Month events={visibleEvents} colors={colors} now={now} picked={from} onPick={pick} />
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-width:none]" style={{ maskImage: "linear-gradient(180deg, #000 calc(100% - 20px), transparent)" }}>
