@@ -107,10 +107,19 @@ use crate::google_accounts::calendar_write_access;
 pub struct WritableCalendar { id: String, name: String }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EventDraft { summary: String, description: String, location: String, start: String, end: String, all_day: bool }
+pub struct EventDraft { summary: String, description: String, location: String, start: String, end: String, all_day: bool, recurrence: Option<RepeatDraft>, reminders: Option<ReminderDraft> }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all="camelCase", deny_unknown_fields)]
+struct RepeatDraft { frequency: String, interval: u16, count: Option<u16>, until: Option<String>, time_zone: String }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all="camelCase", deny_unknown_fields)]
+struct ReminderDraft { use_default: bool, overrides: Vec<Reminder> }
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Reminder { method: String, minutes: u16 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct EditableEvent { id: String, etag: String, #[serde(default)] summary: String, #[serde(default)] description: String, #[serde(default)] location: String, start: serde_json::Value, end: serde_json::Value, #[serde(default)] event_type: String, recurring_event_id: Option<String>, recurrence: Option<Vec<String>> }
+pub struct EditableEvent { id: String, etag: String, #[serde(default)] summary: String, #[serde(default)] description: String, #[serde(default)] location: String, start: serde_json::Value, end: serde_json::Value, #[serde(default)] event_type: String, recurring_event_id: Option<String>, recurrence: Option<Vec<String>>, #[serde(default)] locked: bool, #[serde(default)] reminders: Option<serde_json::Value> }
 fn safe_id(value: &str) -> Result<(),String> {
     if value.is_empty() || value.len()>1024 || value == "." || value == ".." || value.chars().any(char::is_control) { return Err("google-calendar-invalid-id".into()); } Ok(())
 }
@@ -126,7 +135,34 @@ fn draft_body(d: &EventDraft) -> Result<serde_json::Value,String> {
     if !ordered { return Err("google-calendar-invalid-event".into()); }
     let mut start=serde_json::Map::new(); start.insert(key.into(),serde_json::json!(d.start));
     let mut end=serde_json::Map::new(); end.insert(key.into(),serde_json::json!(d.end));
-    Ok(serde_json::json!({"summary":d.summary,"description":d.description,"location":d.location,"start":start,"end":end}))
+    let mut body=serde_json::json!({"summary":d.summary,"description":d.description,"location":d.location,"start":start,"end":end});
+    if let Some(r)=&d.recurrence {
+        if !matches!(r.frequency.as_str(),"DAILY"|"WEEKLY"|"MONTHLY"|"YEARLY") || !(1..=99).contains(&r.interval) || r.count.is_some_and(|n| !(1..=999).contains(&n)) || (r.count.is_some() && r.until.is_some()) { return Err("google-calendar-invalid-recurrence".into()); }
+        let mut rule=format!("RRULE:FREQ={};INTERVAL={}",r.frequency,r.interval);
+        if let Some(n)=r.count { rule.push_str(&format!(";COUNT={n}")); }
+        if let Some(until)=&r.until {
+            let date=until.parse::<Date>().map_err(|_| "google-calendar-invalid-recurrence")?;
+            if until.len()!=10 {return Err("google-calendar-invalid-recurrence".into());}
+            let compact=until.replace('-',"");
+            if d.all_day { if date < d.start.parse::<Date>().map_err(|_| "google-calendar-invalid-recurrence")? {return Err("google-calendar-invalid-recurrence".into());} rule.push_str(&format!(";UNTIL={compact}")); }
+            else {
+                let zone=TimeZone::get(&r.time_zone).map_err(|_| "google-calendar-invalid-recurrence")?;
+                let end_of_day=zone.to_ambiguous_timestamp(date.to_datetime("23:59:59".parse::<Time>().map_err(|_| "google-calendar-invalid-recurrence")?)).compatible().map_err(|_| "google-calendar-invalid-recurrence")?;
+                if end_of_day < d.start.parse::<Timestamp>().map_err(|_| "google-calendar-invalid-recurrence")? {return Err("google-calendar-invalid-recurrence".into());}
+                let utc=end_of_day.to_string();
+                if utc.len()!=20 || !utc.ends_with('Z') {return Err("google-calendar-invalid-recurrence".into());}
+                rule.push_str(&format!(";UNTIL={}",utc.replace('-',"").replace(':',"")));
+            }
+        }
+        if !d.all_day { TimeZone::get(&r.time_zone).map_err(|_| "google-calendar-invalid-recurrence")?; body["start"]["timeZone"]=serde_json::json!(r.time_zone); body["end"]["timeZone"]=serde_json::json!(r.time_zone); }
+        body["recurrence"]=serde_json::json!([rule]);
+    }
+    if let Some(r)=&d.reminders {
+        if r.overrides.len()>5 || (r.use_default && !r.overrides.is_empty()) || r.overrides.iter().any(|x| !matches!(x.method.as_str(),"email"|"popup") || x.minutes>40320) {return Err("google-calendar-invalid-reminders".into());}
+        body["reminders"]=serde_json::json!({"useDefault":r.use_default,"overrides":r.overrides});
+        if r.use_default {body["reminders"].as_object_mut().unwrap().remove("overrides");}
+    }
+    Ok(body)
 }
 fn status(response: &reqwest::Response) -> Result<(),String> {
     match response.status().as_u16() { 200..=299=>Ok(()),401|403=>Err("auth".into()),404|410=>Err("not-found".into()),409|412=>Err("google-calendar-conflict".into()),429=>Err("google-calendar-rate-limit".into()),_=>Err("failed".into()) }
@@ -140,7 +176,7 @@ async fn writable(client:&Client,access:&str,calendar:&str)->Result<(),String> {
 async fn get_event(client:&Client,access:&str,calendar:&str,event:&str)->Result<EditableEvent,String> { decode(client.get(event_url(calendar,Some(event))?).bearer_auth(access).send().await.map_err(|_| "offline")?).await }
 fn editable(event:&EditableEvent,etag:&str)->Result<(),String> {
     if etag.is_empty() || etag.len()>512 || event.etag!=etag {return Err("google-calendar-conflict".into());}
-    if (!event.event_type.is_empty() && event.event_type!="default") || event.recurring_event_id.is_some() || event.recurrence.as_ref().is_some_and(|r| !r.is_empty()) {return Err("google-calendar-special-event".into());} Ok(())
+    if (!event.event_type.is_empty() && event.event_type!="default") || event.locked {return Err("google-calendar-special-event".into());} Ok(())
 }
 #[tauri::command]
 pub async fn google_calendar_writable_list(id:String)->Result<Vec<WritableCalendar>,String> {
@@ -154,17 +190,22 @@ pub async fn google_calendar_event_get(id:String,calendar_id:String,event_id:Str
 #[tauri::command]
 pub async fn google_calendar_event_create(id:String,calendar_id:String,draft:EventDraft)->Result<EditableEvent,String> { let body=draft_body(&draft)?; let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let mut url=event_url(&calendar_id,None)?; url.query_pairs_mut().append_pair("sendUpdates","all"); decode(c.post(url).bearer_auth(a).json(&body).send().await.map_err(|_| "offline")?).await }
 #[tauri::command]
-pub async fn google_calendar_event_update(id:String,calendar_id:String,event_id:String,etag:String,draft:EventDraft)->Result<EditableEvent,String> { let body=draft_body(&draft)?; let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let before=get_event(&c,&a,&calendar_id,&event_id).await?; editable(&before,&etag)?; let mut url=event_url(&calendar_id,Some(&event_id))?; url.query_pairs_mut().append_pair("sendUpdates","all").append_pair("conferenceDataVersion","1").append_pair("supportsAttachments","true"); decode(c.patch(url).bearer_auth(a).header("If-Match",etag).json(&body).send().await.map_err(|_| "offline")?).await }
+pub async fn google_calendar_event_update(id:String,calendar_id:String,event_id:String,etag:String,draft:EventDraft)->Result<EditableEvent,String> { if draft.recurrence.is_some() {return Err("google-calendar-recurrence-edit-not-supported".into());} let mut body=draft_body(&draft)?; let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let before=get_event(&c,&a,&calendar_id,&event_id).await?; editable(&before,&etag)?; if before.recurrence.as_ref().is_some_and(|r| !r.is_empty()) { let obj=body.as_object_mut().unwrap(); obj.remove("start"); obj.remove("end"); } let mut url=event_url(&calendar_id,Some(&event_id))?; url.query_pairs_mut().append_pair("sendUpdates","all").append_pair("conferenceDataVersion","1").append_pair("supportsAttachments","true"); decode(c.patch(url).bearer_auth(a).header("If-Match",etag).json(&body).send().await.map_err(|_| "offline")?).await }
 #[tauri::command]
 pub async fn google_calendar_event_delete(id:String,calendar_id:String,event_id:String,etag:String,confirmed:bool)->Result<(),String> { if !confirmed {return Err("google-calendar-confirm-delete".into());} let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let before=get_event(&c,&a,&calendar_id,&event_id).await?; editable(&before,&etag)?; let mut url=event_url(&calendar_id,Some(&event_id))?; url.query_pairs_mut().append_pair("sendUpdates","all"); let response=c.delete(url).bearer_auth(a).header("If-Match",etag).send().await.map_err(|_| "offline")?; status(&response) }
 #[cfg(test)]
 mod write_tests {
     use super::*;
-    #[test] fn draft_checks_order_and_exclusive_all_day_end(){ let mut d=EventDraft{summary:"Test".into(),description:String::new(),location:String::new(),start:"2026-12-30".into(),end:"2026-12-31".into(),all_day:true}; assert_eq!(draft_body(&d).unwrap()["start"]["date"],"2026-12-30"); d.end=d.start.clone(); assert!(draft_body(&d).is_err()); }
+    #[test] fn draft_checks_order_and_exclusive_all_day_end(){ let mut d=EventDraft{summary:"Test".into(),description:String::new(),location:String::new(),start:"2026-12-30".into(),end:"2026-12-31".into(),all_day:true,recurrence:None,reminders:None}; assert_eq!(draft_body(&d).unwrap()["start"]["date"],"2026-12-30"); d.end=d.start.clone(); assert!(draft_body(&d).is_err()); }
+    #[test] fn recurrence_and_reminders_validate() {
+        let mut d=EventDraft{summary:"Test".into(),description:String::new(),location:String::new(),start:"2026-12-30".into(),end:"2026-12-31".into(),all_day:true,recurrence:Some(RepeatDraft{frequency:"WEEKLY".into(),interval:2,count:Some(3),until:None,time_zone:"UTC".into()}),reminders:Some(ReminderDraft{use_default:false,overrides:vec![Reminder{method:"popup".into(),minutes:10}]})};
+        let b=draft_body(&d).unwrap(); assert_eq!(b["recurrence"][0],"RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3"); assert_eq!(b["reminders"]["overrides"][0]["minutes"],10);
+        d.recurrence.as_mut().unwrap().interval=0; assert!(draft_body(&d).is_err()); d.recurrence=None; d.reminders.as_mut().unwrap().overrides[0].minutes=40321; assert!(draft_body(&d).is_err());
+    }
     #[test] fn write_paths_are_encoded(){ assert!(event_url("a/b",Some("x/y")).unwrap().path().contains("a%2Fb/events/x%2Fy")); assert!(event_url("..",None).is_err()); }
 }
 
-// List editable single events in the same time window as the agenda. Provider IDs stay separate from display hashes.
+// List editable single events and expanded recurring occurrences in the same time window as the agenda. Provider IDs stay separate from display hashes.
 #[tauri::command]
 pub async fn google_calendar_editable_list(id: String, calendar_id: String) -> Result<Vec<EditableEvent>, String> {
     let _guard = Guard::enter()?;
