@@ -39,7 +39,17 @@ async fn page<T: serde::de::DeserializeOwned>(client: &Client, access: &str, url
     serde_json::from_str(&body).map_err(|_| "parse".into())
 }
 fn base() -> Result<Url,String> { Url::parse(BASE).map_err(|_| "failed".into()) }
-async fn fetch(id: &str, name: &str, color: &str) -> Result<(Vec<CalendarInfo>,Vec<Event>),String> {
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorSnapshot { primary_calendar: Option<String>, entries: Vec<EditorEntry> }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EditorEntry { calendar_hash: String, event_hash: String, calendar_id: String, event: EditableEvent }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleCalendarData { #[serde(flatten)] data: CalendarData, editor: Option<EditorSnapshot> }
+
+async fn fetch(id: &str, name: &str, color: &str) -> Result<(Vec<CalendarInfo>,Vec<Event>,EditorSnapshot),String> {
     let _guard = Guard::enter()?;
     let (client, access) = calendar_access(id).await?;
     let zone = TimeZone::system();
@@ -58,9 +68,13 @@ async fn fetch(id: &str, name: &str, color: &str) -> Result<(Vec<CalendarInfo>,V
     }
     if next.is_some() { return Err("too-large".into()); }
     let mut calendars = Vec::new(); let mut events = Vec::new();
+    let mut editor = EditorSnapshot { primary_calendar: None, entries: Vec::new() };
+    let mut editor_bytes = 0usize;
     for cal in all {
         if cal.access_role.as_deref() == Some("freeBusyReader") { continue; }
         let cid = format!("g-{}", hash([id, cal.id.as_str()]));
+        let can_write = matches!(cal.access_role.as_deref(), Some("owner" | "writer"));
+        if can_write && cal.primary { editor.primary_calendar = Some(cal.id.clone()); }
         let title = cal.summary_override.as_deref().filter(|s| !s.is_empty()).unwrap_or(&cal.summary);
         calendars.push(CalendarInfo { id:cid.clone(), source:format!("google:{id}"), name:format!("{} · {}", short(name,254), short(title,200)), color:super::ics::hex_color(color).or_else(|| cal.background_color.as_deref().and_then(super::ics::hex_color)).unwrap_or_else(|| "#419cff".into()) });
         let mut token: Option<String> = None;
@@ -69,8 +83,26 @@ async fn fetch(id: &str, name: &str, color: &str) -> Result<(Vec<CalendarInfo>,V
             url.path_segments_mut().map_err(|_| "failed")?.pop_if_empty().push("calendars").push(&cal.id).push("events");
             url.query_pairs_mut().append_pair("timeMin", &from.to_string()).append_pair("timeMax", &to.to_string()).append_pair("singleEvents", "true").append_pair("showDeleted", "false").append_pair("maxResults", "250");
             if let Some(t) = &token { url.query_pairs_mut().append_pair("pageToken",t); }
-            let list = page::<GoogleEvent>(&client,&access,url).await?;
-            events.extend(list.items.into_iter().filter_map(|e| event(e,&cid,&zone)));
+            let list = page::<serde_json::Value>(&client,&access,url).await?;
+            for raw in list.items {
+                let parsed: GoogleEvent = serde_json::from_value(raw.clone()).map_err(|_| "parse")?;
+                if let Some(agenda_event) = event(parsed,&cid,&zone) {
+                    // Keep exact editable fields, never truncated text, in a bounded in-memory snapshot.
+                    if can_write && editor_bytes < 4 * 1024 * 1024 {
+                        if let Ok(detail) = serde_json::from_value::<EditableEvent>(raw) {
+                            if editable(&detail, &detail.etag).is_ok() {
+                                let entry = EditorEntry { calendar_hash: cid.clone(), event_hash: agenda_event.id.clone(), calendar_id: cal.id.clone(), event: detail };
+                                if let Ok(bytes) = serde_json::to_vec(&entry) {
+                                    if editor_bytes + bytes.len() <= 4 * 1024 * 1024 {
+                                        editor_bytes += bytes.len(); editor.entries.push(entry);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    events.push(agenda_event);
+                }
+            }
             if events.len() > MAX_EVENTS { return Err("too-large".into()); }
             token = list.next_page_token;
             if token.is_none() { break; }
@@ -78,14 +110,14 @@ async fn fetch(id: &str, name: &str, color: &str) -> Result<(Vec<CalendarInfo>,V
         if token.is_some() { return Err("too-large".into()); }
     }
     events.sort_by_key(|e| (e.start,e.end));
-    Ok((calendars,events))
+    Ok((calendars,events,editor))
 }
 #[tauri::command]
-pub async fn google_calendar_fetch(id: String, name: String, color: String) -> Result<CalendarData,String> {
+pub async fn google_calendar_fetch(id: String, name: String, color: String) -> Result<GoogleCalendarData,String> {
     let result = tokio::time::timeout(std::time::Duration::from_secs(90), fetch(&id,&name,&color)).await.unwrap_or_else(|_| Err("offline".into()));
     let now = crate::now_ms();
-    let (calendars,events,error,fetched_at) = match result { Ok((c,e)) => (c,e,None,Some(now)), Err(e) => (vec![],vec![],Some(e),None) };
-    Ok(CalendarData { calendars, events, sources:vec![SourceStatus{id:format!("google:{id}"),error,fetched_at}], fetched_at:now })
+    let (calendars,events,error,fetched_at,editor) = match result { Ok((c,e,s)) => (c,e,None,Some(now),Some(s)), Err(e) => (vec![],vec![],Some(e),None,None) };
+    Ok(GoogleCalendarData { data: CalendarData { calendars, events, sources:vec![SourceStatus{id:format!("google:{id}"),error,fetched_at}], fetched_at:now }, editor })
 }
 #[cfg(test)]
 mod tests {
