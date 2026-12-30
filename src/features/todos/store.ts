@@ -11,6 +11,7 @@ import { recordCompletion } from "./history";
 import { prepareTaskEdit, type TaskEdit } from "./taskEditor";
 import { playReminderSound, preloadReminderSounds } from "./reminderAudio";
 import { tickRepeats, repeatingRule, type RepeatLedger } from "./automaticRepeat";
+import { subtaskAlerts, type SubtaskAlert } from "./subtaskAlerts";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
 function readRaw(key: string): unknown {
@@ -20,6 +21,8 @@ const hadState = readRaw(KEY) !== null;
 export const todos = createStore<TodoState>({ projects: [DEFAULT_PROJECT], active: DEFAULT_PROJECT.id, tasks: [] }, { persist: "todo-projects" });
 todos.set((s) => migrate(hadState ? s : null, hadState ? null : readRaw(LEGACY_KEY), Date.now()));
 export const dueTasks = createStore<Task[]>([]);
+// Kept separate until the notice actions support nested subtask identities.
+export const dueSubtasks = createStore<SubtaskAlert[]>([]);
 const patchTask = (id: string, p: Partial<Task> | ((t: Task) => Partial<Task>)) =>
   todos.set((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...(typeof p === "function" ? p(t) : p) } : t)) }));
 function completeInState(s: TodoState, id: string, now: number): TodoState {
@@ -109,6 +112,7 @@ const repeatLedger = createStore<RepeatLedger>({}, { persist: "reminder-repeat-v
 const soundPending = new Set<string>();
 let timeout: number | undefined;
 let lastKey = "";
+let lastSubtaskKey = "";
 let started = false;
 function check() {
   window.clearTimeout(timeout);
@@ -122,12 +126,14 @@ function check() {
     todos.set(state => ({ ...state, tasks: recovered }));
     return;
   }
-  const enabled = tasks.filter(t => !t.reminder?.repeatPaused);
+  const nested = subtaskAlerts(tasks);
+  const all = [...tasks, ...nested];
+  const enabled = all.filter(t => !t.reminder?.repeatPaused);
   const due = on ? dueReminders(enabled, now) : [];
-  const repeats = on ? tickRepeats(tasks, repeatLedger.get(), now) : null;
+  const repeats = on ? tickRepeats(all, repeatLedger.get(), now) : null;
   if (repeats && JSON.stringify(repeats.ledger) !== JSON.stringify(repeatLedger.get())) repeatLedger.set(repeats.ledger);
   const oldDeliveries = new Set(delivered.get());
-  const delivery = recordDeliveries(tasks, due, delivered.get());
+  const delivery = recordDeliveries(all, due, delivered.get());
   const freshIds = new Set([...due.filter(t=>!oldDeliveries.has(deliveryKey(t))).map(t=>t.id),...(repeats?.freshIds??[])]);
   if (JSON.stringify(delivery.keys) !== JSON.stringify(delivered.get())) delivered.set(delivery.keys);
   // One sound for the recovered batch, even if multiple reminders were missed.
@@ -138,12 +144,17 @@ function check() {
     for(const id of soundPending)if(!enabled.some(t=>t.id===id&&!t.done&&t.alertAt!==null&&t.alertAt<=now))soundPending.delete(id);
   }
   if (soundPending.size && !alarmRinging()) {
-    const choices=[...soundPending].map(id=>tasks.find(t=>t.id===id)?.reminder?.alarmSound);
+    const choices=[...soundPending].map(id=>all.find(t=>t.id===id)?.reminder?.alarmSound);
     soundPending.clear();
     try {playReminderSound(choices);} catch { /* Keep visual alerts if audio is unavailable. */ }
   }
-  const key = JSON.stringify(due);
-  if (key !== lastKey) { lastKey = key; dueTasks.set(due); }
+  const nestedIds = new Set(nested.map(t => t.id));
+  const parentDue = due.filter(t => !nestedIds.has(t.id));
+  const childDue = nested.filter(t => due.some(x => x.id === t.id));
+  const key = JSON.stringify(parentDue);
+  if (key !== lastKey) { lastKey = key; dueTasks.set(parentDue); }
+  const subtaskKey = JSON.stringify(childDue);
+  if (subtaskKey !== lastSubtaskKey) { lastSubtaskKey = subtaskKey; dueSubtasks.set(childDue); }
   const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity, soundPending.size ? now + 250 : Infinity);
   const delay = on ? wait(Number.isFinite(next) ? next : null, now) : null;
   if (delay !== null) timeout = window.setTimeout(check, delay + 20);
