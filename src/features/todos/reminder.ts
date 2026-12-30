@@ -1,3 +1,4 @@
+import { normalizeCalendarOrigin, type CalendarOrigin } from "./calendarReminder.ts";
 import { normalizeRecurrence, type Recurrence } from "./recurrence.ts";
 // Optional metadata on the existing Task. Scheduling still uses Task.due/alertAt.
 export const DEFAULT_SNOOZE_MINUTES = 10;
@@ -8,6 +9,7 @@ export interface ReminderMeta {
   snoozeMinutes: number;
   recurrence?: Recurrence;
   advanceMinutes?: number[];
+  calendarOrigin?: CalendarOrigin;
 }
 
 /** Repair saved metadata without changing existing task scheduling or recurrence. */
@@ -15,8 +17,10 @@ export function normalizeReminder(raw: unknown): ReminderMeta | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const r = raw as Partial<ReminderMeta>;
   const recurrence = normalizeRecurrence(r.recurrence);
+  const calendarOrigin = normalizeCalendarOrigin(r.calendarOrigin);
   return {
     ...(recurrence ? { recurrence } : {}),
+    ...(calendarOrigin ? { calendarOrigin } : {}),
     ...(Array.isArray(r.advanceMinutes) ? { advanceMinutes: normalizeOffsets(r.advanceMinutes) } : {}),
     kind: r.kind === "standalone" ? "standalone" : "task",
     category: typeof r.category === "string" ? r.category.trim().slice(0, 80) : "",

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Select } from "../../ui/controls";
 import { HeaderActions, HeaderButton } from "../../notch/header";
+import { CalendarReminderPicker } from "./CalendarReminderPicker";
 import { Plus } from "../../ui/iconset";
 import { categories, categoryOf } from "./history";
 import { parseQuickReminder } from "./quickReminder";
@@ -18,6 +19,7 @@ function initial(task?: Task): Draft {
 }
 export function SurremindersView() {
   const {tasks,history=[]} = todos.use();
+  const [calendarPicker,setCalendarPicker] = useState(false);
   const [category,setCategory] = useState("all");
   const [clearHistory,setClearHistory] = useState(false);
   const [quick,setQuick] = useState("");
@@ -37,7 +39,7 @@ export function SurremindersView() {
   const visibleHistory=history.filter(h=>matchCategory(h.category));
   const isOverdue=(t:Task)=> (t.due ?? t.alertAt ?? Infinity)<=now;
   const visible=reminders.filter(t=>filter==="history"?false:filter==="completed"?t.done:!t.done&&(filter==="overdue"?isOverdue(t):!isOverdue(t))).sort((a,b)=>filter==="completed"?(b.doneAt??0)-(a.doneAt??0):(a.alertAt??a.due??Infinity)-(b.alertAt??b.due??Infinity));
-  function open(task?:Task){setEdit(task?.id??"new");setDraft(initial(task));setRemove(null);setError("");}
+  function open(task?:Task){setCalendarPicker(false);setEdit(task?.id??"new");setDraft(initial(task));setRemove(null);setError("");}
   function previewQuick(){
     const parsed=parseQuickReminder(quick,Date.now());
     if(!parsed){setQuickError("Use a title followed by a time, e.g. Call Sam tomorrow at 9am, or Pay bill in 2 hours.");return;}
@@ -62,7 +64,7 @@ export function SurremindersView() {
   }
   return <div className="flex h-full min-h-0 flex-col gap-2 px-4 pt-1 pb-2 text-footnote">
     <HeaderActions><HeaderButton label="Add reminder" onClick={()=>open()}><Plus size={14} weight="bold"/></HeaderButton></HeaderActions>
-    <div className="flex items-center gap-2"><div className="flex min-w-0 flex-1 flex-wrap gap-1">{filters.map(f=><Button key={f.value} onClick={()=>{setFilter(f.value);close();setRemove(null);setClearHistory(false);}}>{filter===f.value?"• ":""}{f.label} ({f.value==="history"?visibleHistory.length:reminders.filter(t=>f.value==="completed"?t.done:!t.done&&(f.value==="overdue"?isOverdue(t):!isOverdue(t))).length})</Button>)}</div><Button onClick={()=>open()}>Add</Button></div>
+    <div className="flex items-center gap-2"><div className="flex min-w-0 flex-1 flex-wrap gap-1">{filters.map(f=><Button key={f.value} onClick={()=>{setFilter(f.value);setCalendarPicker(false);close();setRemove(null);setClearHistory(false);}}>{filter===f.value?"• ":""}{f.label} ({f.value==="history"?visibleHistory.length:reminders.filter(t=>f.value==="completed"?t.done:!t.done&&(f.value==="overdue"?isOverdue(t):!isOverdue(t))).length})</Button>)}</div><Button onClick={()=>{close();setRemove(null);setCalendarPicker(v=>!v);}}>From Calendar</Button><Button onClick={()=>open()}>Add</Button></div>
     <div className="flex flex-wrap items-center gap-2"><span>Category</span><Select value={selectedCategory} options={[{value:"all",label:"All categories"},{value:"uncategorized",label:"Uncategorized"},...availableCategories.map(c=>({value:`cat:${c}`,label:c}))]} onChange={value=>{setCategory(value);close();setRemove(null);setClearHistory(false);}}/>{filter==="history"&&history.length>0&&<Button onClick={()=>setClearHistory(v=>!v)}>Clear history</Button>}</div>
     {clearHistory&&filter==="history"&&<div className="flex flex-wrap items-center gap-2"><span>Clear all completion history? Reminders will not be deleted.</span><Button onClick={()=>{todoActions.clearReminderHistory();setClearHistory(false);}}>Confirm clear</Button><Button onClick={()=>setClearHistory(false)}>Cancel</Button></div>}
     <form className="flex items-center gap-2" onSubmit={e=>{e.preventDefault();previewQuick();}}>
@@ -71,6 +73,7 @@ export function SurremindersView() {
     </form>
     {quickError&&<span role="alert">{quickError}</span>}
     <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
+      {calendarPicker&&<CalendarReminderPicker onClose={()=>setCalendarPicker(false)} onCreated={()=>{setCategory("all");setFilter("upcoming");setCalendarPicker(false);}}/>}
       {edit!==null&&<form className="mb-2 grid gap-2 rounded bg-fill-1 p-2" onSubmit={e=>{e.preventDefault();save();}}>
         <strong>{edit==="new"?"New reminder":"Edit reminder"}</strong>
         <label>Title<input autoFocus className={`${field} w-full`} value={draft.text} maxLength={1000} onChange={e=>setDraft(d=>({...d,text:e.target.value}))}/></label>
@@ -84,7 +87,7 @@ export function SurremindersView() {
       </form>}
       {filter==="history"&&<div className="grid gap-1">{visibleHistory.length===0?<div className="py-4 text-center text-label-3">No completion history</div>:visibleHistory.map(h=><div key={JSON.stringify([h.taskId,h.due,h.completedAt])} className="border-b border-fill-2 py-2"><span className="block break-words font-medium">{h.title}</span><span className="text-label-3">Completed {new Date(h.completedAt).toLocaleString()}{h.category?` · ${h.category}`:""}{h.due!==null?` · Due ${new Date(h.due).toLocaleString()}`:""}</span></div>)}</div>}
       {filter!=="history"&&!visible.length&&<div className="py-4 text-center text-label-3">No {filter} reminders</div>}
-      {visible.map(t=><div key={t.id} className="border-b border-fill-2 py-2"><div className="flex items-center gap-2"><span className="min-w-0 flex-1"><span className="block break-words font-medium">{t.text}</span><span className="text-label-3">{t.due===null?"No date":new Date(t.due).toLocaleString()}{t.reminder?.category?` · ${t.reminder.category}`:""}{t.reminder?.recurrence?` · ${t.reminder.recurrence.unit} / ${t.reminder.recurrence.interval}`:""}</span></span>{!t.done&&<Button onClick={()=>open(t)}>Edit</Button>}{!t.done&&t.alertAt!==null&&t.alertAt<=now&&<Button onClick={()=>todoActions.snooze(t.id)}>Snooze {t.reminder?.snoozeMinutes??10}m</Button>}{!t.done&&<Button onClick={()=>todoActions.done(t.id)}>Done</Button>}<Button onClick={()=>{close();setRemove(v=>v===t.id?null:t.id);}}>Delete</Button></div>{remove===t.id&&<div className="flex flex-wrap items-center gap-2 pt-2"><span>Delete this {t.reminder?.kind==="standalone"?"reminder":"task and its reminder"}?</span><Button onClick={()=>{todoActions.remove(t.id);setRemove(null);}}>Confirm delete</Button><Button onClick={()=>setRemove(null)}>Cancel</Button></div>}</div>)}
+      {visible.map(t=><div key={t.id} className="border-b border-fill-2 py-2"><div className="flex items-center gap-2"><span className="min-w-0 flex-1"><span className="block break-words font-medium">{t.text}</span><span className="text-label-3">{t.due===null?"No date":new Date(t.due).toLocaleString()}{t.reminder?.category?` · ${t.reminder.category}`:""}{t.reminder?.calendarOrigin?" · Google Calendar (local copy)":""}{t.reminder?.recurrence?` · ${t.reminder.recurrence.unit} / ${t.reminder.recurrence.interval}`:""}</span></span>{!t.done&&<Button onClick={()=>open(t)}>Edit</Button>}{!t.done&&t.alertAt!==null&&t.alertAt<=now&&<Button onClick={()=>todoActions.snooze(t.id)}>Snooze {t.reminder?.snoozeMinutes??10}m</Button>}{!t.done&&<Button onClick={()=>todoActions.done(t.id)}>Done</Button>}<Button onClick={()=>{close();setRemove(v=>v===t.id?null:t.id);}}>Delete</Button></div>{remove===t.id&&<div className="flex flex-wrap items-center gap-2 pt-2"><span>Delete this {t.reminder?.kind==="standalone"?"reminder":"task and its reminder"}?</span><Button onClick={()=>{todoActions.remove(t.id);setRemove(null);}}>Confirm delete</Button><Button onClick={()=>setRemove(null)}>Cancel</Button></div>}</div>)}
     </div>
   </div>;
 }
