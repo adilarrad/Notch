@@ -97,3 +97,69 @@ mod tests {
  }
  #[test] fn calendar_id_is_a_single_encoded_path_segment() { let mut u=base().unwrap(); u.path_segments_mut().unwrap().pop_if_empty().push("calendars").push("a/b?x").push("events"); assert!(u.path().contains("a%2Fb%3Fx")); }
 }
+
+// Event management backend. No automatic mutations; the next UI calls these only
+// on explicit user actions. Keep provider IDs and ETags separate from agenda hashes.
+use serde::Serialize;
+use crate::google_accounts::calendar_write_access;
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WritableCalendar { id: String, name: String }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EventDraft { summary: String, description: String, location: String, start: String, end: String, all_day: bool }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditableEvent { id: String, etag: String, #[serde(default)] summary: String, #[serde(default)] description: String, #[serde(default)] location: String, start: serde_json::Value, end: serde_json::Value, #[serde(default)] event_type: String, recurring_event_id: Option<String>, recurrence: Option<Vec<String>> }
+fn safe_id(value: &str) -> Result<(),String> {
+    if value.is_empty() || value.len()>1024 || value == "." || value == ".." || value.chars().any(char::is_control) { return Err("google-calendar-invalid-id".into()); } Ok(())
+}
+fn event_url(calendar: &str, event: Option<&str>) -> Result<Url,String> {
+    safe_id(calendar)?; if let Some(e)=event {safe_id(e)?;}
+    let mut url=base()?;
+    { let mut segments=url.path_segments_mut().map_err(|_| "failed")?; segments.pop_if_empty().push("calendars").push(calendar).push("events"); if let Some(e)=event {segments.push(e);} }
+    Ok(url)
+}
+fn draft_body(d: &EventDraft) -> Result<serde_json::Value,String> {
+    if d.summary.trim().is_empty() || d.summary.len()>1000 || d.description.len()>16000 || d.location.len()>1000 { return Err("google-calendar-invalid-event".into()); }
+    let (key, ordered)=if d.all_day { ("date", match (d.start.parse::<Date>(),d.end.parse::<Date>()) {(Ok(a),Ok(b))=>a<b,_=>false}) } else { ("dateTime",match (d.start.parse::<Timestamp>(),d.end.parse::<Timestamp>()) {(Ok(a),Ok(b))=>a<b,_=>false}) };
+    if !ordered { return Err("google-calendar-invalid-event".into()); }
+    let mut start=serde_json::Map::new(); start.insert(key.into(),serde_json::json!(d.start));
+    let mut end=serde_json::Map::new(); end.insert(key.into(),serde_json::json!(d.end));
+    Ok(serde_json::json!({"summary":d.summary,"description":d.description,"location":d.location,"start":start,"end":end}))
+}
+fn status(response: &reqwest::Response) -> Result<(),String> {
+    match response.status().as_u16() { 200..=299=>Ok(()),401|403=>Err("auth".into()),404|410=>Err("not-found".into()),409|412=>Err("google-calendar-conflict".into()),429=>Err("google-calendar-rate-limit".into()),_=>Err("failed".into()) }
+}
+async fn decode<T: serde::de::DeserializeOwned>(response:reqwest::Response)->Result<T,String> { status(&response)?; let text=read_capped(response,2*1024*1024).await?; serde_json::from_str(&text).map_err(|_| "parse".into()) }
+async fn writable(client:&Client,access:&str,calendar:&str)->Result<(),String> {
+    safe_id(calendar)?; let mut url=base()?; url.path_segments_mut().map_err(|_| "failed")?.pop_if_empty().push("users").push("me").push("calendarList").push(calendar);
+    let cal:GoogleCalendar=decode(client.get(url).bearer_auth(access).send().await.map_err(|_| "offline")?).await?;
+    if !matches!(cal.access_role.as_deref(),Some("owner"|"writer")) {return Err("google-calendar-read-only".into());} Ok(())
+}
+async fn get_event(client:&Client,access:&str,calendar:&str,event:&str)->Result<EditableEvent,String> { decode(client.get(event_url(calendar,Some(event))?).bearer_auth(access).send().await.map_err(|_| "offline")?).await }
+fn editable(event:&EditableEvent,etag:&str)->Result<(),String> {
+    if etag.is_empty() || etag.len()>512 || event.etag!=etag {return Err("google-calendar-conflict".into());}
+    if (!event.event_type.is_empty() && event.event_type!="default") || event.recurring_event_id.is_some() || event.recurrence.as_ref().is_some_and(|r| !r.is_empty()) {return Err("google-calendar-special-event".into());} Ok(())
+}
+#[tauri::command]
+pub async fn google_calendar_writable_list(id:String)->Result<Vec<WritableCalendar>,String> {
+    let _guard=Guard::enter()?; let (client,access)=calendar_write_access(&id).await?; let mut result=Vec::new(); let mut next:Option<String>=None;
+    for _ in 0..10 { let mut url=base()?.join("users/me/calendarList").map_err(|_| "failed")?; url.query_pairs_mut().append_pair("minAccessRole","writer").append_pair("maxResults","100"); if let Some(t)=&next {url.query_pairs_mut().append_pair("pageToken",t);}
+      let p=page::<GoogleCalendar>(&client,&access,url).await?; for c in p.items {if matches!(c.access_role.as_deref(),Some("owner"|"writer")){result.push(WritableCalendar{id:c.id,name:c.summary_override.unwrap_or(c.summary)});}} next=p.next_page_token; if next.is_none(){return Ok(result);} }
+    Err("too-large".into())
+}
+#[tauri::command]
+pub async fn google_calendar_event_get(id:String,calendar_id:String,event_id:String)->Result<EditableEvent,String> { let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; get_event(&c,&a,&calendar_id,&event_id).await }
+#[tauri::command]
+pub async fn google_calendar_event_create(id:String,calendar_id:String,draft:EventDraft)->Result<EditableEvent,String> { let body=draft_body(&draft)?; let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let mut url=event_url(&calendar_id,None)?; url.query_pairs_mut().append_pair("sendUpdates","all"); decode(c.post(url).bearer_auth(a).json(&body).send().await.map_err(|_| "offline")?).await }
+#[tauri::command]
+pub async fn google_calendar_event_update(id:String,calendar_id:String,event_id:String,etag:String,draft:EventDraft)->Result<EditableEvent,String> { let body=draft_body(&draft)?; let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let before=get_event(&c,&a,&calendar_id,&event_id).await?; editable(&before,&etag)?; let mut url=event_url(&calendar_id,Some(&event_id))?; url.query_pairs_mut().append_pair("sendUpdates","all").append_pair("conferenceDataVersion","1").append_pair("supportsAttachments","true"); decode(c.patch(url).bearer_auth(a).header("If-Match",etag).json(&body).send().await.map_err(|_| "offline")?).await }
+#[tauri::command]
+pub async fn google_calendar_event_delete(id:String,calendar_id:String,event_id:String,etag:String,confirmed:bool)->Result<(),String> { if !confirmed {return Err("google-calendar-confirm-delete".into());} let _guard=Guard::enter()?; let (c,a)=calendar_write_access(&id).await?; writable(&c,&a,&calendar_id).await?; let before=get_event(&c,&a,&calendar_id,&event_id).await?; editable(&before,&etag)?; let mut url=event_url(&calendar_id,Some(&event_id))?; url.query_pairs_mut().append_pair("sendUpdates","all"); let response=c.delete(url).bearer_auth(a).header("If-Match",etag).send().await.map_err(|_| "offline")?; status(&response) }
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+    #[test] fn draft_checks_order_and_exclusive_all_day_end(){ let mut d=EventDraft{summary:"Test".into(),description:String::new(),location:String::new(),start:"2026-12-30".into(),end:"2026-12-31".into(),all_day:true}; assert_eq!(draft_body(&d).unwrap()["start"]["date"],"2026-12-30"); d.end=d.start.clone(); assert!(draft_body(&d).is_err()); }
+    #[test] fn write_paths_are_encoded(){ assert!(event_url("a/b",Some("x/y")).unwrap().path().contains("a%2Fb/events/x%2Fy")); assert!(event_url("..",None).is_err()); }
+}
