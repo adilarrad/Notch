@@ -1,3 +1,4 @@
+import { normalizeSound, type SoundChoice } from "./alarmChoices.ts";
 import { normalizeCalendarOrigin, type CalendarOrigin } from "./calendarReminder.ts";
 import { normalizeRecurrence, type Recurrence } from "./recurrence.ts";
 // Optional metadata on the existing Task. Scheduling still uses Task.due/alertAt.
@@ -9,6 +10,7 @@ export interface ReminderMeta {
   snoozeMinutes: number;
   recurrence?: Recurrence;
   repeatPaused?: boolean;
+  alarmSound?: SoundChoice;
   advanceMinutes?: number[];
   calendarOrigin?: CalendarOrigin;
 }
@@ -22,6 +24,7 @@ export function normalizeReminder(raw: unknown): ReminderMeta | undefined {
   return {
     ...(recurrence ? { recurrence, ...(r.repeatPaused === true ? { repeatPaused: true } : {}) } : {}),
     ...(calendarOrigin ? { calendarOrigin } : {}),
+    ...(normalizeSound(r.alarmSound) !== "default" ? {alarmSound:normalizeSound(r.alarmSound)} : {}),
     ...(Array.isArray(r.advanceMinutes) ? { advanceMinutes: normalizeOffsets(r.advanceMinutes) } : {}),
     kind: r.kind === "standalone" ? "standalone" : "task",
     category: typeof r.category === "string" ? r.category.trim().slice(0, 80) : "",

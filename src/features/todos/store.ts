@@ -1,14 +1,15 @@
 import { createStore } from "../../lib/store";
-import { alarmRinging, playAlarm } from "../../lib/sound";
+import { alarmRinging } from "../../lib/sound";
 import { settings } from "../../settings/store";
 import { DEFAULT_PROJECT, nextTask, completeTask, makeReminder, migrate, type Task, type TodoState } from "./model";
 import { firstAlert, nextAdvance, reminderSnooze, normalizeReminder, type ReminderMeta } from "./reminder";
 import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence";
 import { advanced, type Advanced } from "./advanced";
 import { dueReminders, nextAlert, wait } from "./schedule";
-import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline } from "./recovery";
+import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline, deliveryKey } from "./recovery";
 import { recordCompletion } from "./history";
 import { prepareTaskEdit, type TaskEdit } from "./taskEditor";
+import { playReminderSound, preloadReminderSounds } from "./reminderAudio";
 import { tickRepeats, repeatingRule, type RepeatLedger } from "./automaticRepeat";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
@@ -105,7 +106,7 @@ export const todoActions = {
 // remembers only which current notifications were presented, not their text.
 const delivered = createStore<string[]>([], { persist: "reminder-delivery-v1" });
 const repeatLedger = createStore<RepeatLedger>({}, { persist: "reminder-repeat-v1" });
-let soundPending = false;
+const soundPending = new Set<string>();
 let timeout: number | undefined;
 let lastKey = "";
 let started = false;
@@ -125,25 +126,32 @@ function check() {
   const due = on ? dueReminders(enabled, now) : [];
   const repeats = on ? tickRepeats(tasks, repeatLedger.get(), now) : null;
   if (repeats && JSON.stringify(repeats.ledger) !== JSON.stringify(repeatLedger.get())) repeatLedger.set(repeats.ledger);
+  const oldDeliveries = new Set(delivered.get());
   const delivery = recordDeliveries(tasks, due, delivered.get());
+  const freshIds = new Set([...due.filter(t=>!oldDeliveries.has(deliveryKey(t))).map(t=>t.id),...(repeats?.freshIds??[])]);
   if (JSON.stringify(delivery.keys) !== JSON.stringify(delivered.get())) delivered.set(delivery.keys);
   // One sound for the recovered batch, even if multiple reminders were missed.
   // The alarm engine plays one phrase at a time. Coalesce faster occurrences instead of overlapping or interrupting another alarm.
-  if (!on || !s.productivity.reminderSound || (!due.length && !repeats?.fresh)) soundPending = false;
-  else if (delivery.fresh || repeats?.fresh) soundPending = true;
-  if (soundPending && !alarmRinging()) {
-    soundPending = false;
-    try { playAlarm(s.alarm.sound, s.alarm.volume, 0); } catch { /* Keep visual alerts if audio is unavailable. */ }
+  if (!on || !s.productivity.reminderSound) soundPending.clear();
+  else {
+    for(const id of freshIds)soundPending.add(id);
+    for(const id of soundPending)if(!enabled.some(t=>t.id===id&&!t.done&&t.alertAt!==null&&t.alertAt<=now))soundPending.delete(id);
+  }
+  if (soundPending.size && !alarmRinging()) {
+    const choices=[...soundPending].map(id=>tasks.find(t=>t.id===id)?.reminder?.alarmSound);
+    soundPending.clear();
+    try {playReminderSound(choices);} catch { /* Keep visual alerts if audio is unavailable. */ }
   }
   const key = JSON.stringify(due);
   if (key !== lastKey) { lastKey = key; dueTasks.set(due); }
-  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity, soundPending ? now + 250 : Infinity);
+  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity, soundPending.size ? now + 250 : Infinity);
   const delay = on ? wait(Number.isFinite(next) ? next : null, now) : null;
   if (delay !== null) timeout = window.setTimeout(check, delay + 20);
 }
 export function startTodoReminders() {
   if (started) return;
   started = true;
+  preloadReminderSounds();
   todos.subscribe(check);
   settings.subscribe(check);
   window.addEventListener("focus", check);

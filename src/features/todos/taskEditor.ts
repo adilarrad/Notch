@@ -1,3 +1,4 @@
+import { type SoundChoice } from "./alarmChoices.ts";
 import { advanced, localDateTime, type Advanced } from "./advanced.ts";
 import { firstAlert, normalizeReminder } from "./reminder.ts";
 import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence.ts";
@@ -25,7 +26,7 @@ export function repeatLabel(task: Task): string {
   const noun = {secondly:"second",minutely:"minute",hourly:"hour",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[unit];
   return interval === 1 ? `Every ${noun}` : `Every ${interval} ${noun}s`;
 }
-export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress }
+export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress; alarmSound?: SoundChoice }
 /** Prepare one atomic edit; the store handles completion/history using its existing path. */
 export function prepareTaskEdit(task: Task, edit: TaskEdit, now: number): Task | null {
   const {text,details,due,unit,interval,progress} = edit;
@@ -33,7 +34,7 @@ export function prepareTaskEdit(task: Task, edit: TaskEdit, now: number): Task |
   const previous = task.reminder?.recurrence;
   const recurrence = unit === "none" || due === null ? undefined : normalizeRecurrence({unit,interval,anchor:previous && previous.unit===unit && previous.interval===interval && due===task.due ? previous.anchor : due});
   if (unit !== "none" && !recurrence) return null;
-  const reminder = task.reminder || recurrence ? normalizeReminder({...task.reminder,kind:task.reminder?.kind ?? "task",recurrence}) : undefined;
+  const reminder = task.reminder || recurrence || (edit.alarmSound && edit.alarmSound !== "default") ? normalizeReminder({...task.reminder,...(edit.alarmSound !== undefined ? {alarmSound:edit.alarmSound} : {}),kind:task.reminder?.kind ?? "task",recurrence}) : undefined;
   const reopened = task.done && progress !== "completed";
   const done = task.done && !reopened;
   const result: Task = {...task,text:text.trim(),advanced:{...advanced(details),repeat:"none"},due,alertAt:done ? null : reopened || due!==task.due ? firstAlert(due,reminder,now) : task.alertAt,done,doneAt:done ? task.doneAt : null};

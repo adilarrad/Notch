@@ -1,5 +1,7 @@
 import { DateTime24Input } from "./DateTime24Input";
 import { formatDateTime24, minuteDateTime, parseDateTime24 } from "./dateTime24";
+import { AlarmSoundField } from "./ReminderAlarmSettings";
+import { type SoundChoice } from "./alarmChoices";
 import { useEffect, useState } from "react";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
@@ -103,13 +105,14 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
   const [a, setA] = useState(() => advanced(task.advanced));
   const [date, setDate] = useState(() => minuteDateTime(task.due));
   const [rule,setRule] = useState(() => taskRepeat(task));
+  const [alarmSound,setAlarmSound]=useState<SoundChoice>(task.reminder?.alarmSound??"default");
   const [progress,setProgress] = useState<TaskProgress>(() => taskProgress(task));
   const [sub, setSub] = useState("");
   const [confirm, setConfirm] = useState(false);
   const due = date ? parseDateTime24(date, task.due) : null;
   const valid = !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="flex h-full min-h-0 flex-col gap-1 px-4 pb-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress}); back(); }}>{translate("Speichern")}</Button></div></div>
+    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound}); back(); }}>{translate("Speichern")}</Button></div></div>
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto [scrollbar-width:thin]">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
@@ -120,6 +123,7 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
         {rule.unit!=="none"&&<label className={`flex flex-col gap-1 ${label}`}>Repeat interval<input type="number" min={1} max={365} className={field} value={Number.isNaN(rule.interval)?"":rule.interval} onChange={e=>setRule(r=>({...r,interval:e.target.valueAsNumber}))}/></label>}
         <label className={`flex flex-col gap-1 ${label}`}>Status<select className={field} value={progress} onChange={e=>setProgress(e.target.value as TaskProgress)}><option value="pending">Pending</option><option value="in-progress">In progress</option><option value="completed">Completed</option></select></label>
       </div>
+      <AlarmSoundField value={alarmSound} onChange={setAlarmSound}/>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
       {a.subtasks.map((s) => <div key={s.id} className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} onChange={(e) => setA({ ...a, subtasks: a.subtasks.map((x) => x.id === s.id ? { ...x, done: e.target.checked } : x) })} /><span className="min-w-0 flex-1 break-words text-footnote">{s.text}</span><Button onClick={() => setA({ ...a, subtasks: a.subtasks.filter((x) => x.id !== s.id) })}>{translate("Entfernen")}</Button></div>)}
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">{translate("Hinzufügen")}</button></form>

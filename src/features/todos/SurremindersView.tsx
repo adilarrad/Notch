@@ -1,3 +1,5 @@
+import { AlarmSoundField, ReminderAlarmSettings } from "./ReminderAlarmSettings";
+import { type SoundChoice } from "./alarmChoices";
 import { useEffect, useState } from "react";
 import { Button } from "../../ui/controls";
 import { ReminderSelect as Select } from "./ReminderSelect";
@@ -14,11 +16,11 @@ import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
 import { todos, todoActions } from "./store";
 
 type Filter = "upcoming" | "overdue" | "completed" | "history";
-type Draft = { text: string; date: string; category: string; unit: RecurrenceUnit | "none"; interval: number; offsets: string; snooze: number };
+type Draft = { text: string; date: string; category: string; unit: RecurrenceUnit | "none"; interval: number; offsets: string; snooze: number; alarmSound: SoundChoice };
 const field = "min-w-0 rounded bg-fill-2 px-2 py-1 text-label text-footnote";
 const filters: {value: Filter; label: string}[] = [{value:"upcoming",label:"Upcoming"},{value:"overdue",label:"Overdue"},{value:"completed",label:"Completed"},{value:"history",label:"History"}];
 function initial(task?: Task): Draft {
-  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10};
+  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10,alarmSound:task?.reminder?.alarmSound??"default"};
 }
 export function SurremindersView() {
   const {tasks,history=[]} = todos.use();
@@ -60,7 +62,7 @@ export function SurremindersView() {
     const advanceMinutes=draft.offsets.trim()?draft.offsets.split(",").map(x=>Number(x.trim())):[];
     if(advanceMinutes.length>5||advanceMinutes.some(n=>!Number.isInteger(n)||n<1||n>40320)){setError("Enter up to five advance alerts in minutes (1–40320), separated by commas.");return;}
     if(!Number.isInteger(draft.snooze)||draft.snooze<1||draft.snooze>1440){setError("Snooze must be 1–1440 minutes.");return;}
-    const meta={category:draft.category,recurrence,advanceMinutes,snoozeMinutes:draft.snooze};
+    const meta={category:draft.category,recurrence,advanceMinutes,snoozeMinutes:draft.snooze,alarmSound:draft.alarmSound};
     if(edit==="new") {if(!todoActions.addReminder(draft.text,due,meta)){setError("Unable to create reminder.");return;}}
     else if(edit) todoActions.saveReminder(edit,draft.text,due,meta);
     setCategory("all");setFilter(due<=Date.now()?"overdue":"upcoming");close();
@@ -76,6 +78,7 @@ export function SurremindersView() {
     </form>
     {quickError&&<span role="alert">{quickError}</span>}
     <div className="relative min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin] text-label" style={{ isolation: "isolate", transform: "translateZ(0)" }}>
+      <ReminderAlarmSettings/>
       {calendarPicker&&<CalendarReminderPicker onClose={()=>setCalendarPicker(false)} onCreated={()=>{setCategory("all");setFilter("upcoming");setCalendarPicker(false);}}/>}
       {edit!==null&&<form className="mb-2 grid gap-2 rounded bg-fill-1 p-2" onSubmit={e=>{e.preventDefault();save();}}>
         <strong>{edit==="new"?"New reminder":"Edit reminder"}</strong>
@@ -85,6 +88,7 @@ export function SurremindersView() {
         <div className="flex flex-wrap items-center gap-2"><span>Repeat</span><Select value={draft.unit} options={[{value:"none",label:"Never"},...RECURRENCE_UNITS.map(value=>({value,label:({secondly:"Seconds",minutely:"Minutes",hourly:"Hours",daily:"Days",weekly:"Weeks",monthly:"Months",yearly:"Years"} as const)[value]}))]} onChange={unit=>setDraft(d=>({...d,unit}))}/>{draft.unit!=="none"&&<label>Every <input className={field} type="number" min={1} max={365} value={draft.interval} onChange={e=>setDraft(d=>({...d,interval:Number(e.target.value)}))}/></label>}</div>
         <label>Advance alerts (minutes before due)<input className={`${field} w-full`} placeholder="e.g. 60, 15, 5" value={draft.offsets} onChange={e=>setDraft(d=>({...d,offsets:e.target.value}))}/></label>
         <label>Snooze minutes <input className={field} type="number" min={1} max={1440} value={draft.snooze} onChange={e=>setDraft(d=>({...d,snooze:Number(e.target.value)}))}/></label>
+        <AlarmSoundField value={draft.alarmSound} onChange={alarmSound=>setDraft(d=>({...d,alarmSound}))}/>
         {error&&<span role="alert">{error}</span>}
         <div className="flex gap-2"><button type="submit" className="pressable rounded bg-fill-2 px-3 py-1 text-label">Save reminder</button><button type="button" className="pressable rounded bg-fill-2 px-3 py-1 text-label" onClick={close}>Cancel</button></div>
       </form>}

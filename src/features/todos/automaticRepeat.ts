@@ -10,10 +10,11 @@ export function repeatingRule(t: Task): Recurrence | undefined {
 }
 /** The original deadline remains in the task until completion. This cursor schedules additional
  * alarms independently, once per cadence, without inventing task completions or history entries. */
-export function tickRepeats(tasks: readonly Task[], saved: unknown, now: number): { ledger: RepeatLedger; fresh: boolean; next: number | null } {
+export function tickRepeats(tasks: readonly Task[], saved: unknown, now: number): { ledger: RepeatLedger; fresh: boolean; freshIds: string[]; next: number | null } {
   const previous = saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Partial<RepeatLedger> : {};
   const ledger: RepeatLedger = {};
   let fresh = false, next: number | null = null;
+  const freshIds:string[]=[];
   for (const t of tasks) {
     const r = repeatingRule(t);
     if (!r || t.done || t.due === null || t.alertAt === null) continue;
@@ -26,7 +27,7 @@ export function tickRepeats(tasks: readonly Task[], saved: unknown, now: number)
     // A paused or just-resumed cadence skips missed repeats. An intentional snooze suppresses extra alarms until its target.
     const suppressed = paused || old?.paused === true || (t.alertAt > t.due && t.alertAt > now);
     if (at <= now) {
-      if (!suppressed) fresh = true;
+      if (!suppressed) {fresh = true;freshIds.push(t.id);}
       const future = nextReminderOccurrence(r,t.due,now);
       if (future === null) continue;
       at = future;
@@ -34,5 +35,5 @@ export function tickRepeats(tasks: readonly Task[], saved: unknown, now: number)
     ledger[key] = { next: at, paused };
     if (!paused && (next === null || at < next)) next = at;
   }
-  return { ledger, fresh, next };
+  return { ledger, fresh, freshIds, next };
 }
