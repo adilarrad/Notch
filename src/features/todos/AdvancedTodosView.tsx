@@ -1,21 +1,14 @@
 import { useEffect, useState } from "react";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
-import { TodosView, dueLabel } from "./TodosView";
+import { dueLabel } from "./TodosView";
 import { todoActions, todos } from "./store";
 import { sortTasks, type Task } from "./model";
 import { advanced, localDateTime, PRIORITIES, REPEATS, type Priority, type Repeat } from "./advanced";
 
 const field = "min-w-0 rounded-[8px] bg-fill-1 px-2 py-1 text-footnote text-label outline-none";
-const label = "text-caption text-label-3";
+const label = "text-caption text-label-2";
 export function AdvancedTodosView() {
-  const [mode, setMode] = useState(false);
-  return <div className="flex h-full min-h-0 flex-col">
-    <div className="flex shrink-0 justify-end px-4"><Button onClick={() => setMode((v) => !v)}>{mode ? "Classic To-Dos" : "Advanced"}</Button></div>
-    <div className="min-h-0 flex-1">{mode ? <AdvancedList /> : <TodosView />}</div>
-  </div>;
-}
-function AdvancedList() {
   const { projects, active, tasks } = todos.use();
   const [project, setProject] = useState(active);
   const [query, setQuery] = useState("");
@@ -26,6 +19,9 @@ function AdvancedList() {
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [now, setNow] = useState(Date.now);
+  const [manageProjects, setManageProjects] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [projectConfirm, setProjectConfirm] = useState<"delete" | "clear" | null>(null);
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(id); }, []);
   const task = tasks.find((t) => t.id === selected);
   const currentProject = projects.some((p) => p.id === project) ? project : active;
@@ -40,7 +36,7 @@ function AdvancedList() {
   const filtered = sortTasks(scoped.filter((t) => {
     const a = advanced(t.advanced);
     return (dueFilter === "all" || (dueFilter === "none" && t.due === null) || (t.due !== null && ((dueFilter === "today" && t.due >= today.getTime() && t.due < tomorrow.getTime()) || (dueFilter === "week" && t.due >= today.getTime() && t.due < weekEnd.getTime())))) && (priority === "all" || a.priority === priority) &&
-      (status === "all" || (status === "open" && !t.done) || (status === "done" && t.done) || (status === "overdue" && !t.done && t.due !== null && t.due <= now) || (status === "recurring" && a.repeat !== "none") || (status === "starred" && t.starred)) &&
+      (status === "all" || (status === "open" && !t.done) || (status === "done" && t.done) || (status === "overdue" && !t.done && t.due !== null && t.due <= now) || (status === "recurring" && (a.repeat !== "none" || !!t.reminder?.recurrence)) || (status === "starred" && t.starred)) &&
       `${t.text}\n${a.description}\n${a.subtasks.map((s) => s.text).join("\n")}`.toLowerCase().includes(query.trim().toLowerCase());
   }));
   if (order === "title") filtered.sort((a, b) => a.text.localeCompare(b.text));
@@ -49,7 +45,7 @@ function AdvancedList() {
   if (task) return <TaskEditor key={task.id} task={task} back={() => setSelected(null)} />;
   return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
-      <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => setProject(e.target.value)}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => setQuery(e.target.value)} />
       <select aria-label={translate("Status")} className={field} value={status} onChange={(e) => setStatus(e.target.value)}>{["all", "open", "done", "overdue", "recurring", "starred"].map((s) => <option key={s} value={s}>{s === "all" ? "All statuses" : s}</option>)}</select>
       <select aria-label="Priority" className={field} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="all">All priorities</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select>
@@ -60,14 +56,30 @@ function AdvancedList() {
       <button type="button" className={field} onClick={() => { setQuery(""); setStatus("all"); setPriority("all"); setDueFilter("all"); setOrder("default"); }}>Reset filters</button>
       <span role="status" className={`${label} ms-auto tabular-nums`}>{completed}/{scoped.length} done · {filtered.length} shown</span>
     </div>
+    <div className="flex shrink-0 flex-wrap items-center gap-1">
+      <Button onClick={() => { setManageProjects(v => !v); setProjectConfirm(null); setProjectName(""); }}>Projects</Button>
+      {project !== "*" && completed > 0 && <Button onClick={() => setProjectConfirm(v => v === "clear" ? null : "clear")}>Clear completed</Button>}
+    </div>
+    {manageProjects && <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-[8px] bg-fill-1 p-1">
+      <input aria-label="Project name" placeholder="Project name" className={`${field} flex-1`} value={projectName} maxLength={80} onChange={e => setProjectName(e.target.value)} />
+      <Button disabled={!projectName.trim()} onClick={() => { todoActions.addProject(projectName.trim()); setProject(todos.get().active); setProjectName(""); setProjectConfirm(null); }}>New project</Button>
+      {project !== "*" && <Button disabled={!projectName.trim()} onClick={() => { todoActions.renameProject(currentProject, projectName.trim()); setProjectName(""); setProjectConfirm(null); }}>Rename</Button>}
+      {project !== "*" && projects.length > 1 && <Button onClick={() => setProjectConfirm(v => v === "delete" ? null : "delete")}>Delete project</Button>}
+    </div>}
+    {projectConfirm && project !== "*" && <div className="flex shrink-0 flex-wrap items-center gap-1 text-label">
+      <span>{projectConfirm === "delete" ? "Delete this project and all its tasks and reminders?" : "Remove completed tasks from this project?"}</span>
+      <Button onClick={() => { if (projectConfirm === "delete") { todoActions.removeProject(currentProject); setProject(todos.get().active); } else todoActions.clearDone(currentProject); setProjectConfirm(null); }}>Confirm</Button>
+      <Button onClick={() => setProjectConfirm(null)}>Cancel</Button>
+    </div>}
     <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); setStatus("all"); setPriority("all"); setDueFilter("all"); }}>
       <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
-      {filtered.length === 0 && <p className="p-3 text-center text-caption text-label-3">No matching tasks.</p>}
+      {filtered.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
       {filtered.map((t) => { const a = advanced(t.advanced); return <div key={t.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
         <input type="checkbox" aria-label={t.done ? `Reopen ${t.text}` : `Complete ${t.text}`} checked={t.done} onChange={() => todoActions.toggleDone(t.id)} />
-        <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-3" : "text-label"}`}>{t.text}</div><div className="truncate text-caption text-label-3">{a.priority}{a.repeat !== "none" ? ` · ${a.repeat}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${dueLabel(t.due, now)}` : ""}</div></button>
+        <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="truncate text-caption text-label-2">{a.priority}{t.reminder?.recurrence ? ` · ${t.reminder.recurrence.unit}` : a.repeat !== "none" ? ` · ${a.repeat}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${dueLabel(t.due, now)}` : ""}</div></button>
+        <Button onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
         <Button onClick={() => setSelected(t.id)}>{translate("Bearbeiten")}</Button>
       </div>; })}
     </div>
