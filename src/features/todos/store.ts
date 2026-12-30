@@ -9,6 +9,7 @@ import { dueReminders, nextAlert, wait } from "./schedule";
 import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline } from "./recovery";
 import { recordCompletion } from "./history";
 import { prepareTaskEdit, type TaskEdit } from "./taskEditor";
+import { tickRepeats, repeatingRule, type RepeatLedger } from "./automaticRepeat";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
 function readRaw(key: string): unknown {
@@ -57,6 +58,11 @@ export const todoActions = {
     if (unit !== "none" && !recurrence) return {};
     return { reminder: normalizeReminder({ ...t.reminder, recurrence }), advanced: { ...advanced(t.advanced), repeat: "none" } };
   }),
+  pauseRepeat: (id: string, paused: boolean) => patchTask(id, t => {
+    const recurrence = repeatingRule(t);
+    if (!recurrence || t.done) return {};
+    return { reminder: normalizeReminder({ ...t.reminder, recurrence, repeatPaused: paused }), advanced: { ...advanced(t.advanced), repeat: "none" } };
+  }),
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
   remove: (id: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) })),
   setDue: (id: string, due: number | null) => patchTask(id, (t) => ({ due, alertAt: t.done ? null : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}), ...(due === null && t.advanced ? { advanced: { ...t.advanced, repeat: "none" as const } } : {}) })),
@@ -98,6 +104,8 @@ export const todoActions = {
 // One scheduler. Outstanding alerts remain on the task; the separate delivery ledger
 // remembers only which current notifications were presented, not their text.
 const delivered = createStore<string[]>([], { persist: "reminder-delivery-v1" });
+const repeatLedger = createStore<RepeatLedger>({}, { persist: "reminder-repeat-v1" });
+let soundPending = false;
 let timeout: number | undefined;
 let lastKey = "";
 let started = false;
@@ -113,16 +121,23 @@ function check() {
     todos.set(state => ({ ...state, tasks: recovered }));
     return;
   }
-  const due = on ? dueReminders(tasks, now) : [];
+  const enabled = tasks.filter(t => !t.reminder?.repeatPaused);
+  const due = on ? dueReminders(enabled, now) : [];
+  const repeats = on ? tickRepeats(tasks, repeatLedger.get(), now) : null;
+  if (repeats && JSON.stringify(repeats.ledger) !== JSON.stringify(repeatLedger.get())) repeatLedger.set(repeats.ledger);
   const delivery = recordDeliveries(tasks, due, delivered.get());
   if (JSON.stringify(delivery.keys) !== JSON.stringify(delivered.get())) delivered.set(delivery.keys);
   // One sound for the recovered batch, even if multiple reminders were missed.
-  if (delivery.fresh && s.productivity.reminderSound && !alarmRinging()) {
+  // The alarm engine plays one phrase at a time. Coalesce faster occurrences instead of overlapping or interrupting another alarm.
+  if (!on || !s.productivity.reminderSound || (!due.length && !repeats?.fresh)) soundPending = false;
+  else if (delivery.fresh || repeats?.fresh) soundPending = true;
+  if (soundPending && !alarmRinging()) {
+    soundPending = false;
     try { playAlarm(s.alarm.sound, s.alarm.volume, 0); } catch { /* Keep visual alerts if audio is unavailable. */ }
   }
   const key = JSON.stringify(due);
   if (key !== lastKey) { lastKey = key; dueTasks.set(due); }
-  const next = Math.min(nextAlert(tasks, now) ?? Infinity, nextFinalDeadline(tasks, now) ?? Infinity);
+  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity, soundPending ? now + 250 : Infinity);
   const delay = on ? wait(Number.isFinite(next) ? next : null, now) : null;
   if (delay !== null) timeout = window.setTimeout(check, delay + 20);
 }

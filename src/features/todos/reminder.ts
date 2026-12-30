@@ -8,6 +8,7 @@ export interface ReminderMeta {
   category: string;
   snoozeMinutes: number;
   recurrence?: Recurrence;
+  repeatPaused?: boolean;
   advanceMinutes?: number[];
   calendarOrigin?: CalendarOrigin;
 }
@@ -19,7 +20,7 @@ export function normalizeReminder(raw: unknown): ReminderMeta | undefined {
   const recurrence = normalizeRecurrence(r.recurrence);
   const calendarOrigin = normalizeCalendarOrigin(r.calendarOrigin);
   return {
-    ...(recurrence ? { recurrence } : {}),
+    ...(recurrence ? { recurrence, ...(r.repeatPaused === true ? { repeatPaused: true } : {}) } : {}),
     ...(calendarOrigin ? { calendarOrigin } : {}),
     ...(Array.isArray(r.advanceMinutes) ? { advanceMinutes: normalizeOffsets(r.advanceMinutes) } : {}),
     kind: r.kind === "standalone" ? "standalone" : "task",

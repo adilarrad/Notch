@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { normalizeRecurrence, nextReminderOccurrence } from "./recurrence.ts";
 import { makeReminder, completeTask, migrate, DEFAULT_PROJECT } from "./model.ts";
 const at = (y:number,m:number,d:number,h=9) => new Date(y,m-1,d,h).getTime();
-test("invalid recurrence metadata is rejected",()=>{ for(const interval of [0,-1,366,1.5,NaN]) assert.equal(normalizeRecurrence({unit:"daily",interval,anchor:0}),undefined); assert.equal(normalizeRecurrence({unit:"hourly",interval:1,anchor:0}),undefined); });
+test("invalid recurrence metadata is rejected",()=>{ for(const interval of [0,-1,366,1.5,NaN]) assert.equal(normalizeRecurrence({unit:"daily",interval,anchor:0}),undefined); assert.equal(normalizeRecurrence({unit:"fortnightly",interval:1,anchor:0}),undefined); });
 test("daily and weekly intervals skip missed occurrences",()=>{ const anchor=at(2026,1,1); assert.equal(nextReminderOccurrence({unit:"daily",interval:3,anchor},anchor,at(2026,1,9)),at(2026,1,10)); assert.equal(nextReminderOccurrence({unit:"weekly",interval:2,anchor},anchor,at(2026,1,2)),at(2026,1,15)); });
 test("month end recovers original day after February",()=>{ const anchor=at(2026,1,31), r={unit:"monthly" as const,interval:1,anchor}; const feb=nextReminderOccurrence(r,anchor,anchor)!; assert.equal(feb,at(2026,2,28)); assert.equal(nextReminderOccurrence(r,feb,feb),at(2026,3,31)); });
 test("yearly leap date retains original anchor",()=>{const anchor=at(2024,2,29); assert.equal(nextReminderOccurrence({unit:"yearly",interval:1,anchor},at(2027,2,28),at(2027,2,28)),at(2028,2,29));});
