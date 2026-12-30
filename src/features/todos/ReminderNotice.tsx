@@ -13,6 +13,7 @@ import type { Task } from "./model";
 export function reminderNotice(due: Task[], max: number) {
   const task = due[0];
   const early = task.due !== null && task.alertAt !== null && task.alertAt < task.due && Date.now() < task.due;
+  const missed = !early && task.due !== null && Date.now() - task.due >= 120_000;
   const snooze = task.reminder?.snoozeMinutes ?? 10;
   const more = due.length > 1 ? ` · ${t("+{n} weitere", { n: due.length - 1 })}` : "";
   return noticeCard(
@@ -25,7 +26,7 @@ export function reminderNotice(due: Task[], max: number) {
       ),
       hue: "orange",
       title: task.text,
-      text: (early ? "Upcoming reminder" : t("Zeit ist um")) + more,
+      text: (early ? "Upcoming reminder" : missed ? "Overdue reminder" : t("Zeit ist um")) + more,
       onOpen: () => {
         const tools = settings.get().tools;
         const remindersOn = tools.some(t => t.id === "surreminders" && t.enabled);

@@ -5,7 +5,8 @@ import { DEFAULT_PROJECT, completeNextTask, completeTask, makeReminder, migrate,
 import { firstAlert, nextAdvance, reminderSnooze, normalizeReminder, type ReminderMeta } from "./reminder";
 import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence";
 import { advanced, type Advanced } from "./advanced";
-import { MAX_WAIT_MS, dueReminders, nextAlert, wait } from "./schedule";
+import { dueReminders, nextAlert, wait } from "./schedule";
+import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline } from "./recovery";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
 function readRaw(key: string): unknown {
@@ -68,26 +69,43 @@ export const todoActions = {
   removeProject: (id: string) => todos.set((s) => { if (s.projects.length <= 1) return s; const projects = s.projects.filter((p) => p.id !== id); return { projects, active: s.active === id ? projects[0].id : s.active, tasks: s.tasks.filter((t) => t.projectId !== id) }; }),
   setActive: (id: string) => todos.set((s) => ({ ...s, active: id })),
 };
-// Existing single reminder scheduler.
+// One scheduler. Outstanding alerts remain on the task; the separate delivery ledger
+// remembers only which current notifications were presented, not their text.
+const delivered = createStore<string[]>([], { persist: "reminder-delivery-v1" });
 let timeout: number | undefined;
 let lastKey = "";
-const rung = new Set<string>();
+let started = false;
 function check() {
   window.clearTimeout(timeout);
   const now = Date.now();
   const { tasks } = todos.get();
   const s = settings.get();
-  const on = s.tools.some((t) => (t.id === "todos" || t.id === "surreminders") && t.enabled);
-  const due = on ? dueReminders(tasks, now) : [];
-  let fresh = false;
-  for (const t of due) {
-    const k = `${t.id}:${t.alertAt}`;
-    if (!rung.has(k)) { rung.add(k); if (t.alertAt! > now - 2 * MAX_WAIT_MS) fresh = true; }
+  const on = s.tools.some(t => (t.id === "todos" || t.id === "surreminders") && t.enabled);
+  const recovered = on ? recoverFinalAlerts(tasks, now) : tasks;
+  if (recovered !== tasks) {
+    // The synchronous store subscription runs check again using the recovered state.
+    todos.set(state => ({ ...state, tasks: recovered }));
+    return;
   }
-  if (fresh && s.productivity.reminderSound && !alarmRinging()) playAlarm(s.alarm.sound, s.alarm.volume, 0);
-  const key = due.map((t) => `${t.id}:${t.alertAt}:${t.text}:${t.color}`).join("|");
+  const due = on ? dueReminders(tasks, now) : [];
+  const delivery = recordDeliveries(tasks, due, delivered.get());
+  if (JSON.stringify(delivery.keys) !== JSON.stringify(delivered.get())) delivered.set(delivery.keys);
+  // One sound for the recovered batch, even if multiple reminders were missed.
+  if (delivery.fresh && s.productivity.reminderSound && !alarmRinging()) {
+    try { playAlarm(s.alarm.sound, s.alarm.volume, 0); } catch { /* Keep visual alerts if audio is unavailable. */ }
+  }
+  const key = JSON.stringify(due);
   if (key !== lastKey) { lastKey = key; dueTasks.set(due); }
-  const delay = on ? wait(nextAlert(tasks, now), now) : null;
+  const next = Math.min(nextAlert(tasks, now) ?? Infinity, nextFinalDeadline(tasks, now) ?? Infinity);
+  const delay = on ? wait(Number.isFinite(next) ? next : null, now) : null;
   if (delay !== null) timeout = window.setTimeout(check, delay + 20);
 }
-export function startTodoReminders() { todos.subscribe(check); settings.subscribe(check); check(); }
+export function startTodoReminders() {
+  if (started) return;
+  started = true;
+  todos.subscribe(check);
+  settings.subscribe(check);
+  window.addEventListener("focus", check);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  check();
+}
