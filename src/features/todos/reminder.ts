@@ -7,6 +7,7 @@ export interface ReminderMeta {
   category: string;
   snoozeMinutes: number;
   recurrence?: Recurrence;
+  advanceMinutes?: number[];
 }
 
 /** Repair saved metadata without changing existing task scheduling or recurrence. */
@@ -16,8 +17,26 @@ export function normalizeReminder(raw: unknown): ReminderMeta | undefined {
   const recurrence = normalizeRecurrence(r.recurrence);
   return {
     ...(recurrence ? { recurrence } : {}),
+    ...(Array.isArray(r.advanceMinutes) ? { advanceMinutes: normalizeOffsets(r.advanceMinutes) } : {}),
     kind: r.kind === "standalone" ? "standalone" : "task",
     category: typeof r.category === "string" ? r.category.trim().slice(0, 80) : "",
     snoozeMinutes: typeof r.snoozeMinutes === "number" && Number.isInteger(r.snoozeMinutes) && r.snoozeMinutes >= 1 && r.snoozeMinutes <= 1440 ? r.snoozeMinutes : DEFAULT_SNOOZE_MINUTES,
   };
+}
+
+export function normalizeOffsets(raw: unknown): number[] {
+  return Array.isArray(raw) ? [...new Set(raw.filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 40320))].sort((a,b)=>b-a).slice(0,5) : [];
+}
+export function firstAlert(due: number | null, meta: ReminderMeta | undefined, now: number): number | null {
+  if (due === null) return null;
+  return normalizeOffsets(meta?.advanceMinutes).map(n=>due-n*60000).find(at=>at>=now) ?? due;
+}
+export function nextAdvance(due: number | null, alertAt: number | null, meta: ReminderMeta | undefined, now: number): number | null {
+  if (due === null || alertAt === null || alertAt >= due) return null;
+  return normalizeOffsets(meta?.advanceMinutes).map(n=>due-n*60000).find(at=>at>Math.max(now,alertAt)) ?? due;
+}
+export function reminderSnooze(due: number | null, alertAt: number | null, now: number, minutes: number): number {
+  const n = Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440 ? minutes : DEFAULT_SNOOZE_MINUTES;
+  const target = now+n*60000;
+  return due !== null && alertAt !== null && alertAt<due && now<due ? Math.min(due,target) : target;
 }

@@ -12,6 +12,8 @@ import type { Task } from "./model";
 /** A due to-do as a card: the task, "Time's up", snooze and done. A click on the text opens the To-dos. */
 export function reminderNotice(due: Task[], max: number) {
   const task = due[0];
+  const early = task.due !== null && task.alertAt !== null && task.alertAt < task.due && Date.now() < task.due;
+  const snooze = task.reminder?.snoozeMinutes ?? 10;
   const more = due.length > 1 ? ` · ${t("+{n} weitere", { n: due.length - 1 })}` : "";
   return noticeCard(
     {
@@ -23,7 +25,7 @@ export function reminderNotice(due: Task[], max: number) {
       ),
       hue: "orange",
       title: task.text,
-      text: t("Zeit ist um") + more,
+      text: (early ? "Upcoming reminder" : t("Zeit ist um")) + more,
       onOpen: () => {
         const tools = settings.get().tools;
         const remindersOn = tools.some(t => t.id === "surreminders" && t.enabled);
@@ -33,10 +35,10 @@ export function reminderNotice(due: Task[], max: number) {
       actionsWidth: 2 * BUTTON + 6,
       actions: (
         <>
-          <NoticeButton label={t("10 Min. später")} onClick={() => todoActions.snooze(task.id)}>
+          <NoticeButton label={snooze === 10 ? t("10 Min. später") : `Snooze ${snooze} min`} onClick={() => todoActions.snooze(task.id)}>
             <ClockClockwise size={12} weight="bold" />
           </NoticeButton>
-          <NoticeButton label={t("Erledigt")} onClick={() => todoActions.done(task.id)}>
+          <NoticeButton label={early ? "Acknowledge alert" : t("Erledigt")} onClick={() => early ? todoActions.acknowledgeAdvance(task.id) : todoActions.done(task.id)}>
             <Check size={12} weight="bold" />
           </NoticeButton>
         </>

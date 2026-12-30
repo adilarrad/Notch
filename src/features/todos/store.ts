@@ -2,10 +2,10 @@ import { createStore } from "../../lib/store";
 import { alarmRinging, playAlarm } from "../../lib/sound";
 import { settings } from "../../settings/store";
 import { DEFAULT_PROJECT, completeNextTask, completeTask, makeReminder, migrate, type Task, type TodoState } from "./model";
-import { normalizeReminder, type ReminderMeta } from "./reminder";
+import { firstAlert, nextAdvance, reminderSnooze, normalizeReminder, type ReminderMeta } from "./reminder";
 import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence";
 import { advanced, type Advanced } from "./advanced";
-import { MAX_WAIT_MS, dueReminders, nextAlert, snoozeAt, wait } from "./schedule";
+import { MAX_WAIT_MS, dueReminders, nextAlert, wait } from "./schedule";
 const KEY = "notch:todo-projects";
 const LEGACY_KEY = "notch:todos";
 function readRaw(key: string): unknown {
@@ -31,9 +31,17 @@ export const todoActions = {
   },
   saveReminder(id: string, text: string, due: number, meta: Partial<ReminderMeta>) {
     if (!text.trim() || !Number.isFinite(new Date(due).getTime())) return;
-    patchTask(id, t => ({ text: text.trim(), due, alertAt: t.done ? null : t.due === due ? t.alertAt : due, reminder: normalizeReminder({ ...t.reminder, ...meta, kind: t.reminder?.kind ?? "task" }), advanced: { ...advanced(t.advanced), repeat: "none" } }));
+    patchTask(id, t => {
+      const reminder = normalizeReminder({ ...t.reminder, ...meta, kind: t.reminder?.kind ?? "task" });
+      const changed = t.due !== due || JSON.stringify(t.reminder?.advanceMinutes ?? []) !== JSON.stringify(reminder?.advanceMinutes ?? []);
+      return { text: text.trim(), due, alertAt: t.done ? null : changed ? firstAlert(due, reminder, Date.now()) : t.alertAt, reminder, advanced: { ...advanced(t.advanced), repeat: "none" } };
+    });
   },
-  setReminderOptions: (id: string, options: Partial<Omit<ReminderMeta, "kind" | "recurrence">>) => patchTask(id, t => ({ reminder: normalizeReminder({ ...t.reminder, ...options, kind: t.reminder?.kind ?? "task" }) })),
+  setReminderOptions: (id: string, options: Partial<Omit<ReminderMeta, "kind" | "recurrence">>) => patchTask(id, t => {
+    const reminder = normalizeReminder({ ...t.reminder, ...options, kind: t.reminder?.kind ?? "task" });
+    const changed = JSON.stringify(t.reminder?.advanceMinutes ?? []) !== JSON.stringify(reminder?.advanceMinutes ?? []);
+    return { reminder, ...(changed ? { alertAt: t.done ? null : firstAlert(t.due, reminder, Date.now()) } : {}) };
+  }),
   setRecurrence: (id: string, unit: RecurrenceUnit | "none", interval = 1) => patchTask(id, t => {
     const recurrence = unit === "none" || t.due === null ? undefined : normalizeRecurrence({ unit, interval, anchor: t.due });
     if (unit !== "none" && !recurrence) return {};
@@ -41,15 +49,19 @@ export const todoActions = {
   }),
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
   remove: (id: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) })),
-  setDue: (id: string, due: number | null) => patchTask(id, (t) => ({ due, alertAt: t.done ? null : due, ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}), ...(due === null && t.advanced ? { advanced: { ...t.advanced, repeat: "none" as const } } : {}) })),
+  setDue: (id: string, due: number | null) => patchTask(id, (t) => ({ due, alertAt: t.done ? null : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}), ...(due === null && t.advanced ? { advanced: { ...t.advanced, repeat: "none" as const } } : {}) })),
   saveAdvanced: (id: string, text: string, a: Advanced, due: number | null) => {
     if (!text.trim() || (due !== null && !Number.isFinite(due))) return;
-    patchTask(id, (t) => ({ text: text.trim(), advanced: { ...advanced(a), ...(due === null ? { repeat: "none" as const } : {}) }, due, alertAt: t.done ? null : t.due === due ? t.alertAt : due, ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null || a.repeat !== "none" ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}) }));
+    patchTask(id, (t) => ({ text: text.trim(), advanced: { ...advanced(a), ...(due === null ? { repeat: "none" as const } : {}) }, due, alertAt: t.done ? null : t.due === due ? t.alertAt : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null || a.repeat !== "none" ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}) }));
   },
-  toggleDone: (id: string) => patchTask(id, (t) => t.done ? { done: false, doneAt: null, alertAt: t.due !== null && t.due > Date.now() ? t.due : null } : completeTask(t, Date.now())),
+  toggleDone: (id: string) => patchTask(id, (t) => t.done ? { done: false, doneAt: null, alertAt: t.due !== null && t.due > Date.now() ? firstAlert(t.due, t.reminder, Date.now()) : null } : completeTask(t, Date.now())),
   done: (id: string) => patchTask(id, (t) => completeTask(t, Date.now())),
   doneNext: () => todos.set((s) => { const tasks = completeNextTask(s.tasks, s.active, Date.now()); return tasks === s.tasks ? s : { ...s, tasks }; }),
-  snooze: (id: string) => patchTask(id, { alertAt: snoozeAt(Date.now()) }),
+  snooze: (id: string, minutes?: number) => patchTask(id, t => t.done ? {} : { alertAt: reminderSnooze(t.due, t.alertAt, Date.now(), minutes ?? t.reminder?.snoozeMinutes ?? 10) }),
+  acknowledgeAdvance: (id: string) => patchTask(id, t => {
+    const next = nextAdvance(t.due, t.alertAt, t.reminder, Date.now());
+    return t.done || next === null ? {} : { alertAt: next };
+  }),
   clearDone: (projectId: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => !(t.projectId === projectId && t.done)) })),
   addProject(name: string) { const id = crypto.randomUUID(); todos.set((s) => ({ ...s, projects: [...s.projects, { id, name }], active: id })); },
   renameProject: (id: string, name: string) => todos.set((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, name } : p)) })),

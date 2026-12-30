@@ -1,6 +1,6 @@
 // Data model of the to-dos: projects, tasks, order and migration from the old flat list.
 import { advanced, nextOccurrence, PRIORITIES, type Advanced } from "./advanced.ts";
-import { normalizeReminder, type ReminderMeta } from "./reminder.ts";
+import { firstAlert, normalizeReminder, type ReminderMeta } from "./reminder.ts";
 import { nextReminderOccurrence } from "./recurrence.ts";
 export const TASK_COLORS = ["red", "orange", "yellow", "green", "blue"] as const;
 export type TaskColor = (typeof TASK_COLORS)[number];
@@ -73,7 +73,7 @@ export function completeTask(t: Task, now: number): Task {
   if (t.done) return t;
   const a = advanced(t.advanced);
   const due = t.reminder?.recurrence && t.due !== null ? nextReminderOccurrence(t.reminder.recurrence, t.due, now) : nextOccurrence(t.due, a.repeat, now);
-  if (due !== null) return { ...t, due, alertAt: due, done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => ({ ...s, done: false })) } };
+  if (due !== null) return { ...t, due, alertAt: firstAlert(due, t.reminder, now), done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => ({ ...s, done: false })) } };
   return { ...t, done: true, doneAt: now, alertAt: null };
 }
 export function completeNextTask(tasks: Task[], projectId: string, now: number): Task[] {
@@ -93,8 +93,8 @@ export function todoLine(tasks: Task[], projectId: string): TodoLine | null {
 export function makeReminder(id: string, projectId: string, text: string, due: number, now: number, meta?: Partial<ReminderMeta>): Task | null {
   const title = text.trim();
   if (!id || !projectId || !title || !Number.isFinite(due) || !Number.isFinite(new Date(due).getTime()) || !Number.isFinite(now)) return null;
-  return { id, projectId, text: title, done: false, starred: false, color: null, due, alertAt: due, createdAt: now, doneAt: null,
-    reminder: normalizeReminder({ ...meta, ...(meta?.recurrence ? { recurrence: { ...meta.recurrence, anchor: due } } : {}), kind: "standalone" })! };
+  const reminder = normalizeReminder({ ...meta, ...(meta?.recurrence ? { recurrence: { ...meta.recurrence, anchor: due } } : {}), kind: "standalone" })!;
+  return { id, projectId, text: title, done: false, starred: false, color: null, due, alertAt: firstAlert(due, reminder, now), createdAt: now, doneAt: null, reminder };
 }
 
 /** The future reminder view can use this selector without duplicating tasks. */

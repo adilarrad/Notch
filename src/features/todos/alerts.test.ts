@@ -1,0 +1,11 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeReminder, firstAlert, nextAdvance, reminderSnooze } from "./reminder.ts";
+const minute=60000, due=1000*minute;
+const meta=normalizeReminder({advanceMinutes:[5,60,15,5,-1],snoozeMinutes:20});
+test("normalizes alert offsets",()=>assert.deepEqual(meta?.advanceMinutes,[60,15,5]));
+test("chooses first future advance",()=>assert.equal(firstAlert(due,meta,due-20*minute),due-15*minute));
+test("advances without completing",()=>assert.equal(nextAdvance(due,due-60*minute,meta,due-20*minute),due-15*minute));
+test("retains final due alert",()=>assert.equal(nextAdvance(due,due-5*minute,meta,due-3*minute),due));
+test("snooze cannot skip final alert",()=>assert.equal(reminderSnooze(due,due-5*minute,due-3*minute,20),due));
+test("legacy defaults",()=>{assert.equal(firstAlert(due,undefined,0),due);assert.equal(reminderSnooze(due,due,due,10),due+10*minute);});
