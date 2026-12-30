@@ -44,7 +44,41 @@ let inFlight: Promise<void> | null = null;
 let queued = false, queuedForce = false;
 let retryTimer: number | undefined;
 let retryCount = 0;
-const googleCache = new Map<string, CalendarData>();
+type EditorMoment = { date?: string; dateTime?: string; timeZone?: string };
+export type CachedEditorEvent = { id: string; etag: string; summary: string; description: string; location: string; start: EditorMoment; end: EditorMoment; recurringEventId?: string; recurrence?: string[]; locked?: boolean; reminders?: {useDefault: boolean; overrides?: {method: string; minutes: number}[]} };
+type EditorEntry = { calendarHash: string; eventHash: string; calendarId: string; event: CachedEditorEvent };
+type GoogleData = CalendarData & { editor?: { primaryCalendar: string | null; entries: EditorEntry[] } | null };
+const googleCache = new Map<string, GoogleData>();
+const EDITOR_MAX_AGE = 120_000;
+function editorSnapshot(id: string) {
+  if (!googleCalendarAccounts().some(a => a.id === id)) return undefined;
+  const data = googleCache.get(id);
+  return data && Date.now() - data.fetchedAt <= EDITOR_MAX_AGE ? data.editor : undefined;
+}
+export function cachedPrimaryCalendar(id: string) { return editorSnapshot(id)?.primaryCalendar ?? ""; }
+export function cachedEditableEvent(id: string, calendarHash: string, eventHash: string) {
+  return editorSnapshot(id)?.entries.find(e => e.calendarHash === calendarHash && e.eventHash === eventHash);
+}
+export function invalidateCalendarEditor(id: string) {
+  const data = googleCache.get(id);
+  if (data) googleCache.set(id, { ...data, editor: null });
+}
+// Let an already running agenda refresh finish before a mutation; do not start periodic work during it.
+let writes = 0;
+let refreshAfterWrite = false, forceAfterWrite = false;
+export async function withCalendarWrite<T>(work: () => Promise<T>): Promise<T> {
+  if (writes) throw new Error("Another Calendar operation is in progress. Try again.");
+  writes++;
+  try { if (inFlight) await inFlight; return await work(); }
+  finally {
+    writes--;
+    if (!writes && refreshAfterWrite) {
+      const force = forceAfterWrite;
+      refreshAfterWrite = false; forceAfterWrite = false;
+      void refreshCalendar(force);
+    }
+  }
+}
 const transient = (error: string) => ["offline", "google-network", "google-busy", "failed", "google-calendar-rate-limit"].includes(error);
 const errorCode = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -65,7 +99,7 @@ async function fetchCombined(sources: Parameters<typeof fetchCalendar>[0], force
     try {
       const enabled = await invoke<boolean>("google_calendar_configured", { id: a.id });
       if (!enabled) { googleCache.delete(a.id); continue; }
-      const extra = await invoke<CalendarData>("google_calendar_fetch", { id: a.id, name: a.email || a.name, color: a.color });
+      const extra = await invoke<GoogleData>("google_calendar_fetch", { id: a.id, name: a.email || a.name, color: a.color });
       error = extra.sources.find(s => s.error)?.error ?? null;
       if (!error && googleCalendarAccounts().some(current => current.id === a.id)) googleCache.set(a.id, extra);
     } catch (e) { error = errorCode(e); }
@@ -92,6 +126,10 @@ function planRetry() {
 export function refreshCalendar(force = false): Promise<void> {
   if (!isNotchWindow) {
     askNotch({ kind: "refresh", what: "calendar", force });
+    return Promise.resolve();
+  }
+  if (writes) {
+    refreshAfterWrite = true; forceAfterWrite ||= force;
     return Promise.resolve();
   }
   clearRetry();
@@ -164,7 +202,7 @@ function pollPeriod() {
 }
 function pollIfDue() {
   // Never queue periodic work behind an in-flight fetch or bypass retry backoff.
-  if (inFlight || retryTimer !== undefined || !calendarSourcesPresent()) return;
+  if (writes || inFlight || retryTimer !== undefined || !calendarSourcesPresent()) return;
   const state = calendar.get();
   const failed = (state.error && transient(state.error)) || state.data?.sources.some(s => s.error && transient(s.error));
   const delay = failed ? Math.max(pollPeriod(), RETRY_MS * 2 ** Math.min(retryCount, MAX_RETRIES)) : pollPeriod();
