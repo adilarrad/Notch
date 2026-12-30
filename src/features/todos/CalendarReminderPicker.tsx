@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, Select } from "../../ui/controls";
+import { Button } from "../../ui/controls";
+import { ReminderSelect as Select } from "./ReminderSelect";
 import { calendar, refreshCalendar, useCalendarViewer } from "../calendar/store";
 import { upcomingGoogleEvents, calendarReminderDue, hasCalendarReminder } from "./calendarReminder";
 import { todos, todoActions } from "./store";
@@ -26,9 +27,9 @@ export function CalendarReminderPicker({onClose,onCreated}:{onClose:()=>void;onC
     if(!todoActions.addReminder(current.title,at,{category:"Calendar",calendarOrigin:current.origin})){setMessage("Unable to create reminder.");return;}
     onCreated();
   }
-  return <div className="mb-2 grid gap-2 rounded bg-fill-1 p-2">
+  return <div className="mb-2 grid gap-2 rounded bg-fill-1 p-2 text-label">
     <div className="flex flex-wrap items-center gap-2"><strong className="flex-1">Reminder from Google Calendar</strong><Button disabled={loading} onClick={()=>void refreshCalendar(true)}>Refresh</Button><Button onClick={onClose}>Close</Button></div>
-    <span className="text-label-3">Creates a local copy. Changes to the Calendar event will not change this reminder. Timed upcoming events only.</span>
+    <span className="text-label-2">Creates a local copy. Changes to the Calendar event will not change this reminder. Timed upcoming events only.</span>
     {loading&&<span role="status">Synchronizing calendars…</span>}
     {error&&<span role="status">Calendar synchronization failed. Refresh and retry.</span>}
     {!loading&&!rows.length&&<span>No upcoming timed events from synchronized Google accounts. Enable Calendar in Connections and refresh.</span>}
