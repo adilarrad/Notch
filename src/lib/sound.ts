@@ -300,3 +300,16 @@ export function alarmRinging(): boolean {
 export function stopAlarm() {
   stopCurrent?.();
 }
+
+/** One bundled reminder sample, using the same output/stop lifecycle as synthesized alarms. */
+export function playAlarmBuffer(buffer: AudioBuffer, volume: number): () => void {
+  stopCurrent?.();
+  ctx ??= new AudioContext();
+  const c=ctx; void c.resume();
+  const master=c.createGain(); master.gain.value=Math.max(0,Math.min(1,volume))*0.5; master.connect(c.destination);
+  const src=c.createBufferSource(); src.buffer=buffer; src.connect(master);
+  const start=c.currentTime+0.02, length=Math.min(buffer.duration,5);
+  let stopped=false;
+  const stop=()=>{if(stopped)return;stopped=true;try{src.stop();}catch{} master.disconnect(); if(stopCurrent===stop)stopCurrent=null;settle();};
+  src.onended=stop; stopCurrent=stop;src.start(start);src.stop(start+length);return stop;
+}
