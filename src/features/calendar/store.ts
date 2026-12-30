@@ -13,6 +13,8 @@ import { dueEvent, nextChange, nextEvent } from "./model";
 
 /** Rust caches for ten minutes; the poll asks a little more often so a change shows within a quarter hour. */
 const POLL_MS = 12 * 60_000;
+const RETRY_MS = 60_000;
+const MAX_RETRIES = 3;
 
 /** The agenda shared by the tool, the notice and the closed-row part. `error` is a code when the whole call failed. */
 export const calendar = createStore<{ data: CalendarData | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: false });
@@ -34,7 +36,13 @@ window.addEventListener("storage", (e) => {
   for (const id of dismissedIds.get()) dismissed.add(id);
   schedule();
 });
-let latest = 0;
+let inFlight: Promise<void> | null = null;
+let queued = false, queuedForce = false;
+let retryTimer: number | undefined;
+let retryCount = 0;
+const googleCache = new Map<string, CalendarData>();
+const transient = (error: string) => ["offline", "google-network", "google-busy", "failed", "google-calendar-rate-limit"].includes(error);
+const errorCode = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 const toolOn = () => settings.get().tools.some((t) => t.id === "calendar" && t.enabled);
 
@@ -44,17 +52,37 @@ async function fetchCombined(sources: Parameters<typeof fetchCalendar>[0], force
   const data = await fetchCalendar(sources, force);
   if (!isNative) return data;
   const calendars = [...data.calendars], events = [...data.events], statuses = [...data.sources];
-  for (const a of googleCalendarAccounts()) {
+  const accounts = googleCalendarAccounts();
+  const ids = new Set(accounts.map(a => a.id));
+  for (const id of googleCache.keys()) if (!ids.has(id)) googleCache.delete(id);
+  for (const a of accounts) {
+    const source = `google:${a.id}`;
+    let error: string | null = null;
     try {
       const enabled = await invoke<boolean>("google_calendar_configured", { id: a.id });
-      if (!enabled) continue;
+      if (!enabled) { googleCache.delete(a.id); continue; }
       const extra = await invoke<CalendarData>("google_calendar_fetch", { id: a.id, name: a.email || a.name, color: a.color });
-      if (!googleCalendarAccounts().some(current => current.id === a.id)) continue;
-      calendars.push(...extra.calendars); events.push(...extra.events); statuses.push(...extra.sources);
-    } catch { statuses.push({ id: `google:${a.id}`, error: "failed", fetchedAt: null }); }
+      error = extra.sources.find(s => s.error)?.error ?? null;
+      if (!error && googleCalendarAccounts().some(current => current.id === a.id)) googleCache.set(a.id, extra);
+    } catch (e) { error = errorCode(e); }
+    if (!googleCalendarAccounts().some(current => current.id === a.id)) { googleCache.delete(a.id); continue; }
+    if (error && !transient(error)) googleCache.delete(a.id);
+    const cached = googleCache.get(a.id);
+    if (cached) { calendars.push(...cached.calendars); events.push(...cached.events); }
+    statuses.push({ id: source, error, fetchedAt: cached?.sources.find(s => s.id === source)?.fetchedAt ?? null });
   }
   events.sort((a,b) => a.start-b.start || a.end-b.end);
   return { calendars, events, sources: statuses, fetchedAt: Date.now() };
+}
+
+function clearRetry() { window.clearTimeout(retryTimer); retryTimer = undefined; }
+function planRetry() {
+  clearRetry();
+  if (!calendarSourcesPresent() || retryCount >= MAX_RETRIES) return;
+  const c = calendar.get();
+  if (!((c.error && transient(c.error)) || c.data?.sources.some(s => s.error && transient(s.error)))) { retryCount = 0; return; }
+  const delay = RETRY_MS * 2 ** retryCount++;
+  retryTimer = window.setTimeout(() => { retryTimer = undefined; void refreshCalendar(); }, delay);
 }
 
 export function refreshCalendar(force = false): Promise<void> {
@@ -62,17 +90,30 @@ export function refreshCalendar(force = false): Promise<void> {
     askNotch({ kind: "refresh", what: "calendar", force });
     return Promise.resolve();
   }
-  const call = ++latest;
-  const sources = settings.get().calendar.sources.map(({ id, kind, url, user, name, color }) => ({ id, kind, url, user, name, color }));
-  calendar.set((c) => ({ ...c, loading: true }));
-  return fetchCombined(sources, force).then(
-    (data) => {
-      if (call === latest) calendar.set({ data, error: null, loading: false });
-    },
-    (e) => {
-      if (call === latest) calendar.set((c) => ({ ...c, error: String(e), loading: false }));
-    },
-  );
+  clearRetry();
+  if (force) retryCount = 0;
+  queued = true; queuedForce ||= force;
+  if (inFlight) return inFlight;
+  // Defer work until inFlight is assigned, so synchronous store listeners cannot start a second request.
+  inFlight = Promise.resolve().then(async () => {
+    calendar.set(c => ({ ...c, loading: true }));
+    while (queued) {
+      queued = false;
+      const forceNow = queuedForce; queuedForce = false;
+      const sources = settings.get().calendar.sources.map(({ id, kind, url, user, name, color }) => ({ id, kind, url, user, name, color }));
+      try {
+        const data = await fetchCombined(sources, forceNow);
+        if (!queued) calendar.set({ data, error: null, loading: true });
+      } catch (e) {
+        if (!queued) calendar.set(c => ({ ...c, error: errorCode(e), loading: true }));
+      }
+    }
+  }).finally(() => {
+    inFlight = null;
+    calendar.set(c => ({ ...c, loading: false }));
+    planRetry();
+  });
+  return inFlight;
 }
 
 /** Hides the notice for this event. */
@@ -120,15 +161,19 @@ function apply() {
   if (key !== lastSources) {
     // Added, edited or removed: fetch at once (an empty list also clears Rust's cache file).
     lastSources = key;
+    retryCount = 0;
+    const active = new Set(googleCalendarAccounts().map(a => a.id));
+    for (const id of googleCache.keys()) if (!active.has(id)) googleCache.delete(id);
     if (wanted || !calendarSourcesPresent()) void refreshCalendar();
   }
   if (!wanted) {
     if (timer) clearInterval(timer);
     timer = null;
+    clearRetry();
   } else if (!timer) {
     const { data, loading } = calendar.get();
     if (!loading && (!data || Date.now() - data.fetchedAt >= POLL_MS)) void refreshCalendar();
-    timer = setInterval(() => void refreshCalendar(), POLL_MS);
+    timer = setInterval(() => { retryCount = 0; void refreshCalendar(); }, POLL_MS);
   }
   schedule();
 }
@@ -140,6 +185,7 @@ export function startCalendar() {
   accountDirectory.subscribe(apply);
   integrationEvents.subscribe("calendar.changed", () => { if (calendarSourcesPresent()) void refreshCalendar(true); });
   window.addEventListener("storage", e => { if (e.key === "notch:google-calendar-revision" && calendarSourcesPresent()) void refreshCalendar(true); });
+  window.addEventListener("online", () => { if (calendarSourcesPresent()) void refreshCalendar(true); });
   calendar.subscribe(schedule);
 }
 

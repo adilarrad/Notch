@@ -30,6 +30,12 @@ export const calendarError: Record<string, string> = {
   parse: "Kalender nicht lesbar",
   "no-calendars": "Keine Kalender im Konto",
   failed: "Abruf fehlgeschlagen",
+  "google-busy": "Google operation in progress; retrying",
+  "google-network": "Google temporarily unreachable",
+  "google-reauth-required": "Reconnect in account preferences",
+  "google-calendar-not-authorized": "Enable Calendar in account preferences",
+  "google-calendar-scope-denied": "Reauthorize Calendar in account preferences",
+  "google-calendar-rate-limit": "Google rate limit; retrying",
 };
 
 /** "09:30 - 10:00", or the start alone for an event without length; all-day events say so. */
@@ -77,6 +83,9 @@ export function CalendarView() {
     </HeaderActions>
   );
 
+  useEffect(() => {
+    if (accountFilter !== "all" && !googleAccounts.some(a => `google:${a.id}` === accountFilter)) setAccountFilter("all");
+  }, [accountFilter, directory]);
   const from = picked ?? startOfDay(now);
   const pick = (d: number) => setPicked(d === startOfDay(now) ? null : d);
 
@@ -135,7 +144,7 @@ export function CalendarView() {
   const failText = failing
     .map((f) => {
       const name = googleAccounts.find(a => `google:${a.id}` === f.id)?.email || settings.get().calendar.sources.find((s) => s.id === f.id)?.name || t("Kalender");
-      return `${name}: ${t(calendarError[f.error!] ?? "Abruf fehlgeschlagen")}`;
+      return `${name}: ${t(calendarError[f.error!] ?? "Abruf fehlgeschlagen")}${f.fetchedAt ? ` · last successful ${formatAgo(Math.max(0, now - f.fetchedAt))}` : ""}`;
     })
     .join(" · ");
 
@@ -178,7 +187,7 @@ export function CalendarView() {
         </div>
       </div>
       <div className="truncate pt-1 text-caption text-label-4" title={failText || undefined}>
-        {failing.length ? failText : formatAgo(now - data.fetchedAt)}
+        {loading ? "Synchronizing…" : error ? `Sync failed: ${t(calendarError[error] ?? "Abruf fehlgeschlagen")} · showing previous data` : failing.length ? failText : `Synced ${formatAgo(Math.max(0, now - data.fetchedAt))}`}
       </div>
     </motion.div>
   );
