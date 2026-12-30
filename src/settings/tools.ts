@@ -4,6 +4,7 @@ export const TOOL_IDS = [
   "media",
   "timer",
   "todos",
+  "surreminders",
   "notes",
   "sticky-notes",
   "clipboard",
