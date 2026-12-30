@@ -80,7 +80,7 @@ export function completeTask(t: Task, now: number): Task {
   // Completing a task or occurrence clears its in-progress status.
   const base = { ...t }; delete base.inProgress;
   const due = t.reminder?.recurrence && t.due !== null ? nextReminderOccurrence(t.reminder.recurrence, t.due, now) : nextOccurrence(t.due, a.repeat, now);
-  if (due !== null) return { ...base, due, alertAt: firstAlert(due, t.reminder, now), done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => ({ ...s, done: false })) } };
+  if (due !== null) return { ...base, due, alertAt: firstAlert(due, t.reminder, now), done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => s.schedule ? s : { id: s.id, text: s.text, done: false }) } };
   return { ...base, done: true, doneAt: now, alertAt: null };
 }
 export function completeNextTask(tasks: Task[], projectId: string, now: number): Task[] {

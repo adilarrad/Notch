@@ -1,8 +1,9 @@
+import { normalizeSubtaskSchedule, type SubtaskSchedule } from "./subtaskSchedule.ts";
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type Priority = typeof PRIORITIES[number];
 export const REPEATS = ["none", "daily", "weekly", "monthly"] as const;
 export type Repeat = typeof REPEATS[number];
-export interface Subtask { id: string; text: string; done: boolean }
+export interface Subtask { id: string; text: string; done: boolean; inProgress?: true; schedule?: SubtaskSchedule }
 export interface Advanced { priority: Priority; description: string; subtasks: Subtask[]; repeat: Repeat }
 export function advanced(raw: unknown): Advanced {
   const a = raw && typeof raw === "object" ? raw as Partial<Advanced> : {};
@@ -10,7 +11,12 @@ export function advanced(raw: unknown): Advanced {
   const ids = new Set<string>();
   if (Array.isArray(a.subtasks)) for (const s of a.subtasks) {
     if (!s || typeof s.id !== "string" || !s.id || ids.has(s.id) || typeof s.text !== "string" || !s.text.trim()) continue;
-    ids.add(s.id); subtasks.push({ id: s.id, text: s.text.slice(0, 300), done: s.done === true });
+    ids.add(s.id);
+    const done = s.done === true;
+    const schedule = normalizeSubtaskSchedule(s.schedule, done);
+    subtasks.push({ id: s.id, text: s.text.slice(0, 300), done,
+      ...(!done && s.inProgress === true ? { inProgress: true as const } : {}),
+      ...(schedule ? { schedule } : {}) });
     if (subtasks.length === 50) break;
   }
   return { priority: PRIORITIES.includes(a.priority as Priority) ? a.priority! : "normal", description: typeof a.description === "string" ? a.description.slice(0, 8000) : "", subtasks, repeat: REPEATS.includes(a.repeat as Repeat) ? a.repeat! : "none" };
