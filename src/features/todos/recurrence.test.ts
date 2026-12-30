@@ -1,0 +1,12 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeRecurrence, nextReminderOccurrence } from "./recurrence.ts";
+import { makeReminder, completeTask, migrate, DEFAULT_PROJECT } from "./model.ts";
+const at = (y:number,m:number,d:number,h=9) => new Date(y,m-1,d,h).getTime();
+test("invalid recurrence metadata is rejected",()=>{ for(const interval of [0,-1,366,1.5,NaN]) assert.equal(normalizeRecurrence({unit:"daily",interval,anchor:0}),undefined); assert.equal(normalizeRecurrence({unit:"hourly",interval:1,anchor:0}),undefined); });
+test("daily and weekly intervals skip missed occurrences",()=>{ const anchor=at(2026,1,1); assert.equal(nextReminderOccurrence({unit:"daily",interval:3,anchor},anchor,at(2026,1,9)),at(2026,1,10)); assert.equal(nextReminderOccurrence({unit:"weekly",interval:2,anchor},anchor,at(2026,1,2)),at(2026,1,15)); });
+test("month end recovers original day after February",()=>{ const anchor=at(2026,1,31), r={unit:"monthly" as const,interval:1,anchor}; const feb=nextReminderOccurrence(r,anchor,anchor)!; assert.equal(feb,at(2026,2,28)); assert.equal(nextReminderOccurrence(r,feb,feb),at(2026,3,31)); });
+test("yearly leap date retains original anchor",()=>{const anchor=at(2024,2,29); assert.equal(nextReminderOccurrence({unit:"yearly",interval:1,anchor},at(2027,2,28),at(2027,2,28)),at(2028,2,29));});
+test("complete advances shared task and persists recurrence",()=>{const due=at(2026,1,1);const t=makeReminder("r","personal","Pay",due,due-1,{recurrence:{unit:"monthly",interval:2,anchor:0}})!;const restored=migrate({projects:[DEFAULT_PROJECT],active:"personal",tasks:[t]},null,due).tasks[0];assert.equal(restored.reminder?.recurrence?.anchor,due);const next=completeTask(restored,due);assert.equal(next.due,at(2026,3,1));assert.equal(next.alertAt,next.due);assert.equal(next.done,false);});
+test("early completion never repeats current occurrence",()=>{const anchor=at(2026,1,1);assert.equal(nextReminderOccurrence({unit:"daily",interval:1,anchor},anchor,anchor-1000),at(2026,1,2));});
+test("daily recurrence preserves local time across DST",()=>{const anchor=at(2026,3,7);assert.equal(nextReminderOccurrence({unit:"daily",interval:2,anchor},anchor,anchor),at(2026,3,9));});

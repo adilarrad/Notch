@@ -1,5 +1,7 @@
 // Data model of the to-dos: projects, tasks, order and migration from the old flat list.
 import { advanced, nextOccurrence, PRIORITIES, type Advanced } from "./advanced.ts";
+import { normalizeReminder, type ReminderMeta } from "./reminder.ts";
+import { nextReminderOccurrence } from "./recurrence.ts";
 export const TASK_COLORS = ["red", "orange", "yellow", "green", "blue"] as const;
 export type TaskColor = (typeof TASK_COLORS)[number];
 export interface Project { id: string; name: string }
@@ -15,6 +17,7 @@ export interface Task {
   createdAt: number;
   doneAt: number | null;
   advanced?: Advanced;
+  reminder?: ReminderMeta;
 }
 export interface TodoState { projects: Project[]; active: string; tasks: Task[] }
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
@@ -24,6 +27,8 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
   if (!isObj(raw) || typeof raw.text !== "string" || !raw.text.trim()) return null;
   const done = raw.done === true;
   const due = num(raw.due);
+  const reminder = normalizeReminder(raw.reminder);
+  if (reminder && due === null) delete reminder.recurrence;
   return {
     id: typeof raw.id === "string" && raw.id ? raw.id : `t${now}-${i}`,
     projectId: typeof raw.projectId === "string" ? raw.projectId : projectId,
@@ -32,6 +37,7 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
     due, alertAt: done ? null : "alertAt" in raw ? num(raw.alertAt) : due,
     createdAt: num(raw.createdAt) ?? now - i,
     doneAt: done ? (num(raw.doneAt) ?? now) : null,
+    ...(reminder ? { reminder } : {}),
     ...(raw.advanced !== undefined ? { advanced: { ...advanced(raw.advanced), ...(due === null ? { repeat: "none" as const } : {}) } } : {}),
   };
 }
@@ -66,7 +72,7 @@ export function nextTask(tasks: Task[], projectId: string): Task | null {
 export function completeTask(t: Task, now: number): Task {
   if (t.done) return t;
   const a = advanced(t.advanced);
-  const due = nextOccurrence(t.due, a.repeat, now);
+  const due = t.reminder?.recurrence && t.due !== null ? nextReminderOccurrence(t.reminder.recurrence, t.due, now) : nextOccurrence(t.due, a.repeat, now);
   if (due !== null) return { ...t, due, alertAt: due, done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => ({ ...s, done: false })) } };
   return { ...t, done: true, doneAt: now, alertAt: null };
 }
@@ -81,4 +87,17 @@ export function todoLine(tasks: Task[], projectId: string): TodoLine | null {
   if (!own.length) return null;
   const next = nextTask(own, projectId);
   return { id: next?.id ?? "", text: next?.text ?? "", done: own.filter((t) => t.done).length, total: own.length };
+}
+
+/** Create a standalone reminder as a normal scheduled task, not a second record. */
+export function makeReminder(id: string, projectId: string, text: string, due: number, now: number, meta?: Partial<ReminderMeta>): Task | null {
+  const title = text.trim();
+  if (!id || !projectId || !title || !Number.isFinite(due) || !Number.isFinite(new Date(due).getTime()) || !Number.isFinite(now)) return null;
+  return { id, projectId, text: title, done: false, starred: false, color: null, due, alertAt: due, createdAt: now, doneAt: null,
+    reminder: normalizeReminder({ ...meta, ...(meta?.recurrence ? { recurrence: { ...meta.recurrence, anchor: due } } : {}), kind: "standalone" })! };
+}
+
+/** The future reminder view can use this selector without duplicating tasks. */
+export function reminderTasks(tasks: Task[]): Task[] {
+  return tasks.filter(t => t.reminder?.kind === "standalone" || t.due !== null || t.alertAt !== null);
 }
