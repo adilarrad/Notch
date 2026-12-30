@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Group, Row, Select, Switch, TextField } from "../../ui/controls";
 import { ACCOUNT_LIMIT, ACCOUNT_COLORS, CATEGORIES, PROVIDERS, searchAccounts, type Account, type AccountCategory, type AccountProvider } from "./model";
-import { accountDirectory, accountSessions } from "./store";
+import { accountDirectory, accountSessions, accountPersistence } from "./store";
 import { invoke } from "@tauri-apps/api/core";
 import { isNative } from "../../platform/native";
 import { integrationEvents } from "../../lib/integrationEvents";
@@ -21,6 +21,10 @@ const errors: Record<string, string> = {
   "google-no-stored-credential": "No stored credential could be read. Reconnect or revoke access in Google account settings.",
   "google-invalid-account": "Invalid account identifier.",
   "google-calendar-scope-denied": "Calendar permission was not granted. Select the Calendar permission and try again.",
+  "account-directory-write": "Could not persist account metadata. Retry storage before continuing.",
+  "account-directory-invalid": "Account storage is invalid. Existing data was not overwritten.",
+  "account-directory-read": "Could not read persistent account storage.",
+  "account-directory-conflict": "Another window changed accounts. Try again.",
   "google-revoke-failed": "Google did not confirm revocation. The account was kept so you can retry.",
 };
 
@@ -32,6 +36,7 @@ const statusNames = { disconnected: "Saved — not verified", connecting: "Conne
 /** Native Google session checks; the directory never stores credentials. */
 export function AccountsView() {
   const directory = useSyncExternalStore(accountDirectory.subscribe, accountDirectory.get);
+  const persistence = useSyncExternalStore(accountPersistence.subscribe, accountPersistence.get);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [configured, setConfigured] = useState(false);
@@ -43,8 +48,8 @@ export function AccountsView() {
   function errorCode(error: unknown): string {
     return typeof error === "string" ? error : error instanceof Error ? error.message : "";
   }
-  function acceptProfile(profile: GoogleProfile) {
-    accountDirectory.add({ id: profile.id, provider: "google", subject: profile.subject, name: profile.name, email: profile.email, color: ACCOUNT_COLORS[0], category: "other", notifications: false });
+  async function acceptProfile(profile: GoogleProfile) {
+    await accountDirectory.add({ id: profile.id, provider: "google", subject: profile.subject, name: profile.name, email: profile.email, color: ACCOUNT_COLORS[0], category: "other", notifications: false });
     const saved = accountDirectory.get().accounts.find(a => a.provider === "google" && a.subject === profile.subject);
     if (saved) accountSessions.setStatus(saved.id, "connected");
     integrationEvents.publish("account.changed");
@@ -54,27 +59,28 @@ export function AccountsView() {
     operation.current = true; setBusy(true); setMessage("");
     if (id) accountSessions.setStatus(id, "connecting");
     try {
+      await accountDirectory.ready();
       if (action === "import") {
         const imported = await invoke<boolean>("google_import");
         if (imported) { setConfigured(true); setMessage("Configuration saved securely."); }
       } else if (action === "disconnect" && id) {
         await invoke("google_disconnect", { id });
-        accountDirectory.removeMetadata(id);
+        await accountDirectory.removeMetadata(id);
         integrationEvents.publish("account.changed");
         setConfirmId(null);
         setMessage("Google authorization revoked and account removed.");
       } else if (action === "calendar" && id) {
-        acceptProfile(await invoke<GoogleProfile>("google_calendar_authorize", { id }));
+        await acceptProfile(await invoke<GoogleProfile>("google_calendar_authorize", { id }));
         setCalendarReady(previous => ({ ...previous, [id]: true }));
         integrationEvents.publish("calendar.changed");
         try { localStorage.setItem("notch:google-calendar-revision", String(Date.now())); } catch { /* next poll refreshes */ }
         setMessage("Read-only Calendar access authorized.");
       } else if (action === "refresh" && id) {
-        acceptProfile(await invoke<GoogleProfile>("google_refresh", { id }));
+        await acceptProfile(await invoke<GoogleProfile>("google_refresh", { id }));
         setMessage("Google session verified.");
       } else if (action === "connect") {
         if (!id && accountDirectory.get().accounts.length >= ACCOUNT_LIMIT) throw new Error("account-limit");
-        acceptProfile(await invoke<GoogleProfile>("google_connect", { expectedId: id ?? null }));
+        await acceptProfile(await invoke<GoogleProfile>("google_connect", { expectedId: id ?? null }));
         setMessage("Google profile authorized and saved. Calendar access is available in account preferences. Gmail will follow.");
       }
     } catch (error) {
@@ -92,6 +98,7 @@ export function AccountsView() {
       if (operation.current || !active) return;
       operation.current = true; setBusy(true);
       try {
+        await accountDirectory.ready();
         const ready = await invoke<boolean>("google_configured");
         if (!active) return;
         setConfigured(ready);
@@ -103,7 +110,7 @@ export function AccountsView() {
           accountSessions.setStatus(account.id, "connecting");
           try {
             const profile = await invoke<GoogleProfile>("google_refresh", { id: account.id });
-            if (accountDirectory.get().accounts.some(a => a.id === account.id)) acceptProfile(profile);
+            if (accountDirectory.get().accounts.some(a => a.id === account.id)) await acceptProfile(profile);
           } catch (error) {
             const code = errorCode(error);
             accountSessions.setStatus(account.id, code === "google-reauth-required" ? "reauth-required" : "error");
@@ -118,9 +125,10 @@ export function AccountsView() {
   }, []);
   const matches = searchAccounts(directory, query);
   return (
-    <Group title="Multi-account Manager — 62.5" id="settings-multi-account">
-      <Row label="Connected accounts" hint="Google identity sign-in and optional read-only Calendar access.">
-        <span className="text-footnote text-label-3">{directory.accounts.length} saved</span>
+    <Group title="Multi-account Manager — 62.5.2" id="settings-multi-account">
+      <Row label="Connected accounts" hint={persistence === "error" ? "Account storage unavailable. No saved accounts were overwritten. Retry storage before changing accounts." : persistence === "loading" ? "Loading persistent accounts…" : "Persistent account directory · Google identity and read-only Calendar access."}>
+        <span className="text-footnote text-label-3">{persistence === "loading" ? "Loading…" : `${directory.accounts.length} saved`}</span>
+        {persistence === "error" && <Button onClick={() => void accountDirectory.ready().catch(() => undefined)}>Retry storage</Button>}
       </Row>
       <Row label="Google OAuth configuration" hint={configured ? "Configuration saved in secure storage" : "Import your Desktop app OAuth JSON locally"}>
         <Button disabled={!isNative || busy} onClick={() => void googleAction("import")}>{configured ? "Re-import" : "Import JSON"}</Button>
@@ -137,12 +145,12 @@ export function AccountsView() {
         return (
           <div key={provider}>
             <Row label={providerNames[provider]} hint={total ? `${total} saved account${total === 1 ? "" : "s"}` : "No accounts added"}>
-              <Button disabled={provider !== "google" || !configured || busy || !isNative} onClick={() => void googleAction("connect")}>{provider === "google" && busy ? "Working…" : `Connect ${providerNames[provider]}`}</Button>
+              <Button disabled={provider !== "google" || !configured || busy || !isNative || persistence !== "ready"} onClick={() => void googleAction("connect")}>{provider === "google" && busy ? "Working…" : `Connect ${providerNames[provider]}`}</Button>
             </Row>
             {total > 0 && accounts.length === 0 && <p className="px-3 py-2 text-footnote text-label-3">No matching accounts.</p>}
             {accounts.map(account => (
               <AccountRow key={account.id} account={account} isDefault={directory.defaults[provider] === account.id} expanded={expanded === account.id} toggle={() => setExpanded(previous => previous === account.id ? null : account.id)}
-                busy={busy || !configured || !isNative} confirming={confirmId === account.id}
+                busy={busy || !configured || !isNative || persistence !== "ready"} confirming={confirmId === account.id}
                 confirm={() => setConfirmId(account.id)} cancel={() => setConfirmId(null)}
                 calendarReady={calendarReady[account.id] === true} authorizeCalendar={() => void googleAction("calendar", account.id)}
                 refresh={() => void googleAction("refresh", account.id)} reconnect={() => void googleAction("connect", account.id)} disconnect={() => void googleAction("disconnect", account.id)} />
@@ -179,18 +187,18 @@ function AccountRow({ account, isDefault, expanded, toggle, busy, confirming, co
             </Row>
           </>}
           <Row label="Account category">
-            <Select value={account.category} options={categoryOptions} onChange={category => accountDirectory.edit(account.id, { category })} width="w-32" />
+            <Select value={account.category} options={categoryOptions} onChange={category => { void accountDirectory.edit(account.id, { category }).catch(() => undefined); }} width="w-32" />
           </Row>
           <Row label="Account color">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Account color">
-              {ACCOUNT_COLORS.map(color => <button key={color} type="button" aria-label={`Select color ${color}`} aria-pressed={color === account.color} onClick={() => accountDirectory.edit(account.id, { color })} className="size-5 rounded-full border-2" style={{ background: color, borderColor: color === account.color ? "var(--color-label)" : "transparent" }} />)}
+              {ACCOUNT_COLORS.map(color => <button key={color} type="button" aria-label={`Select color ${color}`} aria-pressed={color === account.color} onClick={() => void accountDirectory.edit(account.id, { color }).catch(() => undefined)} className="size-5 rounded-full border-2" style={{ background: color, borderColor: color === account.color ? "var(--color-label)" : "transparent" }} />)}
             </div>
           </Row>
           <Row label="Account notifications" hint="Preference saved; notifications require a connected provider.">
-            <Switch label="Account notifications" checked={account.notifications} onChange={notifications => accountDirectory.edit(account.id, { notifications })} />
+            <Switch label="Account notifications" checked={account.notifications} onChange={notifications => { void accountDirectory.edit(account.id, { notifications }).catch(() => undefined); }} />
           </Row>
           <Row label="Default account" hint={`Default for ${providerNames[account.provider]} integrations`}>
-            <Button disabled={isDefault} onClick={() => accountDirectory.setDefault(account.provider, account.id)}>{isDefault ? "Default" : "Make default"}</Button>
+            <Button disabled={isDefault} onClick={() => void accountDirectory.setDefault(account.provider, account.id).catch(() => undefined)}>{isDefault ? "Default" : "Make default"}</Button>
           </Row>
         </>
       )}
