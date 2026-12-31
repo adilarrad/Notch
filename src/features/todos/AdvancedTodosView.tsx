@@ -9,6 +9,7 @@ import { type SoundChoice } from "./alarmChoices";
 import { useState } from "react";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
+import { Check, Trash } from "../../ui/iconset";
 import { todoActions, todos } from "./store";
 import { sortTasks, type Task } from "./model";
 import { advanced, PRIORITIES, type Priority, type Subtask } from "./advanced";
@@ -17,6 +18,7 @@ import { taskRepeat, repeatLabel, taskProgress, type TaskProgress } from "./task
 
 const field = "min-w-0 rounded-[8px] bg-fill-1 px-2 py-1 text-footnote text-label outline-none";
 const label = "text-caption text-label-2";
+const taskIcon = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill-2 text-label hover:bg-fill-3 focus-visible:outline disabled:opacity-40";
 export function AdvancedTodosView() {
   const open=groupedAlertsOpen.use();
   return <div className="h-full min-h-0"><div className={open?"hidden":"h-full min-h-0"}><AdvancedTodosViewContent /></div>{open&&<GroupedAlertsView />}</div>;
@@ -32,6 +34,7 @@ function AdvancedTodosViewContent() {
   const [filterType, setFilterType] = useState("status");
   const [order, setOrder] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
+  const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [manageProjects, setManageProjects] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -96,13 +99,14 @@ function AdvancedTodosViewContent() {
     </form>
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
       {filtered.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
-      {filtered.map((t) => { const a = advanced(t.advanced); return <div key={t.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
-        {!t.done && repeatLabel(t) ? <Button onClick={() => todoActions.done(t.id)}>Complete occurrence</Button> : <input type="checkbox" aria-label={t.done ? `Reopen ${t.text}` : `Complete ${t.text}`} checked={t.done} onChange={() => todoActions.toggleDone(t.id)} />}
+      {filtered.map((t) => { const a = advanced(t.advanced); return <div key={t.id}><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
+        <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
         <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div></button>
         {!t.done && repeatLabel(t) && <Button onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
         <Button onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
-        <Button onClick={() => setSelected(t.id)}>{translate("Bearbeiten")}</Button>
-      </div>; })}
+        <Button onClick={() => { setDeleteTaskId(null); setSelected(t.id); }}>{translate("Bearbeiten")}</Button>
+        <button type="button" className={taskIcon} aria-label={`Delete ${t.text}`} title="Delete task" onClick={() => setDeleteTaskId(id => id === t.id ? null : t.id)}><Trash size={14} /></button>
+      </div>{deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Delete {t.text} and its subtasks and alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
     </div>
   </div>;
 }
@@ -136,7 +140,7 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
       {a.subtasks.map(s => <div key={s.id} className="grid gap-1">
         <div className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} disabled={editingSub!==null || !!s.schedule} onChange={e=>setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?{...x,done:e.target.checked,inProgress:undefined}:x)}))}/><div className="min-w-0 flex-1"><div className="break-words text-footnote">{s.text}</div>{s.schedule&&<div className={label}>{subtaskProgress(s).replace("in-progress","In progress")} · {formatDateTime24(s.schedule.due)}{s.schedule.recurrence?` · Every ${s.schedule.recurrence.interval} ${{secondly:"sec",minutely:"min",hourly:"hr",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[s.schedule.recurrence.unit]}`:""}</div>}</div><Button disabled={editingSub!==null} onClick={()=>setEditingSub(s.id)}>Edit</Button><Button disabled={editingSub!==null} onClick={()=>setA(v=>({...v,subtasks:v.subtasks.filter(x=>x.id!==s.id)}))}>{translate("Entfernen")}</Button></div>
         {s.schedule && editingSub===null && <div className="flex flex-wrap gap-1">
-          <Button onClick={()=>actSub(s.id,s.done?"reopen":"complete")}>{s.done?"Reopen":s.schedule.recurrence?"Complete occurrence":"Complete"}</Button>
+          <Button onClick={()=>actSub(s.id,s.done?"reopen":"complete")}>{s.done?"Reopen":"Done"}</Button>
           {!s.done && s.schedule.recurrence && <Button onClick={()=>actSub(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}
           {!s.done && !s.schedule.repeatPaused && s.schedule.alertAt!==null && s.schedule.alertAt<=Date.now() && <Button onClick={()=>actSub(s.id,"snooze")}>Snooze {s.schedule.snoozeMinutes}m</Button>}
         </div>}
