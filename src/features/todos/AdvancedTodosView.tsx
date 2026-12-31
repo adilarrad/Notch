@@ -1,3 +1,5 @@
+import { TaskShelfPanel } from "./TaskShelfPanel";
+import { canUndo, type Shelf } from "./taskLifecycle";
 import { TaskTemplatesPanel } from "./TaskTemplatesPanel";
 import { normalizeTags } from "./taskTags";
 import { visibleSelection, type BatchAction } from "./taskBatch";
@@ -29,7 +31,9 @@ export function AdvancedTodosView() {
   return <div className="h-full min-h-0"><div className={open?"hidden":"h-full min-h-0"}><AdvancedTodosViewContent /></div>{open&&<GroupedAlertsView />}</div>;
 }
 function AdvancedTodosViewContent() {
-  const { projects, active, tasks } = todos.use();
+  const state = todos.use();
+  const { projects, active, tasks } = state;
+  const [shelf,setShelf]=useState<Shelf|null>(null);
   const [project, setProject] = useState(active);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
@@ -115,7 +119,7 @@ function AdvancedTodosViewContent() {
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; closeBatch(); setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => { closeBatch(); setQuery(e.target.value); }} />
       <Button onClick={() => { setManageProjects(v => !v); setProjectConfirm(null); setProjectName(""); }}>Projects</Button>
-      <Button disabled={editingId!==null} onClick={()=>{closeBatch();setShowTemplates(v=>!v);}}>Templates</Button>
+      <Button disabled={editingId!==null} onClick={()=>{closeBatch();setShelf(null);setShowTemplates(v=>!v);}}>Templates</Button>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1">
       <span className={label}>Filters</span>
@@ -136,18 +140,20 @@ function AdvancedTodosViewContent() {
       {project !== "*" && projects.length > 1 && <Button onClick={() => setProjectConfirm(v => v === "delete" ? null : "delete")}>Delete project</Button>}
     </div>}
     {projectConfirm && project !== "*" && <div className="flex shrink-0 flex-wrap items-center gap-1 text-label">
-      <span>{projectConfirm === "delete" ? "Delete this project and all its tasks and reminders?" : "Remove completed tasks from this project?"}</span>
+      <span>{projectConfirm === "delete" ? "Delete this project and move its active tasks to Trash?" : "Remove completed tasks from this project?"}</span>
       <Button onClick={() => { if (projectConfirm === "delete") { todoActions.removeProject(currentProject); setProject(todos.get().active); } else todoActions.clearDone(currentProject); setProjectConfirm(null); }}>Confirm</Button>
       <Button onClick={() => setProjectConfirm(null)}>Cancel</Button>
     </div>}
     <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); resetFilters(); }}>
       <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
+    <div className="flex shrink-0 flex-wrap items-center gap-1"><Button disabled={editingId!==null} onClick={()=>{closeBatch();setShowTemplates(false);setShelf(v=>v==="archive"?null:"archive");}}>Archive ({(state.shelved??[]).filter(e=>e.shelf==="archive").length})</Button><Button disabled={editingId!==null} onClick={()=>{closeBatch();setShowTemplates(false);setShelf(v=>v==="trash"?null:"trash");}}>Trash ({(state.shelved??[]).filter(e=>e.shelf==="trash").length})</Button>{state.undo&&<Button disabled={editingId!==null || !canUndo(state)} onClick={()=>todoActions.undo()}>Undo {state.undo.label}</Button>}</div>
+    {shelf&&editingId===null&&<TaskShelfPanel key={shelf} shelf={shelf} onClose={()=>setShelf(null)}/>}
     {showTemplates && editingId===null && <TaskTemplatesPanel projectId={currentProject} onClose={()=>setShowTemplates(false)} onCreated={()=>{setShowTemplates(false);setQuery("");resetFilters();}}/>}
     {(bulk || menuTask) && <div className="grid shrink-0 gap-1 rounded-[8px] bg-fill-1 p-2 text-footnote text-label">
       <div className="flex flex-wrap items-center gap-1"><span className="min-w-0 flex-1 break-words">{bulk ? `${selectedIds.length} selected` : menuTask?.text}</span>{bulk && <Button onClick={() => { setPicked(new Set(filtered.map(t=>t.id))); setPendingBatch(null); }}>Select all shown</Button>}{bulk && <Button onClick={() => { setPicked(new Set()); setPendingBatch(null); }}>Clear</Button>}<Button onClick={closeBatch}>Close</Button></div>
-      <div className="flex flex-wrap items-center gap-1"><Button disabled={!actionIds.length} onClick={()=>requestBatch("done")}>Done</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("duplicate")}>Duplicate</Button><select className={field} aria-label="Destination project" value={destination} onChange={e=>{setDestination(e.target.value);setPendingBatch(null);}}><option value="">Move to project…</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><Button disabled={!actionIds.length || !projects.some(p=>p.id===destination)} onClick={()=>requestBatch("move")}>Move</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("delete")}>Delete</Button></div>
-      {pendingBatch && <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Confirm task action"><span className="min-w-0 flex-1">{pendingBatch.action==="delete" ? `Delete ${pendingBatch.ids.length} task(s) and their subtasks and alarms?` : `Duplicate ${pendingBatch.ids.length} task(s)? Copies keep deadlines and may trigger their own alarms immediately.`}</span><Button disabled={!canConfirm} onClick={()=>{if(!canConfirm)return;todoActions.batch(pendingBatch.ids,pendingBatch.action);closeBatch();}}>Confirm</Button><Button onClick={()=>setPendingBatch(null)}>Cancel</Button></div>}
+      <div className="flex flex-wrap items-center gap-1"><Button disabled={!actionIds.length} onClick={()=>requestBatch("done")}>Done</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("duplicate")}>Duplicate</Button><select className={field} aria-label="Destination project" value={destination} onChange={e=>{setDestination(e.target.value);setPendingBatch(null);}}><option value="">Move to project…</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><Button disabled={!actionIds.length || !projects.some(p=>p.id===destination)} onClick={()=>requestBatch("move")}>Move</Button><Button disabled={!actionIds.length} onClick={()=>{todoActions.archive(actionIds);closeBatch();}}>Archive</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("delete")}>Delete</Button></div>
+      {pendingBatch && <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Confirm task action"><span className="min-w-0 flex-1">{pendingBatch.action==="delete" ? `Move ${pendingBatch.ids.length} task(s) to Trash and suspend their alarms?` : `Duplicate ${pendingBatch.ids.length} task(s)? Copies keep deadlines and may trigger their own alarms immediately.`}</span><Button disabled={!canConfirm} onClick={()=>{if(!canConfirm)return;todoActions.batch(pendingBatch.ids,pendingBatch.action);closeBatch();}}>Confirm</Button><Button onClick={()=>setPendingBatch(null)}>Cancel</Button></div>}
     </div>}
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
       {visible.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
@@ -172,7 +178,7 @@ function AdvancedTodosViewContent() {
         <button type="button" className={taskIcon} aria-label={isExpanded ? `Collapse ${t.text}` : `Expand ${t.text}`} aria-expanded={isEditing || isExpanded} disabled={isEditing} onClick={() => toggleExpanded(t.id)}>{isExpanded || isEditing ? "▴" : "▾"}</button>
       </div>
       {isEditing ? <TaskEditor key={t.id} task={t} initialSubtask={initialSubtask} back={closeEditor} /> : isExpanded && <ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} />}
-      {deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Delete {t.text} and its subtasks and alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
+      {deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Move {t.text} to Trash and suspend its alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
     </div>
   </div>;
 }

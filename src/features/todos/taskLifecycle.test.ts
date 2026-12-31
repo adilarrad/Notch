@@ -1,0 +1,12 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {migrate,completeTask,type TodoState,type Task} from "./model.ts";
+import {shelveTasks,restoreShelved,purgeTrash,rememberUndo,canUndo,undoTaskAction} from "./taskLifecycle.ts";
+const task=(id:string):Task=>({id,text:id,projectId:"p",done:false,starred:false,color:null,due:1000,alertAt:1000,createdAt:0,doneAt:null});
+const state=():TodoState=>({projects:[{id:"p",name:"Personal"}],active:"p",tasks:[task("a"),task("b")]});
+test("archive removes active task and survives migration",()=>{const s=shelveTasks(state(),["a"],"archive",50);const r=migrate(JSON.parse(JSON.stringify(s)),null,100);assert.deepEqual(r.tasks.map(t=>t.id),["b"]);assert.equal(r.shelved?.[0].task.alertAt,1000);assert.deepEqual(restoreShelved(r,"a").tasks.map(t=>t.id),["a","b"]);});
+test("purge only removes trash",()=>{const s=shelveTasks(shelveTasks(state(),["a"],"archive",50),["b"],"trash",51);assert.deepEqual(purgeTrash(s).shelved?.map(e=>e.task.id),["a"]);});
+test("undo deletion preserves unrelated edits",()=>{const before=state();const s=rememberUndo(before,shelveTasks(before,["a"],"trash",50),["a"],"deletion");s.tasks[0]={...s.tasks[0],text:"edited"};assert.equal(canUndo(s),true);assert.deepEqual(undoTaskAction(s).tasks.map(t=>t.text),["a","edited"]);});
+test("undo completion restores schedule and removes matching history",()=>{const before=state();const s=rememberUndo(before,{...before,tasks:[completeTask(before.tasks[0],2000),before.tasks[1]],history:[{taskId:"a",title:"a",category:"",due:1000,completedAt:2000}]},["a"],"completion");const r=undoTaskAction(s);assert.deepEqual(r.tasks,before.tasks);assert.deepEqual(r.history,[]);});
+test("undo refuses changed target",()=>{const before=state();const s=rememberUndo(before,{...before,tasks:[completeTask(before.tasks[0],2000),before.tasks[1]]},["a"],"completion");s.tasks[0]={...s.tasks[0],text:"changed"};assert.equal(canUndo(s),false);assert.equal(undoTaskAction(s),s);});
+test("restore uses existing project when original deleted",()=>{const s=shelveTasks(state(),["a"],"trash",50);s.projects=[{id:"new",name:"New"}];assert.equal(restoreShelved(s,"a").tasks[0].projectId,"new");});

@@ -1,3 +1,4 @@
+import type { ShelvedTask, TaskUndo } from "./taskLifecycle.ts";
 // Data model of the to-dos: projects, tasks, order and migration from the old flat list.
 import { advanced, nextOccurrence, PRIORITIES, type Advanced } from "./advanced.ts";
 import { firstAlert, normalizeReminder, type ReminderMeta } from "./reminder.ts";
@@ -21,7 +22,7 @@ export interface Task {
   reminder?: ReminderMeta;
   inProgress?: true;
 }
-export interface TodoState { projects: Project[]; active: string; tasks: Task[]; history?: ReminderHistoryEntry[] }
+export interface TodoState { projects: Project[]; active: string; tasks: Task[]; history?: ReminderHistoryEntry[]; shelved?: ShelvedTask[]; undo?: TaskUndo }
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -51,8 +52,18 @@ export function migrate(saved: unknown, legacy: unknown, now: number): TodoState
     const ids = new Set(projects.map((p) => p.id));
     const tasks = (Array.isArray(saved.tasks) ? saved.tasks : []).map((t, i) => task(t, projects[0].id, i, now)).filter((t): t is Task => !!t).map((t) => (ids.has(t.projectId) ? t : { ...t, projectId: projects[0].id }));
     const active = typeof saved.active === "string" && ids.has(saved.active) ? saved.active : projects[0].id;
-    const history = restoreHistory(saved.history, tasks);
-    return { projects, active, tasks, ...(history ? { history } : {}) };
+    const shelved: ShelvedTask[] = [];
+    const used = new Set(tasks.map(t=>t.id));
+    if (Array.isArray(saved.shelved)) for (const raw of saved.shelved) {
+      if (!isObj(raw) || (raw.shelf !== "archive" && raw.shelf !== "trash")) continue;
+      if (!isObj(raw.task) || typeof raw.task.id !== "string" || !raw.task.id) continue;
+      const entry = task(raw.task, projects[0].id, shelved.length, now);
+      if (!entry || used.has(entry.id)) continue;
+      used.add(entry.id);
+      shelved.push({task:entry,shelf:raw.shelf,at:num(raw.at)??now,index:Math.max(0,Math.floor(num(raw.index)??0))});
+    }
+    const history = restoreHistory(saved.history, [...tasks,...shelved.map(e=>e.task)]);
+    return { projects, active, tasks, ...(shelved.length ? {shelved} : {}), ...(history ? { history } : {}) };
   }
   const tasks = (Array.isArray(legacy) ? legacy : []).map((t, i) => task(t, DEFAULT_PROJECT.id, i, now)).filter((t): t is Task => !!t);
   const history = restoreHistory(undefined, tasks);

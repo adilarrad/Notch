@@ -1,3 +1,4 @@
+import { shelveTasks, restoreShelved, purgeTrash, rememberUndo, undoTaskAction } from "./taskLifecycle";
 import { duplicateTask, moveTasks, type BatchAction } from "./taskBatch";
 import { reorderItems } from "./manualOrder";
 import { alarmBatch } from "./groupedAlerts";
@@ -36,14 +37,18 @@ function completeInState(s: TodoState, id: string, now: number): TodoState {
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
 export const todoActions = {
+  archive: (ids: readonly string[]) => todos.set(s=>rememberUndo(s,shelveTasks(s,ids,"archive",Date.now()),ids,"archive")),
+  restore: (id: string) => todos.set(s=>restoreShelved(s,id)),
+  purgeTrash: (id?: string) => todos.set(s=>purgeTrash(s,id)),
+  undo: () => todos.set(undoTaskAction),
   batch: (ids: readonly string[], action: BatchAction, projectId?: string) => todos.set(s => {
     const selected = new Set(ids);
     const existing = s.tasks.filter(t => selected.has(t.id));
     if (!existing.length) return s;
     const now = Date.now();
-    if (action === "done") return existing.reduce((state, task) => completeInState(state, task.id, now), s);
+    if (action === "done") return rememberUndo(s, existing.reduce((state, task) => completeInState(state, task.id, now), s), ids, "completion");
     if (action === "move") return projectId ? moveTasks(s, ids, projectId) : s;
-    if (action === "delete") return { ...s, tasks: s.tasks.filter(t => !selected.has(t.id)) };
+    if (action === "delete") return rememberUndo(s,shelveTasks(s,ids,"trash",now),ids,"deletion");
     return { ...s, tasks: [...existing.map(t => duplicateTask(t, now, () => crypto.randomUUID())), ...s.tasks] };
   }),
   reorderTasks: (source: string, target: string, visible: readonly string[]) => todos.set(s => {
@@ -95,7 +100,7 @@ export const todoActions = {
     return { reminder: normalizeReminder({ ...t.reminder, recurrence, repeatPaused: paused }), advanced: { ...advanced(t.advanced), repeat: "none" } };
   }),
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
-  remove: (id: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) })),
+  remove: (id: string) => todos.set(s=>rememberUndo(s,shelveTasks(s,[id],"trash",Date.now()),[id],"deletion")),
   setDue: (id: string, due: number | null) => patchTask(id, (t) => ({ due, alertAt: t.done ? null : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}), ...(due === null && t.advanced ? { advanced: { ...t.advanced, repeat: "none" as const } } : {}) })),
   saveTaskEditor(id: string, edit: TaskEdit) {
     const now=Date.now();
@@ -105,7 +110,7 @@ export const todoActions = {
       const updated=prepareTaskEdit(original,edit,now);
       if (!updated) return s;
       const next={...s,tasks:s.tasks.map(t=>t.id===id?updated:t)};
-      return edit.progress==="completed" && !updated.done ? completeInState(next,id,now) : next;
+      return edit.progress==="completed" && !updated.done ? rememberUndo(next,completeInState(next,id,now),[id],"completion") : next;
     });
   },
   saveAdvanced: (id: string, text: string, a: Advanced, due: number | null) => {
@@ -116,20 +121,20 @@ export const todoActions = {
     const t=s.tasks.find(t=>t.id===id);
     if(!t) return s;
     const now=Date.now();
-    if(!t.done) return completeInState(s,id,now);
+    if(!t.done) return rememberUndo(s,completeInState(s,id,now),[id],"completion");
     return {...s,tasks:s.tasks.map(x=>x.id===id?{...x,done:false,doneAt:null,alertAt:x.due!==null&&x.due>now?firstAlert(x.due,x.reminder,now):null}:x)};
   }),
-  done: (id: string) => todos.set(s=>completeInState(s,id,Date.now())),
-  doneNext: () => todos.set(s=>{const next=nextTask(s.tasks,s.active);return next?completeInState(s,next.id,Date.now()):s;}),
+  done: (id: string) => todos.set(s=>rememberUndo(s,completeInState(s,id,Date.now()),[id],"completion")),
+  doneNext: () => todos.set(s=>{const next=nextTask(s.tasks,s.active);return next?rememberUndo(s,completeInState(s,next.id,Date.now()),[next.id],"completion"):s;}),
   snooze: (id: string, minutes?: number) => patchTask(id, t => t.done ? {} : { alertAt: reminderSnooze(t.due, t.alertAt, Date.now(), minutes ?? t.reminder?.snoozeMinutes ?? 10) }),
   acknowledgeAdvance: (id: string) => patchTask(id, t => {
     const next = nextAdvance(t.due, t.alertAt, t.reminder, Date.now());
     return t.done || next === null ? {} : { alertAt: next };
   }),
-  clearDone: (projectId: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => !(t.projectId === projectId && t.done)) })),
+  clearDone: (projectId: string) => todos.set(s=>{const ids=s.tasks.filter(t=>t.projectId===projectId&&t.done).map(t=>t.id);return rememberUndo(s,shelveTasks(s,ids,"trash",Date.now()),ids,"deletion");}),
   addProject(name: string) { const id = crypto.randomUUID(); todos.set((s) => ({ ...s, projects: [...s.projects, { id, name }], active: id })); },
   renameProject: (id: string, name: string) => todos.set((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, name } : p)) })),
-  removeProject: (id: string) => todos.set((s) => { if (s.projects.length <= 1) return s; const projects = s.projects.filter((p) => p.id !== id); return { ...s, projects, active: s.active === id ? projects[0].id : s.active, tasks: s.tasks.filter((t) => t.projectId !== id) }; }),
+  removeProject: (id: string) => todos.set((s) => { if (s.projects.length <= 1) return s; const projects = s.projects.filter((p) => p.id !== id); const ids=s.tasks.filter(t=>t.projectId===id).map(t=>t.id); return { ...shelveTasks(s,ids,"trash",Date.now()), projects, active: s.active === id ? projects[0].id : s.active }; }),
   setActive: (id: string) => todos.set((s) => ({ ...s, active: id })),
 };
 // One scheduler. Outstanding alerts remain on the task; the separate delivery ledger
