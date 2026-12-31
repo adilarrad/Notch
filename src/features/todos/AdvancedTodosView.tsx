@@ -10,7 +10,7 @@ import { useState } from "react";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
 import { Check, Trash } from "../../ui/iconset";
-import { todoActions, todos } from "./store";
+import { dueSubtasks, todoActions, todos } from "./store";
 import { sortTasks, type Task } from "./model";
 import { advanced, PRIORITIES, type Priority, type Subtask } from "./advanced";
 import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
@@ -34,6 +34,18 @@ function AdvancedTodosViewContent() {
   const [filterType, setFilterType] = useState("status");
   const [order, setOrder] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
+  const [initialSubtask, setInitialSubtask] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const toggleExpanded = (id: string) => setExpanded(previous => {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const openEditor = (id: string, subtaskId: string | null = null) => {
+    if (tasks.some(t => t.id === selected) && selected !== id) return;
+    setDeleteTaskId(null); setInitialSubtask(subtaskId); setSelected(id);
+  };
+  const closeEditor = () => { setSelected(null); setInitialSubtask(null); };
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [manageProjects, setManageProjects] = useState(false);
@@ -65,7 +77,9 @@ function AdvancedTodosViewContent() {
   const group = filterGroups.find(g => g.id === filterType) ?? filterGroups[0];
   const activeFilters = filterGroups.filter(g => g.value !== g.options[0][0]);
   const resetFilters = () => { for (const g of filterGroups) g.set(g.options[0][0]); };
-  if (task) return <TaskEditor key={task.id} task={task} back={() => setSelected(null)} />;
+  // Keep an open editor mounted even if a filter or search would otherwise hide it.
+  const visible = task && !filtered.some(t => t.id === task.id) ? [task, ...filtered] : filtered;
+  const editingId = task?.id ?? null;
   return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -98,19 +112,48 @@ function AdvancedTodosViewContent() {
       <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
-      {filtered.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
-      {filtered.map((t) => { const a = advanced(t.advanced); return <div key={t.id}><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
-        <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
-        <button className="min-w-0 flex-1 text-start" onClick={() => setSelected(t.id)}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div></button>
-        {!t.done && repeatLabel(t) && <Button onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
-        <Button onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
-        <Button onClick={() => { setDeleteTaskId(null); setSelected(t.id); }}>{translate("Bearbeiten")}</Button>
-        <button type="button" className={taskIcon} aria-label={`Delete ${t.text}`} title="Delete task" onClick={() => setDeleteTaskId(id => id === t.id ? null : t.id)}><Trash size={14} /></button>
-      </div>{deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Delete {t.text} and its subtasks and alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
+      {visible.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
+      {visible.map((t) => {
+        const a = advanced(t.advanced);
+        const isEditing = editingId === t.id;
+        const isExpanded = expanded.has(t.id);
+        const finished = a.subtasks.filter(s => s.done).length;
+        return <div key={t.id} className="min-w-0"><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
+        <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
+        <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing) toggleExpanded(t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
+          {a.subtasks.length > 0 && <div className="mt-1 flex items-center gap-2"><div role="progressbar" aria-label={`Subtask progress: ${t.text}`} aria-valuemin={0} aria-valuemax={a.subtasks.length} aria-valuenow={finished} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-3"><div className="h-full rounded-full bg-current text-label" style={{width:`${finished / a.subtasks.length * 100}%`}}/></div><span className={`${label} tabular-nums`}>{Math.round(finished / a.subtasks.length * 100)}%</span></div>}
+        </button>
+        {!t.done && repeatLabel(t) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
+        <Button disabled={isEditing} onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
+        <Button disabled={editingId !== null} onClick={() => openEditor(t.id)}>{isEditing ? "Editing" : translate("Bearbeiten")}</Button>
+        <button type="button" className={taskIcon} aria-label={`Delete ${t.text}`} title="Delete task" disabled={isEditing} onClick={() => setDeleteTaskId(id => id === t.id ? null : t.id)}><Trash size={14} /></button>
+        <button type="button" className={taskIcon} aria-label={isExpanded ? `Collapse ${t.text}` : `Expand ${t.text}`} aria-expanded={isEditing || isExpanded} disabled={isEditing} onClick={() => toggleExpanded(t.id)}>{isExpanded || isEditing ? "▴" : "▾"}</button>
+      </div>
+      {isEditing ? <TaskEditor key={t.id} task={t} initialSubtask={initialSubtask} back={closeEditor} /> : isExpanded && <ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} />}
+      {deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Delete {t.text} and its subtasks and alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
     </div>
   </div>;
 }
-function TaskEditor({ task, back }: { task: Task; back: () => void }) {
+/** The collapsed task keeps the ordinary row; expansion exposes immediate actions without opening the editor. */
+function ExpandedSubtasks({task, subtasks, editingAnother, openEditor}: {task: Task; subtasks: Subtask[]; editingAnother: boolean; openEditor: (id: string | null) => void}) {
+  const due = dueSubtasks.use();
+  const act = (id: string, action: SubtaskAction) => todoActions.actOnSubtask(task.id, id, action);
+  return <div className="mb-1 ms-8 grid gap-1 rounded-[8px] bg-fill-1 p-2">
+    <div className="flex items-center justify-between gap-2"><span className={label}>Subtasks ({subtasks.filter(s=>s.done).length}/{subtasks.length})</span><Button disabled={editingAnother} onClick={()=>openEditor(null)}>Manage subtasks</Button></div>
+    {!subtasks.length && <span className={label}>No subtasks yet. Use Manage subtasks to add one.</span>}
+    {task.done && subtasks.length > 0 && <span className={label}>Reopen the parent to use immediate subtask actions.</span>}
+    {subtasks.map(s => <div key={s.id} className="flex flex-wrap items-center gap-1 rounded-[8px] bg-fill-2 p-1">
+      <button type="button" className={`${taskIcon} ${s.done ? "text-green" : ""}`} title={s.done ? "Reopen" : s.schedule?.recurrence ? "Done (next occurrence)" : "Done"} aria-label={s.done ? `Reopen ${s.text}` : `Done: ${s.text}`} disabled={task.done} onClick={()=>act(s.id,s.done?"reopen":"complete")}><Check size={14} weight="bold"/></button>
+      <div className="min-w-0 flex-1"><div className={`break-words text-footnote ${s.done ? "line-through text-label-2" : "text-label"}`}>{s.text}</div><div className={label}>{s.done?"Completed":s.inProgress?"In progress":"Pending"}{s.schedule ? ` · ${formatDateTime24(s.schedule.due)}${s.schedule.repeatPaused?" · Paused":""}` : ""}</div></div>
+      {!s.done && s.schedule?.recurrence && <Button disabled={task.done} onClick={()=>act(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume":"Pause"}</Button>}
+      {!s.done && s.schedule && due.some(d=>d.parentId===task.id && d.subtaskId===s.id) && <Button disabled={task.done} onClick={()=>act(s.id,"snooze")}>Snooze {s.schedule.snoozeMinutes}m</Button>}
+      <Button disabled={editingAnother} onClick={()=>openEditor(s.id)}>Edit</Button>
+    </div>)}
+  </div>;
+}
+function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => void; initialSubtask: string | null }) {
+  const [baseline] = useState(() => JSON.stringify(task));
+  const changed = JSON.stringify(task) !== baseline;
   const [text, setText] = useState(task.text);
   const [a, setA] = useState(() => advanced(task.advanced));
   const [date, setDate] = useState(() => minuteDateTime(task.due));
@@ -119,13 +162,14 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
   const [progress,setProgress] = useState<TaskProgress>(() => taskProgress(task));
   const [sub, setSub] = useState("");
   const actSub = (id: string, action: SubtaskAction) => setA(v => ({ ...v, subtasks: v.subtasks.map(s => s.id === id ? applySubtaskAction(s, action, Date.now()) : s) }));
-  const [editingSub,setEditingSub]=useState<string|null>(null);
+  const [editingSub,setEditingSub]=useState<string|null>(initialSubtask);
   const [confirm, setConfirm] = useState(false);
   const due = date ? parseDateTime24(date, task.due) : null;
-  const valid = editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
-  return <div className="flex h-full min-h-0 flex-col gap-1 px-4 pb-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound}); back(); }}>{translate("Speichern")}</Button></div></div>
-    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto [scrollbar-width:thin]">
+  const valid = !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
+  return <div className="mb-2 ms-8 flex min-w-0 flex-col gap-2 rounded-[8px] bg-fill-1 p-2">
+    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound}); back(); }}>{translate("Speichern")}</Button></div></div>
+    {changed && <p role="alert" className={label}>This task changed while you were editing (for example from an alarm). Cancel and reopen to avoid overwriting the latest changes.</p>}
+    <div className="min-w-0 space-y-2">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
       <div className="flex flex-wrap gap-2">
