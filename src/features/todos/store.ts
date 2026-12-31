@@ -1,3 +1,4 @@
+import { alarmBatch } from "./groupedAlerts";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { createStore } from "../../lib/store";
 import { alarmRinging } from "../../lib/sound";
@@ -149,9 +150,9 @@ function check() {
     for(const id of soundPending)if(!enabled.some(t=>t.id===id&&!t.done&&t.alertAt!==null&&t.alertAt<=now))soundPending.delete(id);
   }
   if (soundPending.size && !alarmRinging()) {
-    const choices=[...soundPending].map(id=>all.find(t=>t.id===id)?.reminder?.alarmSound);
+    const choices=alarmBatch(due,soundPending).map(t=>t.reminder?.alarmSound);
     soundPending.clear();
-    try {playReminderSound(choices);} catch { /* Keep visual alerts if audio is unavailable. */ }
+    try {if(choices.length)playReminderSound(choices);} catch { /* Keep visual alerts if audio is unavailable. */ }
   }
   const nestedIds = new Set(nested.map(t => t.id));
   const parentDue = due.filter(t => !nestedIds.has(t.id));

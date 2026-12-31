@@ -1,3 +1,4 @@
+import { GroupedAlertsView, groupedAlertsOpen } from "./GroupedAlertsView";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { SubtaskEditor } from "./SubtaskEditor";
 import { subtaskProgress } from "./subtaskEditor";
@@ -17,6 +18,10 @@ import { taskRepeat, repeatLabel, taskProgress, type TaskProgress } from "./task
 const field = "min-w-0 rounded-[8px] bg-fill-1 px-2 py-1 text-footnote text-label outline-none";
 const label = "text-caption text-label-2";
 export function AdvancedTodosView() {
+  const open=groupedAlertsOpen.use();
+  return <div className="h-full min-h-0"><div className={open?"hidden":"h-full min-h-0"}><AdvancedTodosViewContent /></div>{open&&<GroupedAlertsView />}</div>;
+}
+function AdvancedTodosViewContent() {
   const { projects, active, tasks } = todos.use();
   const [project, setProject] = useState(active);
   const [query, setQuery] = useState("");

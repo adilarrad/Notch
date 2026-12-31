@@ -1,0 +1,11 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {orderedAlerts,alarmBatch,isAdvanceAlert} from "./groupedAlerts.ts";
+import {makeReminder} from "./model.ts";
+const a=makeReminder("a","personal","First",1000,0)!;
+const b=makeReminder("b","personal","Second",2000,0)!;
+test("groups alerts in chronological order and deduplicates identity",()=>assert.deepEqual(orderedAlerts([b,a],[a]).map(t=>t.id),["a","b"]));
+test("new alert with outstanding alert rings group",()=>assert.deepEqual(alarmBatch([a,b],new Set(["b"])).map(t=>t.id),["a","b"]));
+test("no fresh active occurrence produces no sound",()=>assert.deepEqual(alarmBatch([a,b],new Set(["deleted"])),[]));
+test("single active alert preserves its override",()=>assert.deepEqual(alarmBatch([a],new Set(["a"])),[a]));
+test("advance acknowledgment is limited to before deadline",()=>{const early={...b,alertAt:1000};assert.equal(isAdvanceAlert(early,1500),true);assert.equal(isAdvanceAlert(early,2000),false);});

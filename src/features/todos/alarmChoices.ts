@@ -16,8 +16,12 @@ export function normalizeAlarmPrefs(raw: unknown): ReminderAlarmPrefs {
 export function chooseReminderSound(overrides: readonly unknown[], prefs: ReminderAlarmPrefs, fallback: ReminderSound): ReminderSound {
   if (overrides.length > 1) {
     if (overrides.every(value=>{const choice=normalizeSound(value); return (choice!=="default"?choice:prefs.single==="default"?fallback:prefs.single)==="silent";})) return "silent";
+    if (prefs.multiple === "silent") return "silent";
     const single = prefs.single === "default" ? fallback : prefs.single;
-    return prefs.multiple === single && single !== "silent" ? (single === "digital" ? "bell" : "digital") : prefs.multiple;
+    const individual = new Set([single, ...overrides.map(value=>{const choice=normalizeSound(value);return choice==="default"?single:choice;})]);
+    if (!individual.has(prefs.multiple)) return prefs.multiple;
+    // Prefer a sound distinct from the default and every active individual override.
+    return (["digital","bell",...BUILTIN_ALARMS,...ONLINE_ALARMS] as const).find(s=>!individual.has(s)) ?? (single === "digital" ? "bell" : "digital");
   }
   const choice = normalizeSound(overrides[0]);
   return choice !== "default" ? choice : prefs.single === "default" ? fallback : prefs.single;

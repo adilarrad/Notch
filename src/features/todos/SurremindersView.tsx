@@ -1,3 +1,4 @@
+import { GroupedAlertsView, groupedAlertsOpen } from "./GroupedAlertsView";
 import { AlarmSoundField, ReminderAlarmSettings } from "./ReminderAlarmSettings";
 import { type SoundChoice } from "./alarmChoices";
 import { useEffect, useState } from "react";
@@ -23,6 +24,10 @@ function initial(task?: Task): Draft {
   return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10,alarmSound:task?.reminder?.alarmSound??"default"};
 }
 export function SurremindersView() {
+  const open=groupedAlertsOpen.use();
+  return <div className="h-full min-h-0"><div className={open?"hidden":"h-full min-h-0"}><SurremindersViewContent /></div>{open&&<GroupedAlertsView />}</div>;
+}
+function SurremindersViewContent() {
   const {tasks,history=[]} = todos.use();
   const [calendarPicker,setCalendarPicker] = useState(false);
   const [category,setCategory] = useState("all");
