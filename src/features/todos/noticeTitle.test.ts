@@ -1,0 +1,11 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { reminderTitle } from "./noticeTitle.ts";
+import type { Task } from "./model.ts";
+import { subtaskAlerts } from "./subtaskAlerts.ts";
+const parent:Task={id:"p",projectId:"work",text:"Report",done:false,starred:false,color:null,due:1000,alertAt:1000,createdAt:0,doneAt:null,advanced:{priority:"normal",description:"",repeat:"none",subtasks:[{id:"s",text:"Review",done:false,schedule:{due:1000,alertAt:1000,snoozeMinutes:10}}]}};
+const state={projects:[{id:"work",name:"Work"}],tasks:[parent]};
+test("parent hierarchy",()=>assert.equal(reminderTitle(parent,state),"Work · Report"));
+test("child hierarchy",()=>assert.equal(reminderTitle(subtaskAlerts([parent])[0],state),"Work · Report · Review"));
+test("missing project omitted",()=>assert.equal(reminderTitle(parent,{...state,projects:[]}),"Report"));
+test("standalone title only",()=>assert.equal(reminderTitle({...parent,reminder:{kind:"standalone",category:"",snoozeMinutes:10}},state),"Report"));
