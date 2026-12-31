@@ -1,0 +1,12 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {editSubtask,type SubtaskDraft} from "./subtaskEditor.ts";
+import {minuteDateTime} from "./dateTime24.ts";
+const due=new Date(2027,0,1,14,30,15).getTime();
+const base={id:"s",text:"Review",done:false};
+const draft:SubtaskDraft={text:"Review",progress:"in-progress",scheduled:true,date:minuteDateTime(due),unit:"secondly",interval:30,sound:"kenney-bong",snooze:5};
+test("creates nested schedule and status",()=>{const s=editSubtask(base,draft)!;assert.equal(s.inProgress,true);assert.equal(s.schedule?.recurrence?.interval,30);assert.equal(s.schedule?.alarmSound,"kenney-bong");});
+test("preserves precise due, anchor and snooze on text edit",()=>{const s={...base,schedule:{due,alertAt:due+60000,snoozeMinutes:5,recurrence:{unit:"secondly" as const,interval:30,anchor:due-30000},repeatPaused:true as const}};const updated=editSubtask(s,draft)!;assert.equal(updated.schedule?.due,due);assert.equal(updated.schedule?.alertAt,due+60000);assert.equal(updated.schedule?.recurrence?.anchor,due-30000);assert.equal(updated.schedule?.repeatPaused,true);});
+test("rejects invalid input",()=>{assert.equal(editSubtask(base,{...draft,date:"bad"}),null);assert.equal(editSubtask(base,{...draft,interval:0}),null);assert.equal(editSubtask(base,{...draft,snooze:0}),null);});
+test("completion silences schedule and reopening rearms it",()=>{const s=editSubtask(base,{...draft,progress:"completed"})!;assert.equal(s.schedule?.alertAt,null);assert.equal(editSubtask(s,draft)?.schedule?.alertAt,s.schedule?.due);});
+test("disabling scheduling retains ordinary checklist",()=>{assert.deepEqual(editSubtask(base,{...draft,scheduled:false,progress:"pending"}),base);});
