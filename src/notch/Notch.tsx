@@ -76,7 +76,7 @@ import { scanScreens } from "../features/find/store";
 import { holdOpen, notchOpen, pinned, togglePin, useNotchState, visited, type NotchStatus } from "./useNotchState";
 import { lang, t, type Language } from "../i18n";
 import { timer, useSecondTick } from "../features/timer/store";
-import { dueTasks } from "../features/todos/store";
+import { dueTasks, dueSubtasks } from "../features/todos/store";
 import { asks, popping } from "../features/notices/store";
 import { powerRefused, powerTimer, powerWarning, refusalTold } from "../features/overview/store";
 import { POWER_TIMER_WARN_SHOW_MS } from "../features/overview/powerTimer";
@@ -134,7 +134,9 @@ export function Notch() {
   // or an app's notice popping up, for its few seconds (issue #31). Do Not Disturb, quiet hours or presenting send that one to the history instead.
   // Each store hook runs on every render: chained with || a finished timer skipped the other two and broke the hook order.
   const timerFinished = timer.use().finished;
-  const tasksDue = dueTasks.use().length > 0;
+  const parentDue = dueTasks.use();
+  const childDue = dueSubtasks.use();
+  const tasksDue = parentDue.length + childDue.length > 0;
   const recordingOn = recording.use().phase !== "idle";
   // A crest-notify ask: a coding agent waits on the answer.
   const asking = asks.use().length > 0;
