@@ -18,7 +18,7 @@ import { ringing, timer, timerActions, useSecondTick } from "../../features/time
 import { usage } from "../../features/usage/store";
 import { statusAlert } from "../../features/status/store";
 import { windowLabel } from "../../features/usage/windowLabel";
-import { dueTasks } from "../../features/todos/store";
+import { dueTasks, dueSubtasks, todos } from "../../features/todos/store";
 import { reminderNotice } from "../../features/todos/ReminderNotice";
 import { waterDue } from "../../features/water/store";
 import { waterNotice } from "../../features/water/WaterNotice";
@@ -146,7 +146,10 @@ export function NoticeLayer({ max, compactWidth, scale, onSize, urgentOnly, brea
   const status = statusAlert.use();
   const pop = popping.use();
   const ask = asks.use()[0];
-  const due = dueTasks.use();
+  const parentDue = dueTasks.use();
+  const childDue = dueSubtasks.use();
+  const todoState = todos.use();
+  const due = [...parentDue, ...childDue].sort((a,b)=>(a.alertAt ?? Infinity)-(b.alertAt ?? Infinity));
   const drink = waterDue.use();
   const brk = breakShown.use();
   const meeting = calendarDue.use();
@@ -353,7 +356,14 @@ export function NoticeLayer({ max, compactWidth, scale, onSize, urgentOnly, brea
     );
   } else if (kind === "refused" && refusal) ({ width, height, key, body } = powerRefusedNotice(refusal, max));
   else if (kind === "calendar" && meeting) ({ width, height, key, body } = calendarNotice(meeting, max));
-  else if (kind === "reminder") ({ width, height, key, body } = reminderNotice(due, max));
+  else if (kind === "reminder") {
+    ({ width, height, key, body } = reminderNotice(due, compactWidth ?? max, todoState));
+    if (compactWidth !== undefined) {
+      width = compactWidth;
+      height = ROW_H;
+      body = <CompactNoticeWidth.Provider value={compactWidth}>{body}</CompactNoticeWidth.Provider>;
+    }
+  }
   else if (kind === "breaks" && brk) ({ width, height, key, body } = breaksNotice(brk, max));
   else if (kind === "water") ({ width, height, key, body } = waterNotice(productivity.water.goalMl, max));
   else if (kind === "whatsnew" && news) ({ width, height, key, body } = whatsNewNotice(news, max));
@@ -364,7 +374,7 @@ export function NoticeLayer({ max, compactWidth, scale, onSize, urgentOnly, brea
   const k = exact ? 1 / scale : 1;
   const dpi = (window.devicePixelRatio || 1) * (exact ? 1 : scale);
   // An even number of device pixels, as the row, so the centred notice starts on a whole one.
-  const widthLimit = kind === "download" || kind === "track" ? (compactWidth ?? max) : max;
+  const widthLimit = kind === "download" || kind === "track" || kind === "reminder" ? (compactWidth ?? max) : max;
   width = Math.min(widthLimit, (Math.ceil((width * dpi) / 2 - 1e-9) * 2) / dpi);
   useLayoutEffect(() => onSize(kind ? { width, height, exact } : null), [kind, width, height, exact, onSize]);
   // With the notch off and its alerts wanted (#137), a notice brings it out while it shows (src/notch/revealer.ts).
