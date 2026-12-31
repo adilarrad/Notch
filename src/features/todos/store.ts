@@ -1,3 +1,4 @@
+import { reorderItems } from "./manualOrder";
 import { alarmBatch } from "./groupedAlerts";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { createStore } from "../../lib/store";
@@ -34,6 +35,15 @@ function completeInState(s: TodoState, id: string, now: number): TodoState {
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
 export const todoActions = {
+  reorderTasks: (source: string, target: string, visible: readonly string[]) => todos.set(s => {
+    const tasks = reorderItems(s.tasks, source, target, visible);
+    return tasks === s.tasks ? s : { ...s, tasks };
+  }),
+  reorderSubtasks: (parentId: string, source: string, target: string) => patchTask(parentId, t => {
+    if (!t.advanced) return {};
+    const subtasks = reorderItems(t.advanced.subtasks, source, target);
+    return subtasks === t.advanced.subtasks ? {} : { advanced: { ...t.advanced, subtasks } };
+  }),
   actOnSubtask: (parentId: string, subtaskId: string, action: SubtaskAction) => patchTask(parentId, t => {
     if (t.done || !t.advanced) return {};
     return { advanced: { ...t.advanced, subtasks: t.advanced.subtasks.map(sub => sub.id === subtaskId ? applySubtaskAction(sub, action, Date.now()) : sub) } };

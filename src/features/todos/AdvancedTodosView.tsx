@@ -1,3 +1,5 @@
+import { OrderGrip, orderDrop } from "./OrderGrip";
+import { reorderItems } from "./manualOrder";
 import { GroupedAlertsView, groupedAlertsOpen } from "./GroupedAlertsView";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { SubtaskEditor } from "./SubtaskEditorPanel";
@@ -55,7 +57,7 @@ function AdvancedTodosViewContent() {
   const currentProject = projects.some((p) => p.id === project) ? project : active;
   const scoped = tasks.filter((t) => project === "*" || t.projectId === currentProject);
   const completed = scoped.filter((t) => t.done).length;
-  const filtered = sortTasks(scoped.filter((t) => {
+  const matching = scoped.filter((t) => {
     const a = advanced(t.advanced);
     const repeating = !!repeatLabel(t);
     return (priority === "all" || a.priority === priority) &&
@@ -63,7 +65,8 @@ function AdvancedTodosViewContent() {
       (repeatFilter === "all" || (repeatFilter === "repeating" ? repeating : !repeating)) &&
       (starFilter === "all" || t.starred) &&
       `${t.text}\n${a.description}\n${a.subtasks.map((s) => s.text).join("\n")}`.toLowerCase().includes(query.trim().toLowerCase());
-  }));
+  });
+  const filtered = order === "manual" ? matching : sortTasks(matching);
   if (order === "title") filtered.sort((a, b) => a.text.localeCompare(b.text));
   if (order === "newest") filtered.sort((a, b) => b.createdAt - a.createdAt);
   if (order === "due") filtered.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || 0);
@@ -72,7 +75,7 @@ function AdvancedTodosViewContent() {
     { id: "priority", label: "Priority", value: priority, set: setPriority, options: [["all", "All"], ...PRIORITIES.map(p => [p, p[0].toUpperCase() + p.slice(1)])] },
     { id: "repeat", label: "Repeat", value: repeatFilter, set: setRepeatFilter, options: [["all", "All"], ["repeating", "Repeating"], ["non-repeating", "Non-repeating"]] },
     { id: "starred", label: "Starred", value: starFilter, set: setStarFilter, options: [["all", "All"], ["starred", "Starred only"]] },
-    { id: "sort", label: "Sort", value: order, set: setOrder, options: [["default", "Default order"], ["title", "Name"], ["newest", "Newest"], ["due", "Deadline"]] },
+    { id: "sort", label: "Sort", value: order, set: setOrder, options: [["default", "Default order"], ["manual", "Manual order"], ["title", "Name"], ["newest", "Newest"], ["due", "Deadline"]] },
   ];
   const group = filterGroups.find(g => g.id === filterType) ?? filterGroups[0];
   const activeFilters = filterGroups.filter(g => g.value !== g.options[0][0]);
@@ -80,6 +83,10 @@ function AdvancedTodosViewContent() {
   // Keep an open editor mounted even if a filter or search would otherwise hide it.
   const visible = task && !filtered.some(t => t.id === task.id) ? [task, ...filtered] : filtered;
   const editingId = task?.id ?? null;
+  const canReorder = order === "manual" && editingId === null;
+  const moveTask = (source: string, target: string) => {
+    if (canReorder) todoActions.reorderTasks(source, target, filtered.map(t => t.id));
+  };
   return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -113,12 +120,13 @@ function AdvancedTodosViewContent() {
     </form>
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
       {visible.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
-      {visible.map((t) => {
+      {visible.map((t, index) => {
         const a = advanced(t.advanced);
         const isEditing = editingId === t.id;
         const isExpanded = expanded.has(t.id);
         const finished = a.subtasks.filter(s => s.done).length;
-        return <div key={t.id} className="min-w-0"><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1">
+        return <div key={t.id} className="min-w-0"><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1" {...orderDrop("tasks",t.id,canReorder,moveTask)}>
+        <OrderGrip scope="tasks" id={t.id} name={t.text} enabled={canReorder} previous={visible[index-1]?.id} next={visible[index+1]?.id} move={moveTask}/>
         <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
         <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing) toggleExpanded(t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
           {a.subtasks.length > 0 && <div className="mt-1 flex items-center gap-2"><div role="progressbar" aria-label={`Subtask progress: ${t.text}`} aria-valuemin={0} aria-valuemax={a.subtasks.length} aria-valuenow={finished} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-3"><div className="h-full rounded-full bg-current text-label" style={{width:`${finished / a.subtasks.length * 100}%`}}/></div><span className={`${label} tabular-nums`}>{Math.round(finished / a.subtasks.length * 100)}%</span></div>}
@@ -138,11 +146,14 @@ function AdvancedTodosViewContent() {
 function ExpandedSubtasks({task, subtasks, editingAnother, openEditor}: {task: Task; subtasks: Subtask[]; editingAnother: boolean; openEditor: (id: string | null) => void}) {
   const due = dueSubtasks.use();
   const act = (id: string, action: SubtaskAction) => todoActions.actOnSubtask(task.id, id, action);
+  const scope = `subtasks:${task.id}`;
+  const move = (source:string,target:string) => { if (!editingAnother) todoActions.reorderSubtasks(task.id,source,target); };
   return <div className="mb-1 ms-8 grid gap-1 rounded-[8px] bg-fill-1 p-2">
     <div className="flex items-center justify-between gap-2"><span className={label}>Subtasks ({subtasks.filter(s=>s.done).length}/{subtasks.length})</span><Button disabled={editingAnother} onClick={()=>openEditor(null)}>Manage subtasks</Button></div>
     {!subtasks.length && <span className={label}>No subtasks yet. Use Manage subtasks to add one.</span>}
     {task.done && subtasks.length > 0 && <span className={label}>Reopen the parent to use immediate subtask actions.</span>}
-    {subtasks.map(s => <div key={s.id} className="flex flex-wrap items-center gap-1 rounded-[8px] bg-fill-2 p-1">
+    {subtasks.map((s,index) => <div key={s.id} className="flex flex-wrap items-center gap-1 rounded-[8px] bg-fill-2 p-1" {...orderDrop(scope,s.id,!editingAnother,move)}>
+      <OrderGrip scope={scope} id={s.id} name={s.text} enabled={!editingAnother} previous={subtasks[index-1]?.id} next={subtasks[index+1]?.id} move={move}/>
       <button type="button" className={`${taskIcon} ${s.done ? "text-green" : ""}`} title={s.done ? "Reopen" : s.schedule?.recurrence ? "Done (next occurrence)" : "Done"} aria-label={s.done ? `Reopen ${s.text}` : `Done: ${s.text}`} disabled={task.done} onClick={()=>act(s.id,s.done?"reopen":"complete")}><Check size={14} weight="bold"/></button>
       <div className="min-w-0 flex-1"><div className={`break-words text-footnote ${s.done ? "line-through text-label-2" : "text-label"}`}>{s.text}</div><div className={label}>{s.done?"Completed":s.inProgress?"In progress":"Pending"}{s.schedule ? ` · ${formatDateTime24(s.schedule.due)}${s.schedule.repeatPaused?" · Paused":""}` : ""}</div></div>
       {!s.done && s.schedule?.recurrence && <Button disabled={task.done} onClick={()=>act(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume":"Pause"}</Button>}
@@ -164,6 +175,8 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const actSub = (id: string, action: SubtaskAction) => setA(v => ({ ...v, subtasks: v.subtasks.map(s => s.id === id ? applySubtaskAction(s, action, Date.now()) : s) }));
   const [editingSub,setEditingSub]=useState<string|null>(initialSubtask);
   const [confirm, setConfirm] = useState(false);
+  const draftScope = `draft:${task.id}`;
+  const moveDraft = (source:string,target:string) => { if (editingSub===null && !changed) setA(v=>({...v,subtasks:reorderItems(v.subtasks,source,target)})); };
   const due = date ? parseDateTime24(date, task.due) : null;
   const valid = !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="mb-2 ms-8 flex min-w-0 flex-col gap-2 rounded-[8px] bg-fill-1 p-2">
@@ -181,8 +194,8 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
       </div>
       <AlarmSoundField value={alarmSound} onChange={setAlarmSound}/>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
-      {a.subtasks.map(s => <div key={s.id} className="grid gap-1">
-        <div className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} disabled={editingSub!==null || !!s.schedule} onChange={e=>setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?{...x,done:e.target.checked,inProgress:undefined}:x)}))}/><div className="min-w-0 flex-1"><div className="break-words text-footnote">{s.text}</div>{s.schedule&&<div className={label}>{subtaskProgress(s).replace("in-progress","In progress")} · {formatDateTime24(s.schedule.due)}{s.schedule.recurrence?` · Every ${s.schedule.recurrence.interval} ${{secondly:"sec",minutely:"min",hourly:"hr",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[s.schedule.recurrence.unit]}`:""}</div>}</div><Button disabled={editingSub!==null} onClick={()=>setEditingSub(s.id)}>Edit</Button><Button disabled={editingSub!==null} onClick={()=>setA(v=>({...v,subtasks:v.subtasks.filter(x=>x.id!==s.id)}))}>{translate("Entfernen")}</Button></div>
+      {a.subtasks.map((s,index) => <div key={s.id} className="grid gap-1" {...orderDrop(draftScope,s.id,editingSub===null&&!changed,moveDraft)}>
+        <div className="flex items-center gap-2"><OrderGrip scope={draftScope} id={s.id} name={s.text} enabled={editingSub===null&&!changed} previous={a.subtasks[index-1]?.id} next={a.subtasks[index+1]?.id} move={moveDraft}/><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} disabled={editingSub!==null || !!s.schedule} onChange={e=>setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?{...x,done:e.target.checked,inProgress:undefined}:x)}))}/><div className="min-w-0 flex-1"><div className="break-words text-footnote">{s.text}</div>{s.schedule&&<div className={label}>{subtaskProgress(s).replace("in-progress","In progress")} · {formatDateTime24(s.schedule.due)}{s.schedule.recurrence?` · Every ${s.schedule.recurrence.interval} ${{secondly:"sec",minutely:"min",hourly:"hr",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[s.schedule.recurrence.unit]}`:""}</div>}</div><Button disabled={editingSub!==null} onClick={()=>setEditingSub(s.id)}>Edit</Button><Button disabled={editingSub!==null} onClick={()=>setA(v=>({...v,subtasks:v.subtasks.filter(x=>x.id!==s.id)}))}>{translate("Entfernen")}</Button></div>
         {s.schedule && editingSub===null && <div className="flex flex-wrap gap-1">
           <Button onClick={()=>actSub(s.id,s.done?"reopen":"complete")}>{s.done?"Reopen":"Done"}</Button>
           {!s.done && s.schedule.recurrence && <Button onClick={()=>actSub(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}
