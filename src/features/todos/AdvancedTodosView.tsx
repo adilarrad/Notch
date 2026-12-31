@@ -1,17 +1,17 @@
 import { GroupedAlertsView, groupedAlertsOpen } from "./GroupedAlertsView";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
-import { SubtaskEditor } from "./SubtaskEditor";
+import { SubtaskEditor } from "./SubtaskEditorPanel";
 import { subtaskProgress } from "./subtaskEditor";
 import { DateTime24Input } from "./DateTime24Input";
 import { formatDateTime24, minuteDateTime, parseDateTime24 } from "./dateTime24";
 import { AlarmSoundField } from "./ReminderAlarmSettings";
 import { type SoundChoice } from "./alarmChoices";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
 import { todoActions, todos } from "./store";
 import { sortTasks, type Task } from "./model";
-import { advanced, PRIORITIES, type Priority } from "./advanced";
+import { advanced, PRIORITIES, type Priority, type Subtask } from "./advanced";
 import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
 import { taskRepeat, repeatLabel, taskProgress, type TaskProgress } from "./taskEditor";
 
@@ -33,11 +33,9 @@ function AdvancedTodosViewContent() {
   const [order, setOrder] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [now, setNow] = useState(Date.now);
   const [manageProjects, setManageProjects] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectConfirm, setProjectConfirm] = useState<"delete" | "clear" | null>(null);
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
   const task = tasks.find((t) => t.id === selected);
   const currentProject = projects.some((p) => p.id === project) ? project : active;
   const scoped = tasks.filter((t) => project === "*" || t.projectId === currentProject);
@@ -142,7 +140,7 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
           {!s.done && s.schedule.recurrence && <Button onClick={()=>actSub(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}
           {!s.done && !s.schedule.repeatPaused && s.schedule.alertAt!==null && s.schedule.alertAt<=Date.now() && <Button onClick={()=>actSub(s.id,"snooze")}>Snooze {s.schedule.snoozeMinutes}m</Button>}
         </div>}
-        {editingSub===s.id&&<SubtaskEditor subtask={s} onCancel={()=>setEditingSub(null)} onSave={updated=>{setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?updated:x)}));setEditingSub(null);}}/>}
+        {editingSub===s.id&&<SubtaskEditor subtask={s} onCancel={()=>setEditingSub(null)} onSave={(updated: Subtask)=>{setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?updated:x)}));setEditingSub(null);}}/>}
       </div>)}
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">{translate("Hinzufügen")}</button></form>
       {rule.unit !== "none" && <p className={label}>Alarms repeat automatically at the scheduled interval. Completing an occurrence advances the task deadline and resets ordinary checklist items. Scheduled subtasks keep their own schedules. Subtask actions here take effect when you save the parent. Pause the alarm from the task list.</p>}
