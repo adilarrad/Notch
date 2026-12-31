@@ -1,7 +1,8 @@
 import { type SoundChoice } from "./alarmChoices.ts";
 import { advanced, localDateTime, type Advanced } from "./advanced.ts";
 import { firstAlert, normalizeReminder } from "./reminder.ts";
-import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence.ts";
+import { type RecurrenceUnit } from "./recurrence.ts";
+import { buildRecurrence, type EndDraft } from "./recurrenceEnd.ts";
 import type { Task } from "./model.ts";
 
 export type TaskProgress = "pending" | "in-progress" | "completed";
@@ -26,13 +27,13 @@ export function repeatLabel(task: Task): string {
   const noun = {secondly:"second",minutely:"minute",hourly:"hour",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[unit];
   return interval === 1 ? `Every ${noun}` : `Every ${interval} ${noun}s`;
 }
-export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress; alarmSound?: SoundChoice }
+export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress; alarmSound?: SoundChoice; end?: EndDraft }
 /** Prepare one atomic edit; the store handles completion/history using its existing path. */
 export function prepareTaskEdit(task: Task, edit: TaskEdit, now: number): Task | null {
   const {text,details,due,unit,interval,progress} = edit;
   if (!text.trim() || (due !== null && !Number.isFinite(new Date(due).getTime()))) return null;
   const previous = task.reminder?.recurrence;
-  const recurrence = unit === "none" || due === null ? undefined : normalizeRecurrence({unit,interval,anchor:previous && previous.unit===unit && previous.interval===interval && due===task.due ? previous.anchor : due});
+  const recurrence = unit === "none" || due === null ? undefined : buildRecurrence(unit,interval,previous && previous.unit===unit && previous.interval===interval && due===task.due ? previous.anchor : due,due,edit.end,previous);
   if (unit !== "none" && !recurrence) return null;
   const reminder = task.reminder || recurrence || (edit.alarmSound && edit.alarmSound !== "default") ? normalizeReminder({...task.reminder,...(edit.alarmSound !== undefined ? {alarmSound:edit.alarmSound} : {}),kind:task.reminder?.kind ?? "task",recurrence}) : undefined;
   const reopened = task.done && progress !== "completed";

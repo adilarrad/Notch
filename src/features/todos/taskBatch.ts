@@ -9,7 +9,7 @@ export function visibleSelection(visible: readonly Task[], selected: ReadonlySet
 /** A separate task, with fresh checklist identities, not a second imported calendar event. */
 export function duplicateTask(task: Task, now: number, newId: () => string): Task {
   const reminder = normalizeReminder(task.reminder);
-  if (reminder) delete reminder.calendarOrigin;
+  if (reminder) {delete reminder.calendarOrigin; if(reminder.recurrence?.count!==undefined && task.due!==null) reminder.recurrence={...reminder.recurrence,anchor:task.due};}
   const copy: Task = { ...task, id: newId(), text: `${task.text} (copy)`, createdAt: now, done: false, doneAt: null,
     alertAt: firstAlert(task.due, reminder, now) };
   delete copy.inProgress;
@@ -19,7 +19,7 @@ export function duplicateTask(task: Task, now: number, newId: () => string): Tas
     copy.advanced = { ...a, subtasks: a.subtasks.map(s => {
       const next = { ...s, id: newId(), done: false };
       delete next.inProgress;
-      if (s.schedule) next.schedule = { ...s.schedule, alertAt: s.schedule.due };
+      if (s.schedule) next.schedule = { ...s.schedule, alertAt: s.schedule.due, ...(s.schedule.recurrence?.count!==undefined?{recurrence:{...s.schedule.recurrence,anchor:s.schedule.due}}:{}) };
       return next;
     }) };
   }

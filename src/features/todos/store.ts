@@ -1,3 +1,4 @@
+import { skipOccurrence } from "./skipOccurrence";
 import { shelveTasks, restoreShelved, purgeTrash, rememberUndo, undoTaskAction } from "./taskLifecycle";
 import { duplicateTask, moveTasks, type BatchAction } from "./taskBatch";
 import { reorderItems } from "./manualOrder";
@@ -37,6 +38,7 @@ function completeInState(s: TodoState, id: string, now: number): TodoState {
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
 export const todoActions = {
+  skipOccurrence: (id:string) => todos.set(s=>{const task=s.tasks.find(t=>t.id===id);if(!task)return s;const next=skipOccurrence(task,Date.now());return next===task?s:{...s,tasks:s.tasks.map(t=>t.id===id?next:t)};}),
   archive: (ids: readonly string[]) => todos.set(s=>rememberUndo(s,shelveTasks(s,ids,"archive",Date.now()),ids,"archive")),
   restore: (id: string) => todos.set(s=>restoreShelved(s,id)),
   purgeTrash: (id?: string) => todos.set(s=>purgeTrash(s,id)),

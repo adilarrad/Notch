@@ -1,3 +1,5 @@
+import { RecurrenceEndField } from "./RecurrenceEndField";
+import { endDraft } from "./recurrenceEnd";
 import { useState } from "react";
 import { Button } from "../../ui/controls";
 import type { Subtask } from "./advanced";
@@ -9,7 +11,7 @@ import { editSubtask, subtaskProgress, type SubtaskDraft, type SubtaskProgress }
 const field="min-w-0 rounded-[8px] bg-fill-2 px-2 py-1 text-footnote text-label";
 const names={secondly:"Seconds",minutely:"Minutes",hourly:"Hours",daily:"Days",weekly:"Weeks",monthly:"Months",yearly:"Years"} as const;
 export function SubtaskEditor({subtask,onSave,onCancel}:{subtask:Subtask;onSave:(s:Subtask)=>void;onCancel:()=>void}) {
-  const [d,setD]=useState<SubtaskDraft>(()=>({text:subtask.text,progress:subtaskProgress(subtask),scheduled:!!subtask.schedule,date:minuteDateTime(subtask.schedule?.due??Date.now()+3600000),unit:subtask.schedule?.recurrence?.unit??"none",interval:subtask.schedule?.recurrence?.interval??1,sound:subtask.schedule?.alarmSound??"default",snooze:subtask.schedule?.snoozeMinutes??10}));
+  const [d,setD]=useState<SubtaskDraft>(()=>({text:subtask.text,progress:subtaskProgress(subtask),scheduled:!!subtask.schedule,date:minuteDateTime(subtask.schedule?.due??Date.now()+3600000),unit:subtask.schedule?.recurrence?.unit??"none",interval:subtask.schedule?.recurrence?.interval??1,sound:subtask.schedule?.alarmSound??"default",snooze:subtask.schedule?.snoozeMinutes??10,end:endDraft(subtask.schedule?.recurrence)}));
   const update=(p:Partial<SubtaskDraft>)=>setD(v=>({...v,...p}));
   const result=editSubtask(subtask,d);
   return <div className="grid gap-2 rounded-[8px] bg-fill-1 p-2 text-label">
@@ -20,6 +22,7 @@ export function SubtaskEditor({subtask,onSave,onCancel}:{subtask:Subtask;onSave:
     {d.scheduled&&<>
       <div>Deadline (24h)<DateTime24Input className={field} value={d.date} onChange={date=>update({date})}/></div>
       <div className="flex flex-wrap items-end gap-2"><label className="grid gap-1">Repeat<select className={field} value={d.unit} onChange={e=>update({unit:e.target.value as RecurrenceUnit|"none"})}><option value="none">Never</option>{RECURRENCE_UNITS.map(u=><option key={u} value={u}>{names[u]}</option>)}</select></label>{d.unit!=="none"&&<label className="grid gap-1">Every<input className={`${field} w-20`} type="number" min={1} max={365} value={Number.isNaN(d.interval)?"":d.interval} onChange={e=>update({interval:e.target.valueAsNumber})}/></label>}</div>
+      {d.unit!=="none"&&<RecurrenceEndField field={field} value={d.end??endDraft()} onChange={end=>update({end})}/>}
       <AlarmSoundField value={d.sound} onChange={sound=>update({sound})}/>
       <label className="flex items-center gap-2">Snooze (minutes)<input className={`${field} w-20`} type="number" min={1} max={1440} value={Number.isNaN(d.snooze)?"":d.snooze} onChange={e=>update({snooze:e.target.valueAsNumber})}/></label>
     </>}

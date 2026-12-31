@@ -2,11 +2,17 @@ import type { Subtask } from "./advanced.ts";
 import { nextReminderOccurrence } from "./recurrence.ts";
 import { reminderSnooze } from "./reminder.ts";
 
-export type SubtaskAction = "complete" | "reopen" | "snooze" | "pause" | "resume";
+export type SubtaskAction = "complete" | "skip" | "reopen" | "snooze" | "pause" | "resume";
 /** Shared by the editor and notification controls; never changes a parent task. */
 export function applySubtaskAction(sub: Subtask, action: SubtaskAction, now: number): Subtask {
   if (!Number.isFinite(now)) return sub;
   const schedule = sub.schedule;
+  if (action === "skip") {
+    if(sub.done || !schedule?.recurrence) return sub;
+    const due=nextReminderOccurrence(schedule.recurrence,schedule.due,now);
+    if(due===null){const {schedule:_,...base}=sub;return base;}
+    return {...sub,schedule:{...schedule,due,alertAt:due}};
+  }
   if (action === "complete") {
     if (sub.done) return sub;
     const next = schedule?.recurrence ? nextReminderOccurrence(schedule.recurrence, schedule.due, now) : null;

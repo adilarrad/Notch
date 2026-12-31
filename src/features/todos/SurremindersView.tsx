@@ -1,3 +1,5 @@
+import { RecurrenceEndField } from "./RecurrenceEndField";
+import { buildRecurrence, endDraft, type EndDraft } from "./recurrenceEnd";
 import { GroupedAlertsView, groupedAlertsOpen } from "./GroupedAlertsView";
 import { AlarmSoundField, ReminderAlarmSettings } from "./ReminderAlarmSettings";
 import { type SoundChoice } from "./alarmChoices";
@@ -17,11 +19,11 @@ import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
 import { todos, todoActions } from "./store";
 
 type Filter = "upcoming" | "overdue" | "completed" | "history";
-type Draft = { text: string; date: string; category: string; unit: RecurrenceUnit | "none"; interval: number; offsets: string; snooze: number; alarmSound: SoundChoice };
+type Draft = { text: string; date: string; category: string; unit: RecurrenceUnit | "none"; interval: number; offsets: string; snooze: number; alarmSound: SoundChoice; end: EndDraft };
 const field = "min-w-0 rounded bg-fill-2 px-2 py-1 text-label text-footnote";
 const filters: {value: Filter; label: string}[] = [{value:"upcoming",label:"Upcoming"},{value:"overdue",label:"Overdue"},{value:"completed",label:"Completed"},{value:"history",label:"History"}];
 function initial(task?: Task): Draft {
-  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10,alarmSound:task?.reminder?.alarmSound??"default"};
+  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10,alarmSound:task?.reminder?.alarmSound??"default",end:endDraft(task?.reminder?.recurrence)};
 }
 export function SurremindersView() {
   const open=groupedAlertsOpen.use();
@@ -63,7 +65,8 @@ function SurremindersViewContent() {
     const old=tasks.find(t=>t.id===edit);
     if(edit!=="new"&&!old){setError("This reminder no longer exists.");return;}
     const oldRule=old?.reminder?.recurrence;
-    const recurrence=draft.unit==="none"?undefined:{unit:draft.unit,interval:draft.interval,anchor:oldRule&&old?.due===due&&oldRule.unit===draft.unit&&oldRule.interval===draft.interval?oldRule.anchor:due};
+    const recurrence=draft.unit==="none"?undefined:buildRecurrence(draft.unit,draft.interval,oldRule&&old?.due===due&&oldRule.unit===draft.unit&&oldRule.interval===draft.interval?oldRule.anchor:due,due,draft.end,oldRule);
+    if(draft.unit!=="none"&&!recurrence){setError("Enter a valid recurrence end date or occurrence count.");return;}
     const advanceMinutes=draft.offsets.trim()?draft.offsets.split(",").map(x=>Number(x.trim())):[];
     if(advanceMinutes.length>5||advanceMinutes.some(n=>!Number.isInteger(n)||n<1||n>40320)){setError("Enter up to five advance alerts in minutes (1–40320), separated by commas.");return;}
     if(!Number.isInteger(draft.snooze)||draft.snooze<1||draft.snooze>1440){setError("Snooze must be 1–1440 minutes.");return;}
@@ -91,6 +94,7 @@ function SurremindersViewContent() {
         <label>Date and time <DateTime24Input className={field} value={draft.date} onChange={value=>setDraft(d=>({...d,date:value}))}/></label>
         <label>Category <input className={field} value={draft.category} maxLength={80} onChange={e=>setDraft(d=>({...d,category:e.target.value}))}/></label>
         <div className="flex flex-wrap items-center gap-2"><span>Repeat</span><Select value={draft.unit} options={[{value:"none",label:"Never"},...RECURRENCE_UNITS.map(value=>({value,label:({secondly:"Seconds",minutely:"Minutes",hourly:"Hours",daily:"Days",weekly:"Weeks",monthly:"Months",yearly:"Years"} as const)[value]}))]} onChange={unit=>setDraft(d=>({...d,unit}))}/>{draft.unit!=="none"&&<label>Every <input className={field} type="number" min={1} max={365} value={draft.interval} onChange={e=>setDraft(d=>({...d,interval:Number(e.target.value)}))}/></label>}</div>
+        {draft.unit!=="none"&&<RecurrenceEndField field={field} value={draft.end} onChange={end=>setDraft(d=>({...d,end}))}/>}
         <label>Advance alerts (minutes before due)<input className={`${field} w-full`} placeholder="e.g. 60, 15, 5" value={draft.offsets} onChange={e=>setDraft(d=>({...d,offsets:e.target.value}))}/></label>
         <label>Snooze minutes <input className={field} type="number" min={1} max={1440} value={draft.snooze} onChange={e=>setDraft(d=>({...d,snooze:Number(e.target.value)}))}/></label>
         <AlarmSoundField value={draft.alarmSound} onChange={alarmSound=>setDraft(d=>({...d,alarmSound}))}/>
@@ -99,7 +103,7 @@ function SurremindersViewContent() {
       </form>}
       {filter==="history"&&<div className="grid gap-1">{visibleHistory.length===0?<div className="py-4 text-center text-label-2">No completion history</div>:visibleHistory.map(h=><div key={JSON.stringify([h.taskId,h.due,h.completedAt])} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><span className="block break-words font-medium text-label">{h.title}</span><span className="text-label-2">Completed {formatDateTime24(h.completedAt)}{h.category?` · ${h.category}`:""}{h.due!==null?` · Due ${formatDateTime24(h.due)}`:""}</span></div>)}</div>}
       {filter!=="history"&&!visible.length&&<div className="py-4 text-center text-label-2">No {filter} reminders</div>}
-      {visible.map(t=><div key={t.id} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><div className="flex items-center gap-2"><span className="min-w-0 flex-1"><span className="block break-words font-medium text-label">{t.text}</span><span className="text-label-2">{t.due===null?"No date":formatDateTime24(t.due)}{t.reminder?.category?` · ${t.reminder.category}`:""}{t.reminder?.calendarOrigin?" · Google Calendar (local copy)":""}{repeatLabel(t)?` · ${repeatLabel(t)}${t.reminder?.repeatPaused?" (paused)":""}`:""}</span></span>{!t.done&&repeatLabel(t)&&<Button onClick={()=>todoActions.pauseRepeat(t.id,!t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}{!t.done&&<Button onClick={()=>open(t)}>Edit</Button>}{!t.done&&t.alertAt!==null&&t.alertAt<=now&&<Button onClick={()=>todoActions.snooze(t.id)}>Snooze {t.reminder?.snoozeMinutes??10}m</Button>}{!t.done&&<Button onClick={()=>todoActions.done(t.id)}>Done</Button>}<Button onClick={()=>{close();setRemove(v=>v===t.id?null:t.id);}}>Delete</Button></div>{remove===t.id&&<div className="flex flex-wrap items-center gap-2 pt-2"><span>Delete this {t.reminder?.kind==="standalone"?"reminder":"task and its reminder"}?</span><Button onClick={()=>{todoActions.remove(t.id);setRemove(null);}}>Confirm delete</Button><Button onClick={()=>setRemove(null)}>Cancel</Button></div>}</div>)}
+      {visible.map(t=><div key={t.id} className="relative border-b border-fill-2 py-2 text-label" style={{ opacity: 1, visibility: "visible" }}><div className="flex items-center gap-2"><span className="min-w-0 flex-1"><span className="block break-words font-medium text-label">{t.text}</span><span className="text-label-2">{t.due===null?"No date":formatDateTime24(t.due)}{t.reminder?.category?` · ${t.reminder.category}`:""}{t.reminder?.calendarOrigin?" · Google Calendar (local copy)":""}{repeatLabel(t)?` · ${repeatLabel(t)}${t.reminder?.repeatPaused?" (paused)":""}`:""}</span></span>{!t.done&&repeatLabel(t)&&<Button onClick={()=>todoActions.pauseRepeat(t.id,!t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}{!t.done&&repeatLabel(t)&&<Button onClick={()=>todoActions.skipOccurrence(t.id)}>Skip</Button>}{!t.done&&<Button onClick={()=>open(t)}>Edit</Button>}{!t.done&&t.alertAt!==null&&t.alertAt<=now&&<Button onClick={()=>todoActions.snooze(t.id)}>Snooze {t.reminder?.snoozeMinutes??10}m</Button>}{!t.done&&<Button onClick={()=>todoActions.done(t.id)}>Done</Button>}<Button onClick={()=>{close();setRemove(v=>v===t.id?null:t.id);}}>Delete</Button></div>{remove===t.id&&<div className="flex flex-wrap items-center gap-2 pt-2"><span>Delete this {t.reminder?.kind==="standalone"?"reminder":"task and its reminder"}?</span><Button onClick={()=>{todoActions.remove(t.id);setRemove(null);}}>Confirm delete</Button><Button onClick={()=>setRemove(null)}>Cancel</Button></div>}</div>)}
     </div>
   </div>;
 }

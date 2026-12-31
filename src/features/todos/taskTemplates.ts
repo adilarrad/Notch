@@ -41,7 +41,7 @@ export function instantiateTemplate(template: TaskTemplate, projectId: string, s
   }
   if (copy.reminder) {
     delete copy.reminder.repeatPaused;
-    if (copy.reminder.recurrence && copy.due!==null) copy.reminder.recurrence={...copy.reminder.recurrence,anchor:copy.due};
+    if (copy.reminder.recurrence && copy.due!==null) copy.reminder.recurrence={...copy.reminder.recurrence,anchor:copy.due,...(copy.reminder.recurrence.until!==undefined?{until:copy.reminder.recurrence.until+delta}:{})};
   }
   copy.alertAt=firstAlert(copy.due,copy.reminder,now);
   for (const sub of copy.advanced?.subtasks ?? []) {
@@ -50,7 +50,7 @@ export function instantiateTemplate(template: TaskTemplate, projectId: string, s
     if (!validDate(due)) return null;
     sub.schedule={...sub.schedule,due,alertAt:due};
     delete sub.schedule.repeatPaused;
-    if (sub.schedule.recurrence) sub.schedule.recurrence={...sub.schedule.recurrence,anchor:due};
+    if (sub.schedule.recurrence) sub.schedule.recurrence={...sub.schedule.recurrence,anchor:due,...(sub.schedule.recurrence.until!==undefined?{until:sub.schedule.recurrence.until+delta}:{})};
   }
   return copy;
 }

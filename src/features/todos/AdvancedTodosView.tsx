@@ -1,3 +1,5 @@
+import { RecurrenceEndField } from "./RecurrenceEndField";
+import { buildRecurrence, endDraft } from "./recurrenceEnd";
 import { TaskShelfPanel } from "./TaskShelfPanel";
 import { canUndo, type Shelf } from "./taskLifecycle";
 import { TaskTemplatesPanel } from "./TaskTemplatesPanel";
@@ -151,7 +153,7 @@ function AdvancedTodosViewContent() {
     {shelf&&editingId===null&&<TaskShelfPanel key={shelf} shelf={shelf} onClose={()=>setShelf(null)}/>}
     {showTemplates && editingId===null && <TaskTemplatesPanel projectId={currentProject} onClose={()=>setShowTemplates(false)} onCreated={()=>{setShowTemplates(false);setQuery("");resetFilters();}}/>}
     {(bulk || menuTask) && <div className="grid shrink-0 gap-1 rounded-[8px] bg-fill-1 p-2 text-footnote text-label">
-      <div className="flex flex-wrap items-center gap-1"><span className="min-w-0 flex-1 break-words">{bulk ? `${selectedIds.length} selected` : menuTask?.text}</span>{bulk && <Button onClick={() => { setPicked(new Set(filtered.map(t=>t.id))); setPendingBatch(null); }}>Select all shown</Button>}{bulk && <Button onClick={() => { setPicked(new Set()); setPendingBatch(null); }}>Clear</Button>}<Button onClick={closeBatch}>Close</Button></div>
+      <div className="flex flex-wrap items-center gap-1"><span className="min-w-0 flex-1 break-words">{bulk ? `${selectedIds.length} selected` : menuTask?.text}</span>{bulk && <Button onClick={() => { setPicked(new Set(filtered.map(t=>t.id))); setPendingBatch(null); }}>Select all shown</Button>}{bulk && <Button onClick={() => { setPicked(new Set()); setPendingBatch(null); }}>Clear</Button>}{!bulk && menuTask && !menuTask.done && repeatLabel(menuTask) && <Button onClick={()=>{todoActions.skipOccurrence(menuTask.id);closeBatch();}}>Skip occurrence</Button>}<Button onClick={closeBatch}>Close</Button></div>
       <div className="flex flex-wrap items-center gap-1"><Button disabled={!actionIds.length} onClick={()=>requestBatch("done")}>Done</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("duplicate")}>Duplicate</Button><select className={field} aria-label="Destination project" value={destination} onChange={e=>{setDestination(e.target.value);setPendingBatch(null);}}><option value="">Move to project…</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><Button disabled={!actionIds.length || !projects.some(p=>p.id===destination)} onClick={()=>requestBatch("move")}>Move</Button><Button disabled={!actionIds.length} onClick={()=>{todoActions.archive(actionIds);closeBatch();}}>Archive</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("delete")}>Delete</Button></div>
       {pendingBatch && <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Confirm task action"><span className="min-w-0 flex-1">{pendingBatch.action==="delete" ? `Move ${pendingBatch.ids.length} task(s) to Trash and suspend their alarms?` : `Duplicate ${pendingBatch.ids.length} task(s)? Copies keep deadlines and may trigger their own alarms immediately.`}</span><Button disabled={!canConfirm} onClick={()=>{if(!canConfirm)return;todoActions.batch(pendingBatch.ids,pendingBatch.action);closeBatch();}}>Confirm</Button><Button onClick={()=>setPendingBatch(null)}>Cancel</Button></div>}
     </div>}
@@ -196,6 +198,7 @@ function ExpandedSubtasks({task, subtasks, editingAnother, openEditor}: {task: T
       <OrderGrip scope={scope} id={s.id} name={s.text} enabled={!editingAnother} previous={subtasks[index-1]?.id} next={subtasks[index+1]?.id} move={move}/>
       <button type="button" className={`${taskIcon} ${s.done ? "text-green" : ""}`} title={s.done ? "Reopen" : s.schedule?.recurrence ? "Done (next occurrence)" : "Done"} aria-label={s.done ? `Reopen ${s.text}` : `Done: ${s.text}`} disabled={task.done} onClick={()=>act(s.id,s.done?"reopen":"complete")}><Check size={14} weight="bold"/></button>
       <div className="min-w-0 flex-1"><div className={`break-words text-footnote ${s.done ? "line-through text-label-2" : "text-label"}`}>{s.text}</div><div className={label}>{s.done?"Completed":s.inProgress?"In progress":"Pending"}{s.schedule ? ` · ${formatDateTime24(s.schedule.due)}${s.schedule.repeatPaused?" · Paused":""}` : ""}</div></div>
+      {!s.done && s.schedule?.recurrence && <Button disabled={task.done} onClick={()=>act(s.id,"skip")}>Skip</Button>}
       {!s.done && s.schedule?.recurrence && <Button disabled={task.done} onClick={()=>act(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume":"Pause"}</Button>}
       {!s.done && s.schedule && due.some(d=>d.parentId===task.id && d.subtaskId===s.id) && <Button disabled={task.done} onClick={()=>act(s.id,"snooze")}>Snooze {s.schedule.snoozeMinutes}m</Button>}
       <Button disabled={editingAnother} onClick={()=>openEditor(s.id)}>Edit</Button>
@@ -210,6 +213,7 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const [tagDraft,setTagDraft]=useState("");
   const [date, setDate] = useState(() => minuteDateTime(task.due));
   const [rule,setRule] = useState(() => taskRepeat(task));
+  const [end,setEnd]=useState(()=>endDraft(task.reminder?.recurrence));
   const [alarmSound,setAlarmSound]=useState<SoundChoice>(task.reminder?.alarmSound??"default");
   const [progress,setProgress] = useState<TaskProgress>(() => taskProgress(task));
   const [sub, setSub] = useState("");
@@ -219,9 +223,12 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const draftScope = `draft:${task.id}`;
   const moveDraft = (source:string,target:string) => { if (editingSub===null && !changed) setA(v=>({...v,subtasks:reorderItems(v.subtasks,source,target)})); };
   const due = date ? parseDateTime24(date, task.due) : null;
-  const valid = !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
+  const oldRule=task.reminder?.recurrence;
+  const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
+  const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
+  const valid = validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="mb-2 ms-8 flex min-w-0 flex-col gap-2 rounded-[8px] bg-fill-1 p-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound}); back(); }}>{translate("Speichern")}</Button></div></div>
+    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end}); back(); }}>{translate("Speichern")}</Button></div></div>
     {changed && <p role="alert" className={label}>This task changed while you were editing (for example from an alarm). Cancel and reopen to avoid overwriting the latest changes.</p>}
     <div className="min-w-0 space-y-2">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
@@ -234,12 +241,14 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
         {rule.unit!=="none"&&<label className={`flex flex-col gap-1 ${label}`}>Repeat interval<input type="number" min={1} max={365} className={field} value={Number.isNaN(rule.interval)?"":rule.interval} onChange={e=>setRule(r=>({...r,interval:e.target.valueAsNumber}))}/></label>}
         <label className={`flex flex-col gap-1 ${label}`}>Status<select className={field} value={progress} onChange={e=>setProgress(e.target.value as TaskProgress)}><option value="pending">Pending</option><option value="in-progress">In progress</option><option value="completed">Completed</option></select></label>
       </div>
+      {rule.unit!=="none"&&<RecurrenceEndField field={field} value={end} onChange={setEnd}/>}
       <AlarmSoundField value={alarmSound} onChange={setAlarmSound}/>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
       {a.subtasks.map((s,index) => <div key={s.id} className="grid gap-1" {...orderDrop(draftScope,s.id,editingSub===null&&!changed,moveDraft)}>
         <div className="flex items-center gap-2"><OrderGrip scope={draftScope} id={s.id} name={s.text} enabled={editingSub===null&&!changed} previous={a.subtasks[index-1]?.id} next={a.subtasks[index+1]?.id} move={moveDraft}/><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} disabled={editingSub!==null || !!s.schedule} onChange={e=>setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?{...x,done:e.target.checked,inProgress:undefined}:x)}))}/><div className="min-w-0 flex-1"><div className="break-words text-footnote">{s.text}</div>{s.schedule&&<div className={label}>{subtaskProgress(s).replace("in-progress","In progress")} · {formatDateTime24(s.schedule.due)}{s.schedule.recurrence?` · Every ${s.schedule.recurrence.interval} ${{secondly:"sec",minutely:"min",hourly:"hr",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[s.schedule.recurrence.unit]}`:""}</div>}</div><Button disabled={editingSub!==null} onClick={()=>setEditingSub(s.id)}>Edit</Button><Button disabled={editingSub!==null} onClick={()=>setA(v=>({...v,subtasks:v.subtasks.filter(x=>x.id!==s.id)}))}>{translate("Entfernen")}</Button></div>
         {s.schedule && editingSub===null && <div className="flex flex-wrap gap-1">
           <Button onClick={()=>actSub(s.id,s.done?"reopen":"complete")}>{s.done?"Reopen":"Done"}</Button>
+          {!s.done && s.schedule.recurrence && <Button onClick={()=>actSub(s.id,"skip")}>Skip</Button>}
           {!s.done && s.schedule.recurrence && <Button onClick={()=>actSub(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}
           {!s.done && !s.schedule.repeatPaused && s.schedule.alertAt!==null && s.schedule.alertAt<=Date.now() && <Button onClick={()=>actSub(s.id,"snooze")}>Snooze {s.schedule.snoozeMinutes}m</Button>}
         </div>}
