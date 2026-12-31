@@ -1,10 +1,11 @@
+import { normalizeTags } from "./taskTags.ts";
 import { normalizeSubtaskSchedule, type SubtaskSchedule } from "./subtaskSchedule.ts";
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type Priority = typeof PRIORITIES[number];
 export const REPEATS = ["none", "daily", "weekly", "monthly"] as const;
 export type Repeat = typeof REPEATS[number];
 export interface Subtask { id: string; text: string; done: boolean; inProgress?: true; schedule?: SubtaskSchedule }
-export interface Advanced { priority: Priority; description: string; subtasks: Subtask[]; repeat: Repeat }
+export interface Advanced { priority: Priority; description: string; subtasks: Subtask[]; repeat: Repeat; tags?: string[] }
 export function advanced(raw: unknown): Advanced {
   const a = raw && typeof raw === "object" ? raw as Partial<Advanced> : {};
   const subtasks: Subtask[] = [];
@@ -19,7 +20,8 @@ export function advanced(raw: unknown): Advanced {
       ...(schedule ? { schedule } : {}) });
     if (subtasks.length === 50) break;
   }
-  return { priority: PRIORITIES.includes(a.priority as Priority) ? a.priority! : "normal", description: typeof a.description === "string" ? a.description.slice(0, 8000) : "", subtasks, repeat: REPEATS.includes(a.repeat as Repeat) ? a.repeat! : "none" };
+  const tags = normalizeTags(a.tags);
+  return { ...(tags.length ? { tags } : {}), priority: PRIORITIES.includes(a.priority as Priority) ? a.priority! : "normal", description: typeof a.description === "string" ? a.description.slice(0, 8000) : "", subtasks, repeat: REPEATS.includes(a.repeat as Repeat) ? a.repeat! : "none" };
 }
 export function nextOccurrence(due: number | null, repeat: Repeat, now: number): number | null {
   if (due === null || repeat === "none" || !Number.isFinite(due) || !Number.isFinite(now)) return null;

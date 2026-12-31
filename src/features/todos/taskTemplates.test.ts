@@ -1,0 +1,11 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeTags } from "./taskTags.ts";
+import { advanced } from "./advanced.ts";
+import { instantiateTemplate, makeTemplate, normalizeTemplates } from "./taskTemplates.ts";
+import type { Task } from "./model.ts";
+const task:Task={id:"t",projectId:"p",text:"Report",done:true,starred:false,color:null,due:200000,alertAt:null,createdAt:1,doneAt:2,reminder:{kind:"task",category:"",snoozeMinutes:10,recurrence:{unit:"daily",interval:1,anchor:200000},repeatPaused:true},advanced:{priority:"high",description:"notes",repeat:"none",tags:["Work"],subtasks:[{id:"s",text:"Review",done:true,schedule:{due:100000,alertAt:null,snoozeMinutes:5}}]}};
+test("tags normalize case and survive advanced migration",()=>{assert.deepEqual(normalizeTags([" Work ","work"," Finance ",null]),["Work","Finance"]);assert.deepEqual(advanced(task.advanced).tags,["Work"]);assert.equal(normalizeTags(Array.from({length:25},(_,i)=>`tag${i}`)).length,20);});
+test("template restarts schedules with fresh IDs and preserves relative offsets",()=>{const t=makeTemplate(task,"template","Report")!;let n=0;const c=instantiateTemplate(t,"q",400000,300000,()=>`new${++n}`)!;assert.equal(c.id,"new1");assert.equal(c.text,"Report");assert.equal(c.done,false);assert.equal(c.due,500000);assert.equal(c.reminder?.recurrence?.anchor,500000);assert.equal(c.reminder?.repeatPaused,undefined);assert.equal(c.advanced?.subtasks[0].id,"new2");assert.equal(c.advanced?.subtasks[0].schedule?.due,400000);assert.equal(c.advanced?.subtasks[0].done,false);assert.equal(task.due,200000);assert.deepEqual(c.advanced?.tags,["Work"]);});
+test("scheduled templates require future date and survive storage",()=>{const t=makeTemplate(task,"template","Report")!;assert.equal(instantiateTemplate(t,"q",null,300000,()=>"x"),null);assert.equal(instantiateTemplate(t,"q",300000,300000,()=>"x"),null);const restored=normalizeTemplates(JSON.parse(JSON.stringify([t,t,{id:"bad"}])));assert.equal(restored.length,1);assert.equal(restored[0].task.advanced?.subtasks[0].schedule?.due,100000);});
+test("unscheduled template creates no alarm",()=>{const t=makeTemplate({...task,due:null,reminder:undefined,advanced:undefined},"x","X")!;const c=instantiateTemplate(t,"q",null,5000,()=>"fresh")!;assert.equal(c.due,null);assert.equal(c.alertAt,null);});

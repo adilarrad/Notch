@@ -1,3 +1,5 @@
+import { TaskTemplatesPanel } from "./TaskTemplatesPanel";
+import { normalizeTags } from "./taskTags";
 import { visibleSelection, type BatchAction } from "./taskBatch";
 import { OrderGrip, orderDrop } from "./OrderGrip";
 import { reorderItems } from "./manualOrder";
@@ -34,6 +36,8 @@ function AdvancedTodosViewContent() {
   const [priority, setPriority] = useState("all");
   const [repeatFilter, setRepeatFilter] = useState("all");
   const [starFilter, setStarFilter] = useState("all");
+  const [tagFilter,setTagFilter]=useState("all");
+  const [showTemplates,setShowTemplates]=useState(false);
   const [filterType, setFilterType] = useState("status");
   const [order, setOrder] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
@@ -63,6 +67,7 @@ function AdvancedTodosViewContent() {
   const currentProject = projects.some((p) => p.id === project) ? project : active;
   const scoped = tasks.filter((t) => project === "*" || t.projectId === currentProject);
   const completed = scoped.filter((t) => t.done).length;
+  const allTags = [...new Map(tasks.flatMap(t=>normalizeTags(t.advanced?.tags)).map(t=>[t.toLowerCase(),t] as const)).values()].sort((a,b)=>a.localeCompare(b));
   const matching = scoped.filter((t) => {
     const a = advanced(t.advanced);
     const repeating = !!repeatLabel(t);
@@ -70,7 +75,8 @@ function AdvancedTodosViewContent() {
       (status === "all" || taskProgress(t) === status) &&
       (repeatFilter === "all" || (repeatFilter === "repeating" ? repeating : !repeating)) &&
       (starFilter === "all" || t.starred) &&
-      `${t.text}\n${a.description}\n${a.subtasks.map((s) => s.text).join("\n")}`.toLowerCase().includes(query.trim().toLowerCase());
+      (tagFilter === "all" || (tagFilter === "untagged" ? !a.tags?.length : a.tags?.some(tag=>`tag:${tag.toLowerCase()}`===tagFilter))) &&
+      `${t.text}\n${a.description}\n${(a.tags??[]).join(" ")}\n${a.subtasks.map((s) => s.text).join("\n")}`.toLowerCase().includes(query.trim().toLowerCase());
   });
   const filtered = order === "manual" ? matching : sortTasks(matching);
   if (order === "title") filtered.sort((a, b) => a.text.localeCompare(b.text));
@@ -81,6 +87,7 @@ function AdvancedTodosViewContent() {
     { id: "priority", label: "Priority", value: priority, set: setPriority, options: [["all", "All"], ...PRIORITIES.map(p => [p, p[0].toUpperCase() + p.slice(1)])] },
     { id: "repeat", label: "Repeat", value: repeatFilter, set: setRepeatFilter, options: [["all", "All"], ["repeating", "Repeating"], ["non-repeating", "Non-repeating"]] },
     { id: "starred", label: "Starred", value: starFilter, set: setStarFilter, options: [["all", "All"], ["starred", "Starred only"]] },
+    { id: "tags", label: "Tags", value: tagFilter, set: setTagFilter, options: [["all", "All"], ["untagged","Untagged"], ...allTags.map(tag=>[`tag:${tag.toLowerCase()}`,tag])] },
     { id: "sort", label: "Sort", value: order, set: setOrder, options: [["default", "Default order"], ["manual", "Manual order"], ["title", "Name"], ["newest", "Newest"], ["due", "Deadline"]] },
   ];
   const group = filterGroups.find(g => g.id === filterType) ?? filterGroups[0];
@@ -108,6 +115,7 @@ function AdvancedTodosViewContent() {
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; closeBatch(); setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => { closeBatch(); setQuery(e.target.value); }} />
       <Button onClick={() => { setManageProjects(v => !v); setProjectConfirm(null); setProjectName(""); }}>Projects</Button>
+      <Button disabled={editingId!==null} onClick={()=>{closeBatch();setShowTemplates(v=>!v);}}>Templates</Button>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1">
       <span className={label}>Filters</span>
@@ -135,6 +143,7 @@ function AdvancedTodosViewContent() {
     <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); resetFilters(); }}>
       <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
+    {showTemplates && editingId===null && <TaskTemplatesPanel projectId={currentProject} onClose={()=>setShowTemplates(false)} onCreated={()=>{setShowTemplates(false);setQuery("");resetFilters();}}/>}
     {(bulk || menuTask) && <div className="grid shrink-0 gap-1 rounded-[8px] bg-fill-1 p-2 text-footnote text-label">
       <div className="flex flex-wrap items-center gap-1"><span className="min-w-0 flex-1 break-words">{bulk ? `${selectedIds.length} selected` : menuTask?.text}</span>{bulk && <Button onClick={() => { setPicked(new Set(filtered.map(t=>t.id))); setPendingBatch(null); }}>Select all shown</Button>}{bulk && <Button onClick={() => { setPicked(new Set()); setPendingBatch(null); }}>Clear</Button>}<Button onClick={closeBatch}>Close</Button></div>
       <div className="flex flex-wrap items-center gap-1"><Button disabled={!actionIds.length} onClick={()=>requestBatch("done")}>Done</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("duplicate")}>Duplicate</Button><select className={field} aria-label="Destination project" value={destination} onChange={e=>{setDestination(e.target.value);setPendingBatch(null);}}><option value="">Move to project…</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><Button disabled={!actionIds.length || !projects.some(p=>p.id===destination)} onClick={()=>requestBatch("move")}>Move</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("delete")}>Delete</Button></div>
@@ -152,6 +161,7 @@ function AdvancedTodosViewContent() {
         <OrderGrip scope="tasks" id={t.id} name={t.text} enabled={canReorder} previous={visible[index-1]?.id} next={visible[index+1]?.id} move={moveTask}/>
         <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
         <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing) toggleExpanded(t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
+          {!!a.tags?.length && <div className="mt-1 flex flex-wrap gap-1">{a.tags.map(tag=><span key={tag} className="rounded bg-fill-2 px-1 text-caption text-label-2">{tag}</span>)}</div>}
           {a.subtasks.length > 0 && <div className="mt-1 flex items-center gap-2"><div role="progressbar" aria-label={`Subtask progress: ${t.text}`} aria-valuemin={0} aria-valuemax={a.subtasks.length} aria-valuenow={finished} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-3"><div className="h-full rounded-full bg-current text-label" style={{width:`${finished / a.subtasks.length * 100}%`}}/></div><span className={`${label} tabular-nums`}>{Math.round(finished / a.subtasks.length * 100)}%</span></div>}
         </button>
         {!t.done && repeatLabel(t) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
@@ -191,6 +201,7 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const changed = JSON.stringify(task) !== baseline;
   const [text, setText] = useState(task.text);
   const [a, setA] = useState(() => advanced(task.advanced));
+  const [tagDraft,setTagDraft]=useState("");
   const [date, setDate] = useState(() => minuteDateTime(task.due));
   const [rule,setRule] = useState(() => taskRepeat(task));
   const [alarmSound,setAlarmSound]=useState<SoundChoice>(task.reminder?.alarmSound??"default");
@@ -209,6 +220,7 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
     <div className="min-w-0 space-y-2">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
+      <div className="grid gap-1"><span className={label}>Tags</span><div className="flex flex-wrap gap-1">{(a.tags??[]).map(tag=><button key={tag} type="button" className={field} aria-label={`Remove tag ${tag}`} onClick={()=>setA(v=>({...v,tags:(v.tags??[]).filter(t=>t!==tag)}))}>{tag} ×</button>)}</div><div className="flex gap-1"><input className={`${field} flex-1`} aria-label="New tag" placeholder="New tag" maxLength={40} value={tagDraft} onChange={e=>setTagDraft(e.target.value)}/><Button disabled={!tagDraft.trim()||(a.tags??[]).length>=20} onClick={()=>{setA(v=>({...v,tags:normalizeTags([...(v.tags??[]),tagDraft])}));setTagDraft("");}}>Add tag</Button></div></div>
       <div className="flex flex-wrap gap-2">
         <label className={`flex flex-col gap-1 ${label}`}>Priority<select className={field} value={a.priority} onChange={(e) => setA({ ...a, priority: e.target.value as Priority })}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></label>
         <label className={`flex flex-col gap-1 ${label}`}>Due date and time<DateTime24Input clearable className={field} value={date} onChange={value => { setDate(value); if (!value) setRule({unit:"none",interval:1}); }} /></label>
