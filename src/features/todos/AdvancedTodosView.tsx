@@ -1,3 +1,4 @@
+import { visibleSelection, type BatchAction } from "./taskBatch";
 import { OrderGrip, orderDrop } from "./OrderGrip";
 import { reorderItems } from "./manualOrder";
 import { GroupedAlertsView, groupedAlertsOpen } from "./GroupedAlertsView";
@@ -36,6 +37,11 @@ function AdvancedTodosViewContent() {
   const [filterType, setFilterType] = useState("status");
   const [order, setOrder] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
+  const [bulk, setBulk] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [destination, setDestination] = useState("");
+  const [pendingBatch, setPendingBatch] = useState<{action: BatchAction; ids: string[]} | null>(null);
   const [initialSubtask, setInitialSubtask] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const toggleExpanded = (id: string) => setExpanded(previous => {
@@ -45,7 +51,7 @@ function AdvancedTodosViewContent() {
   });
   const openEditor = (id: string, subtaskId: string | null = null) => {
     if (tasks.some(t => t.id === selected) && selected !== id) return;
-    setDeleteTaskId(null); setInitialSubtask(subtaskId); setSelected(id);
+    setDeleteTaskId(null); setMenuId(null); setPendingBatch(null); setBulk(false); setPicked(new Set()); setInitialSubtask(subtaskId); setSelected(id);
   };
   const closeEditor = () => { setSelected(null); setInitialSubtask(null); };
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
@@ -83,25 +89,36 @@ function AdvancedTodosViewContent() {
   // Keep an open editor mounted even if a filter or search would otherwise hide it.
   const visible = task && !filtered.some(t => t.id === task.id) ? [task, ...filtered] : filtered;
   const editingId = task?.id ?? null;
-  const canReorder = order === "manual" && editingId === null;
+  const selectedIds = visibleSelection(filtered, picked);
+  const menuTask = filtered.find(t => t.id === menuId);
+  const actionIds = bulk ? selectedIds : menuTask ? [menuTask.id] : [];
+  const closeBatch = () => { setBulk(false); setPicked(new Set()); setMenuId(null); setPendingBatch(null); setDestination(""); };
+  const requestBatch = (action: BatchAction) => {
+    if (editingId !== null || !actionIds.length) return;
+    if (action === "delete" || action === "duplicate") setPendingBatch({action, ids: [...actionIds]});
+    else { todoActions.batch(actionIds, action, destination); closeBatch(); }
+  };
+  const canConfirm = !!pendingBatch && pendingBatch.ids.length === actionIds.length && pendingBatch.ids.every(id => actionIds.includes(id));
+  const canReorder = order === "manual" && editingId === null && !bulk;
   const moveTask = (source: string, target: string) => {
     if (canReorder) todoActions.reorderTasks(source, target, filtered.map(t => t.id));
   };
   return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
-      <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-      <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; closeBatch(); setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} flex-1`} value={query} onChange={(e) => { closeBatch(); setQuery(e.target.value); }} />
       <Button onClick={() => { setManageProjects(v => !v); setProjectConfirm(null); setProjectName(""); }}>Projects</Button>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1">
       <span className={label}>Filters</span>
       <select aria-label="Filter type" className={field} value={filterType} onChange={e => setFilterType(e.target.value)}>{filterGroups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
-      <select aria-label={`${group.label} filter`} className={field} value={group.value} onChange={e => group.set(e.target.value)}>{group.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>
-      {activeFilters.length > 0 && <button type="button" className={field} onClick={resetFilters}>Reset</button>}
+      <select aria-label={`${group.label} filter`} className={field} value={group.value} onChange={e => { closeBatch(); group.set(e.target.value); }}>{group.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>
+      {activeFilters.length > 0 && <button type="button" className={field} onClick={() => { closeBatch(); resetFilters(); }}>Reset</button>}
       <span role="status" className={`${label} ms-auto tabular-nums`}>{completed}/{scoped.length} done · {filtered.length} shown</span>
     </div>
-    {activeFilters.length > 0 && <div className="flex shrink-0 flex-wrap gap-1">{activeFilters.map(g => <button type="button" key={g.id} className={field} aria-label={`Clear ${g.label} filter`} onClick={() => g.set(g.options[0][0])}>{g.label}: {g.options.find(([v]) => v === g.value)?.[1]} ×</button>)}</div>}
+    {activeFilters.length > 0 && <div className="flex shrink-0 flex-wrap gap-1">{activeFilters.map(g => <button type="button" key={g.id} className={field} aria-label={`Clear ${g.label} filter`} onClick={() => { closeBatch(); g.set(g.options[0][0]); }}>{g.label}: {g.options.find(([v]) => v === g.value)?.[1]} ×</button>)}</div>}
     <div className="flex shrink-0 flex-wrap items-center gap-1 empty:hidden">
+      <Button disabled={editingId !== null} onClick={() => { closeBatch(); setBulk(!bulk); }}>{bulk ? "Exit selection" : "Select tasks"}</Button>
       {project !== "*" && completed > 0 && <Button onClick={() => setProjectConfirm(v => v === "clear" ? null : "clear")}>Clear completed</Button>}
     </div>
     {manageProjects && <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-[8px] bg-fill-1 p-1">
@@ -118,6 +135,11 @@ function AdvancedTodosViewContent() {
     <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setQuery(""); resetFilters(); }}>
       <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
     </form>
+    {(bulk || menuTask) && <div className="grid shrink-0 gap-1 rounded-[8px] bg-fill-1 p-2 text-footnote text-label">
+      <div className="flex flex-wrap items-center gap-1"><span className="min-w-0 flex-1 break-words">{bulk ? `${selectedIds.length} selected` : menuTask?.text}</span>{bulk && <Button onClick={() => { setPicked(new Set(filtered.map(t=>t.id))); setPendingBatch(null); }}>Select all shown</Button>}{bulk && <Button onClick={() => { setPicked(new Set()); setPendingBatch(null); }}>Clear</Button>}<Button onClick={closeBatch}>Close</Button></div>
+      <div className="flex flex-wrap items-center gap-1"><Button disabled={!actionIds.length} onClick={()=>requestBatch("done")}>Done</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("duplicate")}>Duplicate</Button><select className={field} aria-label="Destination project" value={destination} onChange={e=>{setDestination(e.target.value);setPendingBatch(null);}}><option value="">Move to project…</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><Button disabled={!actionIds.length || !projects.some(p=>p.id===destination)} onClick={()=>requestBatch("move")}>Move</Button><Button disabled={!actionIds.length} onClick={()=>requestBatch("delete")}>Delete</Button></div>
+      {pendingBatch && <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Confirm task action"><span className="min-w-0 flex-1">{pendingBatch.action==="delete" ? `Delete ${pendingBatch.ids.length} task(s) and their subtasks and alarms?` : `Duplicate ${pendingBatch.ids.length} task(s)? Copies keep deadlines and may trigger their own alarms immediately.`}</span><Button disabled={!canConfirm} onClick={()=>{if(!canConfirm)return;todoActions.batch(pendingBatch.ids,pendingBatch.action);closeBatch();}}>Confirm</Button><Button onClick={()=>setPendingBatch(null)}>Cancel</Button></div>}
+    </div>}
     <div className="min-h-[64px] flex-1 overflow-y-auto [scrollbar-width:thin]">
       {visible.length === 0 && <p className="p-3 text-center text-caption text-label-2">No matching tasks.</p>}
       {visible.map((t, index) => {
@@ -126,6 +148,7 @@ function AdvancedTodosViewContent() {
         const isExpanded = expanded.has(t.id);
         const finished = a.subtasks.filter(s => s.done).length;
         return <div key={t.id} className="min-w-0"><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1" {...orderDrop("tasks",t.id,canReorder,moveTask)}>
+        {bulk && <input type="checkbox" aria-label={`Select ${t.text}`} checked={picked.has(t.id)} onChange={e=>{setPendingBatch(null);setPicked(previous=>{const next=new Set(previous);if(e.target.checked)next.add(t.id);else next.delete(t.id);return next;});}}/>}
         <OrderGrip scope="tasks" id={t.id} name={t.text} enabled={canReorder} previous={visible[index-1]?.id} next={visible[index+1]?.id} move={moveTask}/>
         <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
         <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing) toggleExpanded(t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
@@ -135,6 +158,7 @@ function AdvancedTodosViewContent() {
         <Button disabled={isEditing} onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
         <Button disabled={editingId !== null} onClick={() => openEditor(t.id)}>{isEditing ? "Editing" : translate("Bearbeiten")}</Button>
         <button type="button" className={taskIcon} aria-label={`Delete ${t.text}`} title="Delete task" disabled={isEditing} onClick={() => setDeleteTaskId(id => id === t.id ? null : t.id)}><Trash size={14} /></button>
+        {!bulk && <button type="button" className={taskIcon} aria-label={`More actions for ${t.text}`} title="More actions" disabled={editingId!==null} onClick={()=>{setMenuId(id=>id===t.id?null:t.id);setPendingBatch(null);setDestination("");setDeleteTaskId(null);}}>⋯</button>}
         <button type="button" className={taskIcon} aria-label={isExpanded ? `Collapse ${t.text}` : `Expand ${t.text}`} aria-expanded={isEditing || isExpanded} disabled={isEditing} onClick={() => toggleExpanded(t.id)}>{isExpanded || isEditing ? "▴" : "▾"}</button>
       </div>
       {isEditing ? <TaskEditor key={t.id} task={t} initialSubtask={initialSubtask} back={closeEditor} /> : isExpanded && <ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} />}

@@ -1,3 +1,4 @@
+import { duplicateTask, moveTasks, type BatchAction } from "./taskBatch";
 import { reorderItems } from "./manualOrder";
 import { alarmBatch } from "./groupedAlerts";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
@@ -35,6 +36,16 @@ function completeInState(s: TodoState, id: string, now: number): TodoState {
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
 export const todoActions = {
+  batch: (ids: readonly string[], action: BatchAction, projectId?: string) => todos.set(s => {
+    const selected = new Set(ids);
+    const existing = s.tasks.filter(t => selected.has(t.id));
+    if (!existing.length) return s;
+    const now = Date.now();
+    if (action === "done") return existing.reduce((state, task) => completeInState(state, task.id, now), s);
+    if (action === "move") return projectId ? moveTasks(s, ids, projectId) : s;
+    if (action === "delete") return { ...s, tasks: s.tasks.filter(t => !selected.has(t.id)) };
+    return { ...s, tasks: [...existing.map(t => duplicateTask(t, now, () => crypto.randomUUID())), ...s.tasks] };
+  }),
   reorderTasks: (source: string, target: string, visible: readonly string[]) => todos.set(s => {
     const tasks = reorderItems(s.tasks, source, target, visible);
     return tasks === s.tasks ? s : { ...s, tasks };
