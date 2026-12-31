@@ -1,3 +1,4 @@
+import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { SubtaskEditor } from "./SubtaskEditor";
 import { subtaskProgress } from "./subtaskEditor";
 import { DateTime24Input } from "./DateTime24Input";
@@ -110,6 +111,7 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
   const [alarmSound,setAlarmSound]=useState<SoundChoice>(task.reminder?.alarmSound??"default");
   const [progress,setProgress] = useState<TaskProgress>(() => taskProgress(task));
   const [sub, setSub] = useState("");
+  const actSub = (id: string, action: SubtaskAction) => setA(v => ({ ...v, subtasks: v.subtasks.map(s => s.id === id ? applySubtaskAction(s, action, Date.now()) : s) }));
   const [editingSub,setEditingSub]=useState<string|null>(null);
   const [confirm, setConfirm] = useState(false);
   const due = date ? parseDateTime24(date, task.due) : null;
@@ -130,10 +132,15 @@ function TaskEditor({ task, back }: { task: Task; back: () => void }) {
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
       {a.subtasks.map(s => <div key={s.id} className="grid gap-1">
         <div className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${s.text}`} checked={s.done} disabled={editingSub!==null || !!s.schedule} onChange={e=>setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?{...x,done:e.target.checked,inProgress:undefined}:x)}))}/><div className="min-w-0 flex-1"><div className="break-words text-footnote">{s.text}</div>{s.schedule&&<div className={label}>{subtaskProgress(s).replace("in-progress","In progress")} · {formatDateTime24(s.schedule.due)}{s.schedule.recurrence?` · Every ${s.schedule.recurrence.interval} ${{secondly:"sec",minutely:"min",hourly:"hr",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[s.schedule.recurrence.unit]}`:""}</div>}</div><Button disabled={editingSub!==null} onClick={()=>setEditingSub(s.id)}>Edit</Button><Button disabled={editingSub!==null} onClick={()=>setA(v=>({...v,subtasks:v.subtasks.filter(x=>x.id!==s.id)}))}>{translate("Entfernen")}</Button></div>
+        {s.schedule && editingSub===null && <div className="flex flex-wrap gap-1">
+          <Button onClick={()=>actSub(s.id,s.done?"reopen":"complete")}>{s.done?"Reopen":s.schedule.recurrence?"Complete occurrence":"Complete"}</Button>
+          {!s.done && s.schedule.recurrence && <Button onClick={()=>actSub(s.id,s.schedule?.repeatPaused?"resume":"pause")}>{s.schedule.repeatPaused?"Resume alarm":"Pause alarm"}</Button>}
+          {!s.done && !s.schedule.repeatPaused && s.schedule.alertAt!==null && s.schedule.alertAt<=Date.now() && <Button onClick={()=>actSub(s.id,"snooze")}>Snooze {s.schedule.snoozeMinutes}m</Button>}
+        </div>}
         {editingSub===s.id&&<SubtaskEditor subtask={s} onCancel={()=>setEditingSub(null)} onSave={updated=>{setA(v=>({...v,subtasks:v.subtasks.map(x=>x.id===s.id?updated:x)}));setEditingSub(null);}}/>}
       </div>)}
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">{translate("Hinzufügen")}</button></form>
-      {rule.unit !== "none" && <p className={label}>Alarms repeat automatically at the scheduled interval. Completing an occurrence advances the task deadline and resets ordinary checklist items. Scheduled subtasks keep their own schedules. Pause the alarm from the task list.</p>}
+      {rule.unit !== "none" && <p className={label}>Alarms repeat automatically at the scheduled interval. Completing an occurrence advances the task deadline and resets ordinary checklist items. Scheduled subtasks keep their own schedules. Subtask actions here take effect when you save the parent. Pause the alarm from the task list.</p>}
     </div>
   </div>;
 }

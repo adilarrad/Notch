@@ -1,3 +1,4 @@
+import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { createStore } from "../../lib/store";
 import { alarmRinging } from "../../lib/sound";
 import { settings } from "../../settings/store";
@@ -32,6 +33,10 @@ function completeInState(s: TodoState, id: string, now: number): TodoState {
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
 export const todoActions = {
+  actOnSubtask: (parentId: string, subtaskId: string, action: SubtaskAction) => patchTask(parentId, t => {
+    if (t.done || !t.advanced) return {};
+    return { advanced: { ...t.advanced, subtasks: t.advanced.subtasks.map(sub => sub.id === subtaskId ? applySubtaskAction(sub, action, Date.now()) : sub) } };
+  }),
   clearReminderHistory: () => todos.set(s=>({...s,history:[]})),
   add(text: string, due: number | null = null) {
     const now = Date.now();

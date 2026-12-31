@@ -1,0 +1,15 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {applySubtaskAction} from "./subtaskActions.ts";
+import type {Subtask} from "./advanced.ts";
+import {editSubtask} from "./subtaskEditor.ts";
+import {minuteDateTime} from "./dateTime24.ts";
+const due = new Date(2027,0,1,9,0).getTime();
+const plain:Subtask={id:"s",text:"Review",done:false,inProgress:true};
+const once:Subtask={...plain,schedule:{due,alertAt:due,snoozeMinutes:5}};
+const repeat:Subtask={...once,schedule:{...once.schedule!,recurrence:{unit:"minutely",interval:1,anchor:due}}};
+test("ordinary and one-time completion and reopening",()=>{assert.equal(applySubtaskAction(plain,"complete",due).done,true);const completed=applySubtaskAction(once,"complete",due);assert.equal(completed.schedule?.alertAt,null);assert.equal(completed.inProgress,undefined);assert.equal(applySubtaskAction(completed,"reopen",due).schedule?.alertAt,due);});
+test("recurring completion advances independently",()=>{const next=applySubtaskAction(repeat,"complete",due+65000);assert.equal(next.done,false);assert.equal(next.schedule?.due,due+120000);assert.equal(next.schedule?.alertAt,due+120000);assert.equal(repeat.schedule?.due,due);});
+test("snooze uses individual duration and ignores future alerts",()=>{assert.equal(applySubtaskAction(once,"snooze",due).schedule?.alertAt,due+300000);assert.equal(applySubtaskAction(once,"snooze",due-1),once);});
+test("pause and resume skip elapsed cadence",()=>{const paused=applySubtaskAction(repeat,"pause",due);assert.equal(paused.schedule?.repeatPaused,true);const resumed=applySubtaskAction(paused,"resume",due+65000);assert.equal(resumed.schedule?.repeatPaused,undefined);assert.equal(resumed.schedule?.alertAt,due+120000);});
+test("status editor completes recurring occurrence",()=>{const result=editSubtask(repeat,{text:"Review",progress:"completed",scheduled:true,date:minuteDateTime(due),unit:"minutely",interval:1,sound:"default",snooze:5},due);assert.equal(result?.done,false);assert.equal(result?.schedule?.due,due+60000);});
