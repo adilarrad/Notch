@@ -41,6 +41,6 @@ test("zero real projects remains a valid saved state",()=>{
   assert.equal(loaded.projects.length,0);
   assert.equal(loaded.active,NO_PROJECT_ID);
   assert.equal(loaded.tasks[0].projectId,NO_PROJECT_ID);
-  const trashed=shelveTasks({...s,tasks:[makeTask("old","deleted")]},["old"],100);
+  const trashed=shelveTasks({...s,tasks:[makeTask("old","deleted")]},["old"],"trash",100);
   assert.equal(restoreShelved(trashed,"old").tasks[0].projectId,NO_PROJECT_ID);
 });
