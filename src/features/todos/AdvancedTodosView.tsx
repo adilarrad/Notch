@@ -1,3 +1,4 @@
+import { TimeControl, TaskTimePanel, ProjectTime } from "./TaskTimePanel";
 import { TaskResourcesPanel } from "./TaskResourcesPanel";
 import { blockedBy, hasDependencyCycle } from "./taskResources";
 import { RecurrenceEndField } from "./RecurrenceEndField";
@@ -130,7 +131,7 @@ function AdvancedTodosViewContent() {
       <select aria-label="Filter type" className={field} value={filterType} onChange={e => setFilterType(e.target.value)}>{filterGroups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
       <select aria-label={`${group.label} filter`} className={field} value={group.value} onChange={e => { closeBatch(); group.set(e.target.value); }}>{group.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>
       {activeFilters.length > 0 && <button type="button" className={field} onClick={() => { closeBatch(); resetFilters(); }}>Reset</button>}
-      <span role="status" className={`${label} ms-auto tabular-nums`}>{completed}/{scoped.length} done · {filtered.length} shown</span>
+      <ProjectTime tasks={scoped}/><span role="status" className={`${label} ms-auto tabular-nums`}>{completed}/{scoped.length} done · {filtered.length} shown</span>
     </div>
     {activeFilters.length > 0 && <div className="flex shrink-0 flex-wrap gap-1">{activeFilters.map(g => <button type="button" key={g.id} className={field} aria-label={`Clear ${g.label} filter`} onClick={() => { closeBatch(); g.set(g.options[0][0]); }}>{g.label}: {g.options.find(([v]) => v === g.value)?.[1]} ×</button>)}</div>}
     <div className="flex shrink-0 flex-wrap items-center gap-1 empty:hidden">
@@ -177,12 +178,12 @@ function AdvancedTodosViewContent() {
         </button>
         {!t.done && repeatLabel(t) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
         <Button disabled={isEditing} onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
-        <Button disabled={editingId !== null} onClick={() => openEditor(t.id)}>{isEditing ? "Editing" : translate("Bearbeiten")}</Button>
+        <TimeControl task={t} disabled={editingId !== null}/><Button disabled={editingId !== null} onClick={() => openEditor(t.id)}>{isEditing ? "Editing" : translate("Bearbeiten")}</Button>
         <button type="button" className={taskIcon} aria-label={`Delete ${t.text}`} title="Delete task" disabled={isEditing} onClick={() => setDeleteTaskId(id => id === t.id ? null : t.id)}><Trash size={14} /></button>
         {!bulk && <button type="button" className={taskIcon} aria-label={`More actions for ${t.text}`} title="More actions" disabled={editingId!==null} onClick={()=>{setMenuId(id=>id===t.id?null:t.id);setPendingBatch(null);setDestination("");setDeleteTaskId(null);}}>⋯</button>}
         <button type="button" className={taskIcon} aria-label={isExpanded ? `Collapse ${t.text}` : `Expand ${t.text}`} aria-expanded={isEditing || isExpanded} disabled={isEditing} onClick={() => toggleExpanded(t.id)}>{isExpanded || isEditing ? "▴" : "▾"}</button>
       </div>
-      {isEditing ? <TaskEditor key={t.id} task={t} initialSubtask={initialSubtask} back={closeEditor} /> : isExpanded && <ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} />}
+      {isEditing ? <TaskEditor key={t.id} task={t} initialSubtask={initialSubtask} back={closeEditor} /> : isExpanded && <><ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} /><TaskTimePanel task={t} disabled={editingId !== null}/></>}
       {deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Move {t.text} to Trash and suspend its alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
     </div>
   </div>;

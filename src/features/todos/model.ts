@@ -1,3 +1,4 @@
+import { normalizeTracking, stopTracking, type Tracking } from "./timeTracking.ts";
 import { blockedBy } from "./taskResources.ts";
 import type { ShelvedTask, TaskUndo } from "./taskLifecycle.ts";
 // Data model of the to-dos: projects, tasks, order and migration from the old flat list.
@@ -22,6 +23,7 @@ export interface Task {
   advanced?: Advanced;
   reminder?: ReminderMeta;
   inProgress?: true;
+  tracking?: Tracking;
 }
 export interface TodoState { projects: Project[]; active: string; tasks: Task[]; history?: ReminderHistoryEntry[]; shelved?: ShelvedTask[]; undo?: TaskUndo }
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
@@ -32,6 +34,7 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
   const done = raw.done === true;
   const due = num(raw.due);
   const reminder = normalizeReminder(raw.reminder);
+  const tracking = normalizeTracking(raw.tracking);
   if (reminder && due === null) delete reminder.recurrence;
   return {
     id: typeof raw.id === "string" && raw.id ? raw.id : `t${now}-${i}`,
@@ -41,6 +44,7 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
     due, alertAt: done ? null : "alertAt" in raw ? num(raw.alertAt) : due,
     createdAt: num(raw.createdAt) ?? now - i,
     doneAt: done ? (num(raw.doneAt) ?? now) : null,
+    ...(tracking ? { tracking: done ? {sessions:tracking.sessions, ...(tracking.estimateMinutes !== undefined ? {estimateMinutes:tracking.estimateMinutes} : {})} : tracking } : {}),
     ...(reminder ? { reminder } : {}),
     ...(!done && raw.inProgress === true ? { inProgress: true as const } : {}),
     ...(raw.advanced !== undefined ? { advanced: { ...advanced(raw.advanced), ...(due === null ? { repeat: "none" as const } : {}) } } : {}),
@@ -61,7 +65,7 @@ export function migrate(saved: unknown, legacy: unknown, now: number): TodoState
       const entry = task(raw.task, projects[0].id, shelved.length, now);
       if (!entry || used.has(entry.id)) continue;
       used.add(entry.id);
-      shelved.push({task:entry,shelf:raw.shelf,at:num(raw.at)??now,index:Math.max(0,Math.floor(num(raw.index)??0))});
+      shelved.push({task:stopTracking(entry,num(raw.at)??now),shelf:raw.shelf,at:num(raw.at)??now,index:Math.max(0,Math.floor(num(raw.index)??0))});
     }
     const history = restoreHistory(saved.history, [...tasks,...shelved.map(e=>e.task)]);
     return { projects, active, tasks, ...(shelved.length ? {shelved} : {}), ...(history ? { history } : {}) };
@@ -90,7 +94,7 @@ export function completeTask(t: Task, now: number): Task {
   if (t.done) return t;
   const a = advanced(t.advanced);
   // Completing a task or occurrence clears its in-progress status.
-  const base = { ...t }; delete base.inProgress;
+  const base = { ...stopTracking(t,now) }; delete base.inProgress;
   const due = t.reminder?.recurrence && t.due !== null ? nextReminderOccurrence(t.reminder.recurrence, t.due, now) : nextOccurrence(t.due, a.repeat, now);
   if (due !== null) return { ...base, due, alertAt: firstAlert(due, t.reminder, now), done: false, doneAt: null, advanced: { ...a, subtasks: a.subtasks.map((s) => s.schedule ? s : { id: s.id, text: s.text, done: false }) } };
   return { ...base, done: true, doneAt: now, alertAt: null };

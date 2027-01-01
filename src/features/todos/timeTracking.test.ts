@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { toggleTracking, elapsed, addWorkTime, estimateTime, normalizeTracking } from "./timeTracking.ts";
+import { completeTask, migrate, type Task, type TodoState } from "./model.ts";
+import { shelveTasks, rememberUndo, undoTaskAction, restoreShelved } from "./taskLifecycle.ts";
+import { duplicateTask } from "./taskBatch.ts";
+const task=(id:string):Task=>({id,projectId:"personal",text:id,done:false,starred:false,color:null,due:null,alertAt:null,createdAt:0,doneAt:null});
+const state=(tasks:Task[]):TodoState=>({projects:[{id:"personal",name:"Personal"}],active:"personal",tasks});
+test("switching timers stops previous timer and retains history",()=>{let tasks=toggleTracking([task("a"),task("b")],"a",1000);tasks=toggleTracking(tasks,"b",5000);assert.equal(elapsed(tasks[0].tracking,6000),4000);assert.equal(tasks[0].tracking?.started,undefined);assert.equal(tasks[1].tracking?.started,5000);tasks=toggleTracking(tasks,"b",8000);assert.equal(elapsed(tasks[1].tracking,9000),3000);});
+test("completion stops timer including recurring task",()=>{let t=toggleTracking([task("a")],"a",1000)[0];t={...t,due:2000,alertAt:2000,reminder:{kind:"task",category:"",snoozeMinutes:10,recurrence:{unit:"secondly",interval:1,anchor:2000}}};const next=completeTask(t,4000);assert.equal(next.done,false);assert.equal(next.tracking?.started,undefined);assert.equal(elapsed(next.tracking,5000),3000);});
+test("archive, trash, restore and undo do not restart tracking",()=>{for(const shelf of ["archive","trash"] as const){const before=state(toggleTracking([task("a")],"a",1000));const after=shelveTasks(before,["a"],shelf,4000);assert.equal(after.shelved?.[0].task.tracking?.started,undefined);assert.equal(elapsed(restoreShelved(after,"a").tasks[0].tracking,8000),3000);const undone=undoTaskAction(rememberUndo(before,after,["a"],shelf));assert.equal(elapsed(undone.tasks[0].tracking,8000),3000);}});
+test("manual time and estimate are validated and copies have no history",()=>{let t=addWorkTime(task("a"),10,1000000);t=estimateTime(t,30);assert.equal(elapsed(t.tracking,1000000),600000);assert.equal(addWorkTime(t,-1,1000000),t);const copy=duplicateTask(t,1000000,()=>"new");assert.equal(elapsed(copy.tracking,1000000),0);assert.equal(copy.tracking?.estimateMinutes,30);});
+test("migration preserves valid running timer and rejects invalid timestamps",()=>{const t=toggleTracking([task("a")],"a",1000)[0];assert.equal(migrate(state([t]),null,5000).tasks[0].tracking?.started,1000);assert.equal(normalizeTracking({sessions:[{start:4,end:1}],started:-1}),undefined);});

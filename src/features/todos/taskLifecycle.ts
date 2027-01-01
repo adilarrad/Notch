@@ -1,3 +1,4 @@
+import { stopTracking } from "./timeTracking.ts";
 import type { Task, TodoState } from "./model.ts";
 import type { ReminderHistoryEntry } from "./history.ts";
 export type Shelf = "archive" | "trash";
@@ -8,7 +9,7 @@ const equal = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const historyKey = (h: ReminderHistoryEntry) => JSON.stringify([h.taskId,h.due,h.completedAt]);
 export function shelveTasks(s: TodoState, ids: readonly string[], shelf: Shelf, now: number): TodoState {
   const selected = new Set(ids);
-  const entries = s.tasks.flatMap((task,index) => selected.has(task.id) ? [{task,shelf,at:now,index}] : []);
+  const entries = s.tasks.flatMap((task,index) => selected.has(task.id) ? [{task:stopTracking(task,now),shelf,at:now,index}] : []);
   if (!entries.length) return s;
   return {...s,tasks:s.tasks.filter(t=>!selected.has(t.id)),shelved:[...entries,...(s.shelved??[])]};
 }
@@ -32,7 +33,9 @@ export function rememberUndo(before:TodoState,after:TodoState,ids:readonly strin
     if(!selected.has(task.id))return [];
     const next=after.tasks.find(t=>t.id===task.id);
     const shelved=after.shelved?.find(e=>e.task.id===task.id);
-    return equal(task,next)||(!next&&!shelved)?[]:[{before:task,index,after:next,shelved}];
+    const stopped = next?.tracking ?? shelved?.task.tracking;
+    const prior = task.tracking?.started !== undefined && stopped?.started === undefined ? {...task,tracking:stopped} : task;
+    return equal(task,next)||(!next&&!shelved)?[]:[{before:prior,index,after:next,shelved}];
   });
   if(!items.length)return after;
   const old=new Set((before.history??[]).map(historyKey));

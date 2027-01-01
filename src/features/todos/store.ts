@@ -1,3 +1,4 @@
+import { toggleTracking, addWorkTime, estimateTime } from "./timeTracking";
 import { blockedBy, hasDependencyCycle } from "./taskResources";
 import { skipOccurrence } from "./skipOccurrence";
 import { shelveTasks, restoreShelved, purgeTrash, rememberUndo, undoTaskAction } from "./taskLifecycle";
@@ -39,6 +40,9 @@ function completeInState(s: TodoState, id: string, now: number): TodoState {
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
 export const todoActions = {
+  toggleTracking: (id:string) => todos.set(s=>({...s,tasks:toggleTracking(s.tasks,id,Date.now())})),
+  addWorkTime: (id:string,minutes:number) => patchTask(id,t=>addWorkTime(t,minutes,Date.now())),
+  estimateTime: (id:string,minutes:number) => patchTask(id,t=>estimateTime(t,minutes)),
   skipOccurrence: (id:string) => todos.set(s=>{const task=s.tasks.find(t=>t.id===id);if(!task)return s;const next=skipOccurrence(task,Date.now());return next===task?s:{...s,tasks:s.tasks.map(t=>t.id===id?next:t)};}),
   archive: (ids: readonly string[]) => todos.set(s=>rememberUndo(s,shelveTasks(s,ids,"archive",Date.now()),ids,"archive")),
   restore: (id: string) => todos.set(s=>restoreShelved(s,id)),

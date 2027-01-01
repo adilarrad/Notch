@@ -13,6 +13,8 @@ export function duplicateTask(task: Task, now: number, newId: () => string): Tas
   const copy: Task = { ...task, id: newId(), text: `${task.text} (copy)`, createdAt: now, done: false, doneAt: null,
     alertAt: firstAlert(task.due, reminder, now) };
   delete copy.inProgress;
+  delete copy.tracking;
+  if(task.tracking?.estimateMinutes)copy.tracking={sessions:[],estimateMinutes:task.tracking.estimateMinutes};
   if (reminder) copy.reminder = reminder; else delete copy.reminder;
   if (task.advanced) {
     const a = advanced(task.advanced);
