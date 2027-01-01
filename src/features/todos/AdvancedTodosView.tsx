@@ -20,6 +20,7 @@ import { AlarmSoundField } from "./ReminderAlarmSettings";
 import { type SoundChoice } from "./alarmChoices";
 import { useEffect, useState } from "react";
 import { requestSize } from "../../notch/size";
+import { holdOpen } from "../../notch/useNotchState";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
 import { Check, Trash } from "../../ui/iconset";
@@ -108,8 +109,10 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const editorVisible = editingId !== null && !alertsOpen;
   useEffect(() => {
     if (!editorVisible) return;
+    // Preserve the draft through native file dialogs and temporary focus loss.
+    holdOpen(true);
     requestSize("todos", { w: 640, h: 420 });
-    return () => requestSize("todos", null);
+    return () => { requestSize("todos", null); holdOpen(false); };
   }, [editorVisible]);
   const selectedIds = visibleSelection(filtered, picked);
   const menuTask = filtered.find(t => t.id === menuId);
