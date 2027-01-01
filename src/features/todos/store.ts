@@ -62,9 +62,9 @@ export const todoActions = {
     const subtasks = reorderItems(t.advanced.subtasks, source, target);
     return subtasks === t.advanced.subtasks ? {} : { advanced: { ...t.advanced, subtasks } };
   }),
-  actOnSubtask: (parentId: string, subtaskId: string, action: SubtaskAction) => patchTask(parentId, t => {
+  actOnSubtask: (parentId: string, subtaskId: string, action: SubtaskAction, minutes?: number) => patchTask(parentId, t => {
     if (t.done || !t.advanced) return {};
-    return { advanced: { ...t.advanced, subtasks: t.advanced.subtasks.map(sub => sub.id === subtaskId ? applySubtaskAction(sub, action, Date.now()) : sub) } };
+    return { advanced: { ...t.advanced, subtasks: t.advanced.subtasks.map(sub => sub.id === subtaskId ? applySubtaskAction(sub, action, Date.now(), minutes) : sub) } };
   }),
   clearReminderHistory: () => todos.set(s=>({...s,history:[]})),
   add(text: string, due: number | null = null) {

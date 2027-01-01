@@ -4,7 +4,7 @@ import { reminderSnooze } from "./reminder.ts";
 
 export type SubtaskAction = "complete" | "skip" | "reopen" | "snooze" | "pause" | "resume";
 /** Shared by the editor and notification controls; never changes a parent task. */
-export function applySubtaskAction(sub: Subtask, action: SubtaskAction, now: number): Subtask {
+export function applySubtaskAction(sub: Subtask, action: SubtaskAction, now: number, minutes?: number): Subtask {
   if (!Number.isFinite(now)) return sub;
   const schedule = sub.schedule;
   if (action === "skip") {
@@ -28,7 +28,7 @@ export function applySubtaskAction(sub: Subtask, action: SubtaskAction, now: num
   if (sub.done || !schedule) return sub;
   if (action === "snooze") {
     if (schedule.repeatPaused || schedule.alertAt === null || schedule.alertAt > now) return sub;
-    return { ...sub, schedule: { ...schedule, alertAt: reminderSnooze(schedule.due, schedule.alertAt, now, schedule.snoozeMinutes) } };
+    return { ...sub, schedule: { ...schedule, alertAt: reminderSnooze(schedule.due, schedule.alertAt, now, minutes ?? schedule.snoozeMinutes) } };
   }
   if (!schedule.recurrence) return sub;
   if (action === "pause") return schedule.repeatPaused ? sub : { ...sub, schedule: { ...schedule, repeatPaused: true } };

@@ -1,4 +1,4 @@
-import { groupedAlertsOpen } from "./GroupedAlertsView";
+import { groupedAlertsOpen, snoozeAlertId } from "./GroupedAlertsView";
 import { motion } from "motion/react";
 import { AlarmIcon, Check, ClockClockwise } from "../../ui/iconset";
 import { pulse } from "../../design/motion";
@@ -16,6 +16,7 @@ export function reminderNotice(due: Task[], max: number, state: Pick<TodoState,"
     width: Math.min(max, 90), height: 30, key: "reminder:group",
     body: <button className="pointer-events-auto flex h-full w-full items-center justify-center gap-2" aria-label={`${due.length} active alerts`} title="Open active alerts" onClick={()=>{
       const tools=settings.get().tools;
+      snoozeAlertId.set(null);
       groupedAlertsOpen.set(true);
       openOn(tools.some(t=>t.id==="surreminders"&&t.enabled)?"surreminders":"todos");
     }}><AlarmIcon size={17} weight="fill" className="text-orange"/><span className="text-footnote font-semibold tabular-nums">{due.length}</span></button>,
@@ -23,7 +24,6 @@ export function reminderNotice(due: Task[], max: number, state: Pick<TodoState,"
   const task = due[0];
   const child = isSubtaskAlert(task) ? task : undefined;
   const early = !child && task.due !== null && task.alertAt !== null && task.alertAt < task.due && Date.now() < task.due;
-  const snooze = task.reminder?.snoozeMinutes ?? 10;
   const title = reminderTitle(task,state);
   return noticeCard({
     key: `reminder:${task.id}:${task.alertAt}`,
@@ -40,7 +40,7 @@ export function reminderNotice(due: Task[], max: number, state: Pick<TodoState,"
     },
     actionsWidth: 2 * BUTTON + 6,
     actions: <>
-      <NoticeButton label={`Snooze ${snooze} min`} onClick={() => child ? todoActions.actOnSubtask(child.parentId,child.subtaskId,"snooze") : todoActions.snooze(task.id)}><ClockClockwise size={12} weight="bold" /></NoticeButton>
+      <NoticeButton label="Choose snooze duration" onClick={() => { const tools=settings.get().tools; snoozeAlertId.set(task.id); groupedAlertsOpen.set(true); openOn(tools.some(t=>t.id==="surreminders"&&t.enabled)?"surreminders":"todos"); }}><ClockClockwise size={12} weight="bold" /></NoticeButton>
       <NoticeButton label={early ? "Acknowledge alert" : t("Erledigt")} onClick={() => child ? todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete") : early ? todoActions.acknowledgeAdvance(task.id) : todoActions.done(task.id)}><Check size={12} weight="bold" /></NoticeButton>
     </>,
   },max);
