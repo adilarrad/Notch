@@ -1,0 +1,10 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeAttachments, normalizeLinks, normalizeDependencies, safeLink, blockedBy, hasDependencyCycle } from "./taskResources.ts";
+import { advanced } from "./advanced.ts";
+import { migrate, nextTask, todoLine, type Task } from "./model.ts";
+const t=(id:string,deps:string[]=[],done=false,projectId="p"):Task=>({id,projectId,text:id,done,starred:false,color:null,due:null,alertAt:null,createdAt:1,doneAt:null,advanced:advanced({dependencies:deps})});
+test("dependencies require completed existing tasks across projects",()=>{const a=t("a",["b"]),b=t("b",[],true,"q");assert.deepEqual(blockedBy(a,[a,b]),[]);assert.deepEqual(blockedBy(a,[a]),["b"]);assert.deepEqual(blockedBy(a,[a,{...b,done:false}]),["b"]);assert.equal(nextTask([a,b],"p")?.id,"a");assert.equal(todoLine([a,b],"p")?.id,"a");assert.equal(nextTask([a],"p"),null);});
+test("circular and self dependencies rejected",()=>{const a=t("a"),b=t("b",["c"]),c=t("c",["a"]);assert.equal(hasDependencyCycle("a",["b"],[a,b,c]),true);assert.equal(hasDependencyCycle("a",["a"],[a]),true);assert.equal(hasDependencyCycle("b",["a"],[a,b,c]),false);assert.deepEqual(normalizeDependencies(["a","a",null,1]),["a"]);});
+test("only safe HTTPS links and unique references",()=>{assert.equal(safeLink("javascript:alert(1)"),null);assert.equal(safeLink("https://user:pw@example.com"),null);assert.equal(safeLink("http://example.com"),null);assert.deepEqual(normalizeLinks([{url:"https://example.com",title:"Test"},{url:"https://example.com/"}]),[{url:"https://example.com/",title:"Test"}]);});
+test("attachment metadata validated and preserved through migration",()=>{const ref={id:"12345678-1234-1234-1234-123456789012",name:"photo.png",type:"image/png",size:123};assert.deepEqual(normalizeAttachments([ref,ref,{...ref,id:"invalid"}]),[ref]);const original={...t("a",["b"]),advanced:advanced({attachments:[ref],links:[{url:"https://example.com"}],dependencies:["b"]})};const saved=migrate({projects:[{id:"p",name:"P"}],active:"p",tasks:[original]},null,10);assert.deepEqual(saved.tasks[0].advanced,original.advanced);});

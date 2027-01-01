@@ -16,7 +16,7 @@ export function duplicateTask(task: Task, now: number, newId: () => string): Tas
   if (reminder) copy.reminder = reminder; else delete copy.reminder;
   if (task.advanced) {
     const a = advanced(task.advanced);
-    copy.advanced = { ...a, subtasks: a.subtasks.map(s => {
+    copy.advanced = { ...a, dependencies: undefined, subtasks: a.subtasks.map(s => {
       const next = { ...s, id: newId(), done: false };
       delete next.inProgress;
       if (s.schedule) next.schedule = { ...s.schedule, alertAt: s.schedule.due, ...(s.schedule.recurrence?.count!==undefined?{recurrence:{...s.schedule.recurrence,anchor:s.schedule.due}}:{}) };

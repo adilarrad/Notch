@@ -1,3 +1,4 @@
+import { blockedBy, hasDependencyCycle } from "./taskResources";
 import { skipOccurrence } from "./skipOccurrence";
 import { shelveTasks, restoreShelved, purgeTrash, rememberUndo, undoTaskAction } from "./taskLifecycle";
 import { duplicateTask, moveTasks, type BatchAction } from "./taskBatch";
@@ -33,7 +34,7 @@ const patchTask = (id: string, p: Partial<Task> | ((t: Task) => Partial<Task>)) 
   todos.set((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...(typeof p === "function" ? p(t) : p) } : t)) }));
 function completeInState(s: TodoState, id: string, now: number): TodoState {
   const task = s.tasks.find(t => t.id === id);
-  if (!task || task.done) return s;
+  if (!task || task.done || blockedBy(task,s.tasks).length) return s;
   const history = recordCompletion(s.history, task, now);
   return { ...s, tasks: s.tasks.map(t=>t.id===id?completeTask(t,now):t), ...(history ? { history } : {}) };
 }
@@ -110,7 +111,7 @@ export const todoActions = {
       const original=s.tasks.find(t=>t.id===id);
       if (!original) return s;
       const updated=prepareTaskEdit(original,edit,now);
-      if (!updated) return s;
+      if (!updated || hasDependencyCycle(id,updated.advanced?.dependencies??[],[...s.tasks,...(s.shelved??[]).map(e=>e.task)]) || (edit.progress==="completed" && !original.done && blockedBy(updated,s.tasks).length)) return s;
       const next={...s,tasks:s.tasks.map(t=>t.id===id?updated:t)};
       return edit.progress==="completed" && !updated.done ? rememberUndo(next,completeInState(next,id,now),[id],"completion") : next;
     });

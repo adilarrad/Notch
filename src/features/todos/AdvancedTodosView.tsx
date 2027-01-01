@@ -1,3 +1,5 @@
+import { TaskResourcesPanel } from "./TaskResourcesPanel";
+import { blockedBy, hasDependencyCycle } from "./taskResources";
 import { RecurrenceEndField } from "./RecurrenceEndField";
 import { buildRecurrence, endDraft } from "./recurrenceEnd";
 import { TaskShelfPanel } from "./TaskShelfPanel";
@@ -164,11 +166,12 @@ function AdvancedTodosViewContent() {
         const isEditing = editingId === t.id;
         const isExpanded = expanded.has(t.id);
         const finished = a.subtasks.filter(s => s.done).length;
+        const blocked = blockedBy(t,tasks).length;
         return <div key={t.id} className="min-w-0"><div className="flex items-center gap-2 rounded-[8px] px-2 py-1 hover:bg-fill-1" {...orderDrop("tasks",t.id,canReorder,moveTask)}>
         {bulk && <input type="checkbox" aria-label={`Select ${t.text}`} checked={picked.has(t.id)} onChange={e=>{setPendingBatch(null);setPicked(previous=>{const next=new Set(previous);if(e.target.checked)next.add(t.id);else next.delete(t.id);return next;});}}/>}
         <OrderGrip scope="tasks" id={t.id} name={t.text} enabled={canReorder} previous={visible[index-1]?.id} next={visible[index+1]?.id} move={moveTask}/>
-        <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
-        <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing) toggleExpanded(t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
+        <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing || (!t.done && blocked>0)} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
+        <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing) toggleExpanded(t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{blocked>0?` · Blocked by ${blocked}`:""}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
           {!!a.tags?.length && <div className="mt-1 flex flex-wrap gap-1">{a.tags.map(tag=><span key={tag} className="rounded bg-fill-2 px-1 text-caption text-label-2">{tag}</span>)}</div>}
           {a.subtasks.length > 0 && <div className="mt-1 flex items-center gap-2"><div role="progressbar" aria-label={`Subtask progress: ${t.text}`} aria-valuemin={0} aria-valuemax={a.subtasks.length} aria-valuenow={finished} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-3"><div className="h-full rounded-full bg-current text-label" style={{width:`${finished / a.subtasks.length * 100}%`}}/></div><span className={`${label} tabular-nums`}>{Math.round(finished / a.subtasks.length * 100)}%</span></div>}
         </button>
@@ -210,6 +213,10 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const changed = JSON.stringify(task) !== baseline;
   const [text, setText] = useState(task.text);
   const [a, setA] = useState(() => advanced(task.advanced));
+  const {tasks,shelved}=todos.use();
+  const graph=[...tasks,...(shelved??[]).map(e=>e.task)];
+  const [resourceBusy,setResourceBusy]=useState(false);
+  const dependencyBlocked=blockedBy({...task,advanced:a},tasks).length>0;
   const [tagDraft,setTagDraft]=useState("");
   const [date, setDate] = useState(() => minuteDateTime(task.due));
   const [rule,setRule] = useState(() => taskRepeat(task));
@@ -226,9 +233,9 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const oldRule=task.reminder?.recurrence;
   const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
   const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
-  const valid = validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
+  const valid = !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="mb-2 ms-8 flex min-w-0 flex-col gap-2 rounded-[8px] bg-fill-1 p-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end}); back(); }}>{translate("Speichern")}</Button></div></div>
+    <div className="flex shrink-0 items-center justify-between gap-2"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button disabled={resourceBusy} onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end}); back(); }}>{translate("Speichern")}</Button></div></div>
     {changed && <p role="alert" className={label}>This task changed while you were editing (for example from an alarm). Cancel and reopen to avoid overwriting the latest changes.</p>}
     <div className="min-w-0 space-y-2">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
@@ -242,6 +249,9 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
         <label className={`flex flex-col gap-1 ${label}`}>Status<select className={field} value={progress} onChange={e=>setProgress(e.target.value as TaskProgress)}><option value="pending">Pending</option><option value="in-progress">In progress</option><option value="completed">Completed</option></select></label>
       </div>
       {rule.unit!=="none"&&<RecurrenceEndField field={field} value={end} onChange={setEnd}/>}
+      {hasDependencyCycle(task.id,a.dependencies??[],graph) && <p role="alert" className={label}>Circular dependency. Remove a prerequisite before saving.</p>}
+      {dependencyBlocked && <p role="status" className={label}>Complete prerequisites before completing this task.</p>}
+      <TaskResourcesPanel task={task} details={a} tasks={tasks} onBusy={setResourceBusy} onChange={patch=>setA(v=>({...v,...patch}))}/>
       <AlarmSoundField value={alarmSound} onChange={setAlarmSound}/>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
       {a.subtasks.map((s,index) => <div key={s.id} className="grid gap-1" {...orderDrop(draftScope,s.id,editingSub===null&&!changed,moveDraft)}>

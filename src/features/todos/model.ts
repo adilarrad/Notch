@@ -1,3 +1,4 @@
+import { blockedBy } from "./taskResources.ts";
 import type { ShelvedTask, TaskUndo } from "./taskLifecycle.ts";
 // Data model of the to-dos: projects, tasks, order and migration from the old flat list.
 import { advanced, nextOccurrence, PRIORITIES, type Advanced } from "./advanced.ts";
@@ -82,7 +83,7 @@ export function sortTasks(tasks: Task[]): Task[] {
   });
 }
 export function nextTask(tasks: Task[], projectId: string): Task | null {
-  return sortTasks(tasks.filter((t) => t.projectId === projectId && !t.done))[0] ?? null;
+  return sortTasks(tasks.filter((t) => t.projectId === projectId && !t.done && !blockedBy(t,tasks).length))[0] ?? null;
 }
 /** Shared by every completion path, including reminders and the taskbar. Recurrence advances in place. */
 export function completeTask(t: Task, now: number): Task {
@@ -103,7 +104,7 @@ export type TodoLine = { id: string; text: string; done: number; total: number }
 export function todoLine(tasks: Task[], projectId: string): TodoLine | null {
   const own = tasks.filter((t) => t.projectId === projectId);
   if (!own.length) return null;
-  const next = nextTask(own, projectId);
+  const next = nextTask(tasks, projectId);
   return { id: next?.id ?? "", text: next?.text ?? "", done: own.filter((t) => t.done).length, total: own.length };
 }
 
