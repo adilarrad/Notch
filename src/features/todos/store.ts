@@ -9,7 +9,7 @@ import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { createStore } from "../../lib/store";
 import { alarmRinging } from "../../lib/sound";
 import { settings } from "../../settings/store";
-import { DEFAULT_PROJECT, nextTask, completeTask, makeReminder, migrate, type Task, type TodoState } from "./model";
+import { NO_PROJECT_ID, DEFAULT_PROJECT, nextTask, completeTask, makeReminder, migrate, type Task, type TodoState } from "./model";
 import { firstAlert, nextAdvance, reminderSnooze, normalizeReminder, type ReminderMeta } from "./reminder";
 import { normalizeRecurrence, type RecurrenceUnit } from "./recurrence";
 import { advanced, type Advanced } from "./advanced";
@@ -114,7 +114,7 @@ export const todoActions = {
     const now=Date.now();
     let created=false;
     todos.set(s=>{
-      if (!s.projects.some(p=>p.id===projectId) || s.tasks.some(t=>t.id===id) || (s.shelved??[]).some(e=>e.task.id===id)) return s;
+      if (projectId !== NO_PROJECT_ID && !s.projects.some(p=>p.id===projectId) || s.tasks.some(t=>t.id===id) || (s.shelved??[]).some(e=>e.task.id===id)) return s;
       const draft: Task={id,projectId,text:"",done:false,starred:false,color:null,due:null,alertAt:null,createdAt:now,doneAt:null};
       const updated=prepareTaskEdit(draft,edit,now);
       if (!updated || hasDependencyCycle(id,updated.advanced?.dependencies??[],[...s.tasks,...(s.shelved??[]).map(e=>e.task)]) || (edit.progress==="completed" && blockedBy(updated,s.tasks).length)) return s;
@@ -129,7 +129,7 @@ export const todoActions = {
     let saved=false;
     todos.set(s=>{
       const original=s.tasks.find(t=>t.id===id);
-      if (!original || (projectId!==undefined && !s.projects.some(p=>p.id===projectId))) return s;
+      if (!original || (projectId!==undefined && projectId !== NO_PROJECT_ID && !s.projects.some(p=>p.id===projectId))) return s;
       const updated=prepareTaskEdit(projectId===undefined?original:{...original,projectId},edit,now);
       if (!updated || hasDependencyCycle(id,updated.advanced?.dependencies??[],[...s.tasks,...(s.shelved??[]).map(e=>e.task)]) || (edit.progress==="completed" && !original.done && blockedBy(updated,s.tasks).length)) return s;
       saved=true;
@@ -159,7 +159,7 @@ export const todoActions = {
   clearDone: (projectId: string) => todos.set(s=>{const ids=s.tasks.filter(t=>t.projectId===projectId&&t.done).map(t=>t.id);return rememberUndo(s,shelveTasks(s,ids,"trash",Date.now()),ids,"deletion");}),
   addProject(name: string) { const id = crypto.randomUUID(); todos.set((s) => ({ ...s, projects: [...s.projects, { id, name }], active: id })); },
   renameProject: (id: string, name: string) => todos.set((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, name } : p)) })),
-  removeProject: (id: string) => todos.set((s) => { if (s.projects.length <= 1) return s; const projects = s.projects.filter((p) => p.id !== id); const ids=s.tasks.filter(t=>t.projectId===id).map(t=>t.id); return { ...shelveTasks(s,ids,"trash",Date.now()), projects, active: s.active === id ? projects[0].id : s.active }; }),
+  removeProject: (id: string) => todos.set((s) => { if (!s.projects.some(p=>p.id===id)) return s; const projects = s.projects.filter((p) => p.id !== id); const ids=s.tasks.filter(t=>t.projectId===id).map(t=>t.id); return { ...shelveTasks(s,ids,"trash",Date.now()), projects, active: s.active === id ? (projects[0]?.id ?? NO_PROJECT_ID) : s.active }; }),
   setActive: (id: string) => todos.set((s) => ({ ...s, active: id })),
 };
 // One scheduler. Outstanding alerts remain on the task; the separate delivery ledger

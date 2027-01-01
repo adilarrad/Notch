@@ -1,5 +1,5 @@
 import { stopTracking } from "./timeTracking.ts";
-import type { Task, TodoState } from "./model.ts";
+import { NO_PROJECT_ID, type Task, type TodoState } from "./model.ts";
 import type { ReminderHistoryEntry } from "./history.ts";
 export type Shelf = "archive" | "trash";
 export interface ShelvedTask { task: Task; shelf: Shelf; at: number; index: number }
@@ -15,7 +15,7 @@ export function shelveTasks(s: TodoState, ids: readonly string[], shelf: Shelf, 
 }
 function insertTask(tasks: Task[], task: Task, index: number, projects: TodoState["projects"]): Task[] {
   const result=[...tasks];
-  result.splice(Math.min(Math.max(0,index),result.length),0,projects.some(p=>p.id===task.projectId)?task:{...task,projectId:projects[0].id});
+  result.splice(Math.min(Math.max(0,index),result.length),0,(task.projectId===NO_PROJECT_ID||projects.some(p=>p.id===task.projectId))?task:{...task,projectId:projects[0]?.id??NO_PROJECT_ID});
   return result;
 }
 export function restoreShelved(s: TodoState,id:string): TodoState {

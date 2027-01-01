@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createStore } from "../../lib/store";
 import { Button } from "../../ui/controls";
+import { NO_PROJECT_ID } from "./model";
 import { todos } from "./store";
 import { DateTime24Input } from "./DateTime24Input";
 import { minuteDateTime, parseDateTime24 } from "./dateTime24";
@@ -24,7 +25,7 @@ export function TaskTemplatesPanel({projectId,onClose,onCreated}:{projectId:stri
       <div className="flex flex-wrap gap-1"><input className={field} aria-label="Rename template" maxLength={80} value={rename} onChange={e=>setRename(e.target.value)}/><Button disabled={!rename.trim()} onClick={()=>templates.set(v=>v.map(t=>t.id===selected?{...t,name:rename.trim()}:t))}>Rename</Button><Button onClick={()=>setRemove(true)}>Delete template</Button></div>
       {remove&&<div className="flex gap-1"><span>Delete this template? Existing tasks stay unchanged.</span><Button onClick={()=>{templates.set(v=>v.filter(t=>t.id!==selected));setSelected("");setRemove(false);}}>Confirm</Button><Button onClick={()=>setRemove(false)}>Cancel</Button></div>}
       {scheduled&&<div className="grid gap-1"><span>New earliest deadline (24h)</span><DateTime24Input value={date} onChange={setDate} className={field}/><span className="text-caption text-label-2">Other deadlines retain their relative offsets. Recurrence starts from each new deadline.</span></div>}
-      <Button primary onClick={()=>{const now=Date.now();const current=templates.get().find(t=>t.id===selected);if(!current)return;const next=instantiateTemplate(current,projectId,scheduled?parseDateTime24(date):null,now,()=>crypto.randomUUID());if(!next||!todos.get().projects.some(p=>p.id===projectId)){setError("Choose a valid future deadline and project.");return;}todos.set(s=>({...s,tasks:[next,...s.tasks]}));setError("");onCreated();}}>Create task in current project</Button>
+      <Button primary onClick={()=>{const now=Date.now();const current=templates.get().find(t=>t.id===selected);if(!current)return;const next=instantiateTemplate(current,projectId,scheduled?parseDateTime24(date):null,now,()=>crypto.randomUUID());if(!next||(projectId!==NO_PROJECT_ID&&!todos.get().projects.some(p=>p.id===projectId))){setError("Choose a valid future deadline and project.");return;}todos.set(s=>({...s,tasks:[next,...s.tasks]}));setError("");onCreated();}}>{projectId===NO_PROJECT_ID?"Create task without project":"Create task in current project"}</Button>
       {error&&<span role="alert">{error}</span>}</>}
     <span className="text-caption text-label-2">Templates are inactive until created as tasks.</span>
   </div>;

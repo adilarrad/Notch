@@ -1,6 +1,6 @@
 import { advanced } from "./advanced.ts";
 import { firstAlert, normalizeReminder } from "./reminder.ts";
-import type { Task, TodoState } from "./model.ts";
+import { NO_PROJECT_ID, type Task, type TodoState } from "./model.ts";
 
 export type BatchAction = "done" | "duplicate" | "move" | "delete";
 export function visibleSelection(visible: readonly Task[], selected: ReadonlySet<string>): string[] {
@@ -28,7 +28,7 @@ export function duplicateTask(task: Task, now: number, newId: () => string): Tas
   return copy;
 }
 export function moveTasks(state: TodoState, ids: readonly string[], projectId: string): TodoState {
-  if (!state.projects.some(p => p.id === projectId)) return state;
+  if (projectId !== NO_PROJECT_ID && !state.projects.some(p => p.id === projectId)) return state;
   const selected = new Set(ids);
   return { ...state, tasks: state.tasks.map(t => selected.has(t.id) && t.projectId !== projectId ? { ...t, projectId } : t) };
 }

@@ -26,6 +26,7 @@ export interface Task {
   tracking?: Tracking;
 }
 export interface TodoState { projects: Project[]; active: string; tasks: Task[]; history?: ReminderHistoryEntry[]; shelved?: ShelvedTask[]; undo?: TaskUndo }
+export const NO_PROJECT_ID = "__notch_unassigned__";
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -53,16 +54,17 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
 export function migrate(saved: unknown, legacy: unknown, now: number): TodoState {
   if (isObj(saved) && Array.isArray(saved.projects)) {
     const projects = saved.projects.filter((p): p is Project => isObj(p) && typeof p.id === "string" && typeof p.name === "string");
-    if (!projects.length) projects.push(DEFAULT_PROJECT);
+    if (!projects.length && saved.active !== NO_PROJECT_ID) projects.push(DEFAULT_PROJECT);
+    const fallback = projects[0]?.id ?? NO_PROJECT_ID;
     const ids = new Set(projects.map((p) => p.id));
-    const tasks = (Array.isArray(saved.tasks) ? saved.tasks : []).map((t, i) => task(t, projects[0].id, i, now)).filter((t): t is Task => !!t).map((t) => (ids.has(t.projectId) ? t : { ...t, projectId: projects[0].id }));
-    const active = typeof saved.active === "string" && ids.has(saved.active) ? saved.active : projects[0].id;
+    const tasks = (Array.isArray(saved.tasks) ? saved.tasks : []).map((t, i) => task(t, fallback, i, now)).filter((t): t is Task => !!t).map((t) => ((t.projectId === NO_PROJECT_ID || ids.has(t.projectId)) ? t : { ...t, projectId: fallback }));
+    const active = typeof saved.active === "string" && (saved.active === NO_PROJECT_ID || ids.has(saved.active)) ? saved.active : fallback;
     const shelved: ShelvedTask[] = [];
     const used = new Set(tasks.map(t=>t.id));
     if (Array.isArray(saved.shelved)) for (const raw of saved.shelved) {
       if (!isObj(raw) || (raw.shelf !== "archive" && raw.shelf !== "trash")) continue;
       if (!isObj(raw.task) || typeof raw.task.id !== "string" || !raw.task.id) continue;
-      const entry = task(raw.task, projects[0].id, shelved.length, now);
+      const entry = task(raw.task, fallback, shelved.length, now);
       if (!entry || used.has(entry.id)) continue;
       used.add(entry.id);
       shelved.push({task:stopTracking(entry,num(raw.at)??now),shelf:raw.shelf,at:num(raw.at)??now,index:Math.max(0,Math.floor(num(raw.index)??0))});
