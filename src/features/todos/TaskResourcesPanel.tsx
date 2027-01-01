@@ -6,10 +6,10 @@ import type { Task } from "./model";
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, hasDependencyCycle, safeLink, type Attachment } from "./taskResources";
 import { loadAttachment, saveAttachment } from "./attachmentStorage";
 const field="min-w-0 rounded-[8px] bg-fill-1 px-2 py-1 text-footnote text-label outline-none";
-function MediaItem({item,remove,busy}:{item:Attachment;remove:()=>void;busy:boolean}){
+function MediaItem({item,remove,busy}:{item:Attachment;remove?:()=>void;busy:boolean}){
   const [url,setUrl]=useState<string|null>(null),[error,setError]=useState(false);
   useEffect(()=>{let alive=true,objectUrl:string|undefined;void loadAttachment(item.id).then(blob=>{if(!alive)return;if(!blob){setError(true);return;}objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}).catch(()=>{if(alive)setError(true);});return()=>{alive=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[item.id]);
-  return <div className="grid gap-1 rounded-[8px] bg-fill-2 p-2"><div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-words">{item.name} ({Math.ceil(item.size/1024)} KB)</span>{url&&<a className="underline" href={url} download={item.name}>Save copy</a>}<Button disabled={busy} onClick={remove}>Remove</Button></div>{error&&<span role="alert">Attachment unavailable on this device.</span>}{url&&/^image\/(png|jpeg|gif|webp|bmp|avif)$/.test(item.type)&&<img src={url} alt={item.name} className="max-h-40 max-w-full object-contain"/>}{url&&item.type.startsWith("audio/")&&<audio controls preload="metadata" src={url} className="w-full"/>}</div>;
+  return <div className="grid gap-1 rounded-[8px] bg-fill-2 p-2"><div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-words">{item.name} ({Math.ceil(item.size/1024)} KB)</span>{url&&<a className="underline" href={url} download={item.name}>Save copy</a>}{remove&&<Button disabled={busy} onClick={remove}>Remove</Button>}</div>{error&&<span role="alert">Attachment unavailable on this device.</span>}{url&&/^image\/(png|jpeg|gif|webp|bmp|avif)$/.test(item.type)&&<img src={url} alt={item.name} className="max-h-40 max-w-full object-contain"/>}{url&&item.type.startsWith("audio/")&&<audio controls preload="metadata" src={url} className="w-full"/>}</div>;
 }
 export function TaskResourcesPanel({task,details,tasks,onChange,onBusy}:{task:Task;details:Advanced;tasks:Task[];onChange:(patch:Partial<Advanced>)=>void;onBusy:(busy:boolean)=>void}){
   const [candidate,setCandidate]=useState(""),[link,setLink]=useState(""),[title,setTitle]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[recording,setRecording]=useState(false);
@@ -27,5 +27,18 @@ export function TaskResourcesPanel({task,details,tasks,onChange,onBusy}:{task:Ta
     <div className="flex gap-2"><Button disabled={busy||attachments.length>=MAX_ATTACHMENTS} onClick={()=>void start()}>Record voice note</Button>{recording&&<Button onClick={()=>{const r=recorder.current;if(r&&r.state!=="inactive")r.stop();}}>Stop recording</Button>}{recording&&<span role="status">Recording (max 5 min)</span>}</div>
     <strong>Links</strong>{links.map(l=><div key={l.url} className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-all">{l.title||l.url}</span><Button onClick={()=>{void openMeetingLink(l.url).catch(()=>setError("Could not open link."));}}>Open</Button><Button onClick={()=>onChange({links:links.filter(x=>x.url!==l.url)})}>Remove</Button></div>)}
     <input className={field} placeholder="Link title (optional)" value={title} onChange={e=>setTitle(e.target.value)} maxLength={120}/><div className="flex gap-1"><input className={`${field} flex-1`} placeholder="https://…" value={link} onChange={e=>setLink(e.target.value)} maxLength={2048}/><Button disabled={!safeLink(link)||links.length>=30} onClick={()=>{const url=safeLink(link);if(url&&!links.some(l=>l.url===url))onChange({links:[...links,{url,title:title.trim()}]});setLink("");setTitle("");}}>Add link</Button></div>{error&&<p role="alert" className="break-words">{error}</p>}
+  </section>;
+}
+
+/** Saved resources are viewable without modifying the task. */
+export function TaskResourcesPreview({details,tasks}:{details:Advanced;tasks:Task[]}){
+  const [error,setError]=useState("");
+  const deps=details.dependencies??[],attachments=details.attachments??[],links=details.links??[];
+  if(!deps.length&&!attachments.length&&!links.length)return null;
+  return <section className="grid gap-2 rounded-[8px] bg-fill-1 p-2 text-footnote text-label">
+    {!!deps.length&&<><strong>Dependencies</strong>{deps.map(id=>{const prerequisite=tasks.find(t=>t.id===id);return <div key={id} className="break-words">{prerequisite?.text??"Missing task"} · {prerequisite?.done?"Completed":"Blocked"}</div>;})}</>}
+    {!!attachments.length&&<><strong>Attachments, pictures and voice notes</strong>{attachments.map(item=><MediaItem key={item.id} item={item} busy={false}/>)}</>}
+    {!!links.length&&<><strong>Links</strong>{links.map(l=><div key={l.url} className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-all">{l.title||l.url}</span><Button onClick={()=>{setError("");void openMeetingLink(l.url).catch(()=>setError("Could not open link."));}}>Open</Button></div>)}</>}
+    {error&&<p role="alert">{error}</p>}
   </section>;
 }
