@@ -1,6 +1,6 @@
-//! Camera tool: WebView2 asks the host app before a page may use the camera. Crest's own page gets it, for
-//! video only; the microphone and every other page (a plugin frame, anything navigated to) are refused, so
-//! WebView2 never shows its own prompt either. The grant is not saved in the profile: each request is decided here.
+//! WebView2 media permissions: preserve camera access for the app, and allow microphone access
+//! only in Notch's trusted dashboard origin for voice notes. External origins and plugin frames
+//! remain denied. Grants are not saved in the profile; Windows privacy controls still apply.
 
 use tauri::WebviewWindow;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -11,9 +11,10 @@ use webview2_com::PermissionRequestedEventHandler;
 use windows::core::{Interface, PWSTR};
 
 pub fn install(window: &WebviewWindow) {
-    let _ = window.with_webview(|webview| unsafe {
+    let dashboard = window.label() == "notch";
+    let _ = window.with_webview(move |webview| unsafe {
         let Ok(core) = webview.controller().CoreWebView2() else { return };
-        let handler = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+        let handler = PermissionRequestedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()) };
             let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
             args.PermissionKind(&mut kind)?;
@@ -21,7 +22,7 @@ pub fn install(window: &WebviewWindow) {
             args.Uri(&mut uri)?;
             let page = uri.to_string().unwrap_or_default();
             windows::Win32::System::Com::CoTaskMemFree(Some(uri.0 as _));
-            let Some(allow) = verdict(kind, &page) else { return Ok(()) };
+            let Some(allow) = verdict(kind, &page, dashboard) else { return Ok(()) };
             if let Ok(args3) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
                 let _ = args3.SetSavesInProfile(false);
             }
@@ -33,11 +34,14 @@ pub fn install(window: &WebviewWindow) {
 }
 
 /// Allow, deny, or None to leave other kinds (clipboard and the rest) as they were.
-fn verdict(kind: COREWEBVIEW2_PERMISSION_KIND, uri: &str) -> Option<bool> {
+fn verdict(kind: COREWEBVIEW2_PERMISSION_KIND, uri: &str, dashboard: bool) -> Option<bool> {
     match kind {
         COREWEBVIEW2_PERMISSION_KIND_CAMERA => Some(tauri::Url::parse(uri).is_ok_and(|u| crate::own_page(&u))),
-        // The Camera tool asks for video only, and no page of Crest records sound.
-        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE => Some(false),
+        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE => Some(dashboard && tauri::Url::parse(uri).is_ok_and(|u| {
+            matches!(u.scheme(), "http" | "https") && u.username().is_empty() && u.password().is_none() &&
+                (u.host_str() == Some("tauri.localhost") ||
+                    (cfg!(debug_assertions) && u.host_str() == Some("localhost") && u.port() == Some(1420)))
+        })),
         _ => None,
     }
 }
@@ -48,12 +52,17 @@ mod tests {
     use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ;
 
     #[test]
-    fn camera_only_for_crests_own_page() {
-        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "http://tauri.localhost/"), Some(true));
-        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "http://crestplugin.localhost/demo/index.html"), Some(false));
-        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "https://example.com/"), Some(false));
-        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "not a url"), Some(false));
-        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "http://tauri.localhost/"), Some(false));
-        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, "http://tauri.localhost/"), None);
+    fn media_only_for_trusted_pages() {
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "http://tauri.localhost/", true), Some(true));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "http://crestplugin.localhost/demo/index.html", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "https://example.com/", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CAMERA, "not a url", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "http://tauri.localhost/", true), Some(true));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "http://tauri.localhost/", false), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "http://crestplugin.localhost/demo/index.html", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "https://example.com/", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "about:blank", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "not a url", true), Some(false));
+        assert_eq!(verdict(COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, "http://tauri.localhost/", true), None);
     }
 }
