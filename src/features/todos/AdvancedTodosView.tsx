@@ -74,12 +74,12 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
     if (tasks.some(t => t.id === selected) && selected !== id) return;
     setDeleteTaskId(null); setMenuId(null); setPendingBatch(null); setBulk(false); setPicked(new Set()); setInitialSubtask(subtaskId); setSelected(id);
   };
-  const closeEditor = () => { setSelected(null); setInitialSubtask(null); };
+  const closeEditor = () => { setSelected(null); setInitialSubtask(null); setNewTask(null); };
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [newTask, setNewTask] = useState<Task | null>(null);
   const [projectName, setProjectName] = useState("");
   const [projectConfirm, setProjectConfirm] = useState<"clear" | null>(null);
-  const task = tasks.find((t) => t.id === selected);
+  const task = newTask ?? tasks.find((t) => t.id === selected);
   const currentProject = projects.some((p) => p.id === project) ? project : active;
   const scoped = tasks.filter((t) => (project === "*" || t.projectId === currentProject) && (!detailId || t.id === detailId));
   const completed = scoped.filter((t) => t.done).length;
@@ -134,13 +134,19 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
     if (canReorder) todoActions.reorderTasks(source, target, filtered.map(t => t.id));
   };
   useEffect(()=>{if(!projectDialog||alertsOpen)return;holdOpen(true);return()=>holdOpen(false);},[projectDialog,alertsOpen]);
-  // Keep the list component mounted so filters, project and expansion state survive editing.
-  if (task) return <TaskEditor key={task.id} task={task} initialSubtask={initialSubtask} back={closeEditor} />;
   const showList = (id = "*", taskId: string | null = null) => {
     closeBatch(); setShelf(null); setShowTemplates(false); setProjectConfirm(null); setDetailId(taskId); setProject(id); setPage("list"); setQuery(""); resetFilters();
     if (id !== "*" && projects.some(p=>p.id===id)) todoActions.setActive(id);
     if (taskId) setExpanded(prev=>new Set([...prev, taskId]));
   };
+  const startNewTask = () => {
+    closeBatch(); setSelected(null); setInitialSubtask(null); setSidebarTaskMenu(null); setProjectMenu(null); setDeleteTaskId(null);
+    setNewTask({id:crypto.randomUUID(),projectId:currentProject,text:"",done:false,starred:false,color:null,due:null,alertAt:null,createdAt:Date.now(),doneAt:null});
+  };
+  // Keep the navigation state in this component while the full editor replaces its contents.
+  if (task) return <TaskEditor key={task.id} task={task} creating={newTask!==null} initialSubtask={initialSubtask} back={closeEditor} onSaved={(id,projectId)=>{
+    closeEditor(); setOpenProjects(prev=>new Set([...prev,projectId])); showList(projectId,id);
+  }} />;
   const overview = () => { closeBatch(); setShelf(null); setShowTemplates(false); setDetailId(null); setProject("*"); setQuery(""); resetFilters(); setPage("overview"); };
   const sidebarTasks = (id:string) => sortTasks(tasks.filter(t=>t.projectId===id && `${t.text} ${advanced(t.advanced).description} ${(t.advanced?.tags??[]).join(" ")} ${advanced(t.advanced).subtasks.map(s=>s.text).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())));
   const targetProject = projects.find(p=>p.id===projectDialog?.id);
@@ -150,7 +156,7 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const sidebarRow = "flex w-full min-w-0 items-center gap-1 rounded-[7px] px-1.5 py-1 text-start text-footnote text-label hover:bg-fill-2";
   return <div className="relative flex h-full min-h-0 min-w-0 gap-2 px-3 pb-2">
     <aside aria-label="Task navigation" className="flex w-[185px] max-w-[40%] shrink-0 flex-col gap-1 overflow-y-auto rounded-[10px] bg-fill-1 p-2 [scrollbar-width:thin]">
-      <button type="button" className={sidebarRow} onClick={()=>showList(currentProject)}>＋ New task</button>
+      <button type="button" className={sidebarRow} onClick={startNewTask}>＋ New task</button>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} w-full`} value={query} onChange={e=>{closeBatch();setDetailId(null);setProject("*");setPage("list");setQuery(e.target.value);}} />
       <button type="button" className={`${sidebarRow} ${page==="overview"?"bg-fill-2":""}`} onClick={overview}>⌂ Overview</button>
       <div className="mt-1 flex items-center justify-between gap-1"><strong className={label}>Projects</strong><button type="button" aria-label="New project" className={taskIcon} onClick={()=>{setProjectMenu(null);setProjectName("");setProjectDialog({kind:"new"});}}>＋</button></div>
@@ -177,9 +183,6 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
       {project !== "*" && completed > 0 && <Button onClick={() => setProjectConfirm(v => v === "clear" ? null : "clear")}>Clear completed</Button>}
     </div>
     {projectConfirm === "clear" && project !== "*" && <div className="flex shrink-0 flex-wrap items-center gap-1 text-label"><span>Move completed tasks in this project to Trash?</span><Button onClick={()=>{todoActions.clearDone(currentProject);setProjectConfirm(null);}}>Confirm</Button><Button onClick={()=>setProjectConfirm(null)}>Cancel</Button></div>}
-    <form className="flex shrink-0 gap-1" onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; todoActions.setActive(currentProject); todoActions.add(draft.trim()); setDraft(""); setDetailId(null); setQuery(""); resetFilters(); }}>
-      <input className={`${field} flex-1`} aria-label={translate("Neue Aufgabe")} placeholder={translate("Neue Aufgabe")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} /><button type="submit" disabled={!draft.trim()} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">Add task</button>
-    </form>
     {shelf&&editingId===null&&<TaskShelfPanel key={shelf} shelf={shelf} onClose={()=>setShelf(null)}/>}
     {showTemplates && editingId===null && <TaskTemplatesPanel projectId={currentProject} onClose={()=>setShowTemplates(false)} onCreated={()=>{setShowTemplates(false);setQuery("");resetFilters();}}/>}
     {(bulk || menuTask) && <div className="grid shrink-0 gap-1 rounded-[8px] bg-fill-1 p-2 text-footnote text-label">
@@ -239,12 +242,14 @@ function ExpandedSubtasks({task, subtasks, editingAnother, openEditor}: {task: T
     </div>)}
   </div>;
 }
-function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => void; initialSubtask: string | null }) {
+function TaskEditor({ task, back, initialSubtask, creating, onSaved }: { task: Task; back: () => void; initialSubtask: string | null; creating: boolean; onSaved: (id:string,projectId:string)=>void }) {
   const [baseline] = useState(() => JSON.stringify(task));
   const changed = JSON.stringify(task) !== baseline;
   const [text, setText] = useState(task.text);
   const [a, setA] = useState(() => advanced(task.advanced));
-  const {tasks,shelved}=todos.use();
+  const {tasks,shelved,projects}=todos.use();
+  const [projectId,setProjectId]=useState(task.projectId);
+  const [saveError,setSaveError]=useState("");
   const graph=[...tasks,...(shelved??[]).map(e=>e.task)];
   const [resourceBusy,setResourceBusy]=useState(false);
   const dependencyBlocked=blockedBy({...task,advanced:a},tasks).length>0;
@@ -264,11 +269,18 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const oldRule=task.reminder?.recurrence;
   const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
   const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
-  const valid = !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
+  const valid = projects.some(p=>p.id===projectId) && !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 px-4 pb-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">Edit task</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button><Button disabled={resourceBusy} onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end}); back(); }}>{translate("Speichern")}</Button></div></div>
+    <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">{creating?"New task":"Edit task"}</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button>{!creating&&<Button disabled={resourceBusy} onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button>}<Button primary disabled={!valid} onClick={() => {
+      if (!creating && JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) {setSaveError("Task changed. Cancel and reopen to avoid overwriting it.");return;}
+      const edit={text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end};
+      const saved=creating?todoActions.createTaskEditor(task.id,projectId,edit):todoActions.saveTaskEditor(task.id,edit,projectId);
+      if(saved){if(creating||projectId!==task.projectId)onSaved(task.id,projectId);else back();}else setSaveError("Could not save. Check the project, dependencies and schedule.");
+    }}>{creating?"Create":translate("Speichern")}</Button></div></div>
+    {saveError&&<p role="alert" className={label}>{saveError}</p>}
     {changed && <p role="alert" className={label}>This task changed while you were editing (for example from an alarm). Cancel and reopen to avoid overwriting the latest changes.</p>}
     <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto [scrollbar-width:thin]">
+      <label className={`flex flex-col gap-1 ${label}`}>Project<select className={field} value={projectId} onChange={e=>setProjectId(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
       <div className="grid gap-1"><span className={label}>Tags</span><div className="flex flex-wrap gap-1">{(a.tags??[]).map(tag=><button key={tag} type="button" className={field} aria-label={`Remove tag ${tag}`} onClick={()=>setA(v=>({...v,tags:(v.tags??[]).filter(t=>t!==tag)}))}>{tag} ×</button>)}</div><div className="flex gap-1"><input className={`${field} flex-1`} aria-label="New tag" placeholder="New tag" maxLength={40} value={tagDraft} onChange={e=>setTagDraft(e.target.value)}/><Button disabled={!tagDraft.trim()||(a.tags??[]).length>=20} onClick={()=>{setA(v=>({...v,tags:normalizeTags([...(v.tags??[]),tagDraft])}));setTagDraft("");}}>Add tag</Button></div></div>

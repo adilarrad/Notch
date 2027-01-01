@@ -109,16 +109,34 @@ export const todoActions = {
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
   remove: (id: string) => todos.set(s=>rememberUndo(s,shelveTasks(s,[id],"trash",Date.now()),[id],"deletion")),
   setDue: (id: string, due: number | null) => patchTask(id, (t) => ({ due, alertAt: t.done ? null : firstAlert(due, t.reminder, Date.now()), ...(t.reminder?.recurrence ? { reminder: normalizeReminder({ ...t.reminder, recurrence: due === null ? undefined : { ...t.reminder.recurrence, anchor: due === t.due ? t.reminder.recurrence.anchor : due } }) } : {}), ...(due === null && t.advanced ? { advanced: { ...t.advanced, repeat: "none" as const } } : {}) })),
-  saveTaskEditor(id: string, edit: TaskEdit) {
+  /** Commit a new task only after the full editor validates. No placeholder enters the scheduler. */
+  createTaskEditor(id: string, projectId: string, edit: TaskEdit): boolean {
     const now=Date.now();
+    let created=false;
+    todos.set(s=>{
+      if (!s.projects.some(p=>p.id===projectId) || s.tasks.some(t=>t.id===id) || (s.shelved??[]).some(e=>e.task.id===id)) return s;
+      const draft: Task={id,projectId,text:"",done:false,starred:false,color:null,due:null,alertAt:null,createdAt:now,doneAt:null};
+      const updated=prepareTaskEdit(draft,edit,now);
+      if (!updated || hasDependencyCycle(id,updated.advanced?.dependencies??[],[...s.tasks,...(s.shelved??[]).map(e=>e.task)]) || (edit.progress==="completed" && blockedBy(updated,s.tasks).length)) return s;
+      created=true;
+      const next={...s,tasks:[updated,...s.tasks]};
+      return edit.progress==="completed" ? rememberUndo(next,completeInState(next,id,now),[id],"completion") : next;
+    });
+    return created;
+  },
+  saveTaskEditor(id: string, edit: TaskEdit, projectId?: string): boolean {
+    const now=Date.now();
+    let saved=false;
     todos.set(s=>{
       const original=s.tasks.find(t=>t.id===id);
-      if (!original) return s;
-      const updated=prepareTaskEdit(original,edit,now);
+      if (!original || (projectId!==undefined && !s.projects.some(p=>p.id===projectId))) return s;
+      const updated=prepareTaskEdit(projectId===undefined?original:{...original,projectId},edit,now);
       if (!updated || hasDependencyCycle(id,updated.advanced?.dependencies??[],[...s.tasks,...(s.shelved??[]).map(e=>e.task)]) || (edit.progress==="completed" && !original.done && blockedBy(updated,s.tasks).length)) return s;
+      saved=true;
       const next={...s,tasks:s.tasks.map(t=>t.id===id?updated:t)};
       return edit.progress==="completed" && !updated.done ? rememberUndo(next,completeInState(next,id,now),[id],"completion") : next;
     });
+    return saved;
   },
   saveAdvanced: (id: string, text: string, a: Advanced, due: number | null) => {
     if (!text.trim() || (due !== null && !Number.isFinite(due))) return;
