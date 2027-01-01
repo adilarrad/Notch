@@ -18,7 +18,8 @@ import { DateTime24Input } from "./DateTime24Input";
 import { formatDateTime24, minuteDateTime, parseDateTime24 } from "./dateTime24";
 import { AlarmSoundField } from "./ReminderAlarmSettings";
 import { type SoundChoice } from "./alarmChoices";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { requestSize } from "../../notch/size";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
 import { Check, Trash } from "../../ui/iconset";
@@ -33,9 +34,9 @@ const label = "text-caption text-label-2";
 const taskIcon = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill-2 text-label hover:bg-fill-3 focus-visible:outline disabled:opacity-40";
 export function AdvancedTodosView() {
   const open=groupedAlertsOpen.use();
-  return <div className="h-full min-h-0"><div className={open?"hidden":"h-full min-h-0"}><AdvancedTodosViewContent /></div>{open&&<GroupedAlertsView />}</div>;
+  return <div className="h-full min-h-0"><div className={open?"hidden":"h-full min-h-0"}><AdvancedTodosViewContent alertsOpen={open} /></div>{open&&<GroupedAlertsView />}</div>;
 }
-function AdvancedTodosViewContent() {
+function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const state = todos.use();
   const { projects, active, tasks } = state;
   const [shelf,setShelf]=useState<Shelf|null>(null);
@@ -102,9 +103,14 @@ function AdvancedTodosViewContent() {
   const group = filterGroups.find(g => g.id === filterType) ?? filterGroups[0];
   const activeFilters = filterGroups.filter(g => g.value !== g.options[0][0]);
   const resetFilters = () => { for (const g of filterGroups) g.set(g.options[0][0]); };
-  // Keep an open editor mounted even if a filter or search would otherwise hide it.
-  const visible = task && !filtered.some(t => t.id === task.id) ? [task, ...filtered] : filtered;
+  const visible = filtered;
   const editingId = task?.id ?? null;
+  const editorVisible = editingId !== null && !alertsOpen;
+  useEffect(() => {
+    if (!editorVisible) return;
+    requestSize("todos", { w: 640, h: 420 });
+    return () => requestSize("todos", null);
+  }, [editorVisible]);
   const selectedIds = visibleSelection(filtered, picked);
   const menuTask = filtered.find(t => t.id === menuId);
   const actionIds = bulk ? selectedIds : menuTask ? [menuTask.id] : [];
@@ -119,6 +125,8 @@ function AdvancedTodosViewContent() {
   const moveTask = (source: string, target: string) => {
     if (canReorder) todoActions.reorderTasks(source, target, filtered.map(t => t.id));
   };
+  // Keep the list component mounted so filters, project and expansion state survive editing.
+  if (task) return <TaskEditor key={task.id} task={task} initialSubtask={initialSubtask} back={closeEditor} />;
   return <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2">
     <div className="flex shrink-0 flex-wrap gap-1">
       <select aria-label="Project" className={field} value={project === "*" ? "*" : currentProject} onChange={(e) => { const id = e.target.value; closeBatch(); setProject(id); setProjectConfirm(null); setProjectName(""); if (id !== "*") todoActions.setActive(id); }}><option value="*">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -183,7 +191,7 @@ function AdvancedTodosViewContent() {
         {!bulk && <button type="button" className={taskIcon} aria-label={`More actions for ${t.text}`} title="More actions" disabled={editingId!==null} onClick={()=>{setMenuId(id=>id===t.id?null:t.id);setPendingBatch(null);setDestination("");setDeleteTaskId(null);}}>⋯</button>}
         <button type="button" className={taskIcon} aria-label={isExpanded ? `Collapse ${t.text}` : `Expand ${t.text}`} aria-expanded={isEditing || isExpanded} disabled={isEditing} onClick={() => toggleExpanded(t.id)}>{isExpanded || isEditing ? "▴" : "▾"}</button>
       </div>
-      {isEditing ? <TaskEditor key={t.id} task={t} initialSubtask={initialSubtask} back={closeEditor} /> : isExpanded && <><ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} /><TaskTimePanel task={t} disabled={editingId !== null}/></>}
+      {isExpanded && <><ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} /><TaskTimePanel task={t} disabled={editingId !== null}/></>}
       {deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Move {t.text} to Trash and suspend its alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}</div>; })}
     </div>
   </div>;
@@ -235,10 +243,10 @@ function TaskEditor({ task, back, initialSubtask }: { task: Task; back: () => vo
   const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
   const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
   const valid = !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
-  return <div className="mb-2 ms-8 flex min-w-0 flex-col gap-2 rounded-[8px] bg-fill-1 p-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button><div className="flex gap-1"><Button disabled={resourceBusy} onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end}); back(); }}>{translate("Speichern")}</Button></div></div>
+  return <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 px-4 pb-2">
+    <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">Edit task</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button><Button disabled={resourceBusy} onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button><Button primary disabled={!valid} onClick={() => { if (JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) return; todoActions.saveTaskEditor(task.id, {text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end}); back(); }}>{translate("Speichern")}</Button></div></div>
     {changed && <p role="alert" className={label}>This task changed while you were editing (for example from an alarm). Cancel and reopen to avoid overwriting the latest changes.</p>}
-    <div className="min-w-0 space-y-2">
+    <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto [scrollbar-width:thin]">
       <label className={`flex flex-col gap-1 ${label}`}>{translate("Titel")}<input className={field} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></label>
       <label className={`flex flex-col gap-1 ${label}`}>Description<textarea className={`${field} resize-y`} rows={2} value={a.description} maxLength={8000} onChange={(e) => setA({ ...a, description: e.target.value })} /></label>
       <div className="grid gap-1"><span className={label}>Tags</span><div className="flex flex-wrap gap-1">{(a.tags??[]).map(tag=><button key={tag} type="button" className={field} aria-label={`Remove tag ${tag}`} onClick={()=>setA(v=>({...v,tags:(v.tags??[]).filter(t=>t!==tag)}))}>{tag} ×</button>)}</div><div className="flex gap-1"><input className={`${field} flex-1`} aria-label="New tag" placeholder="New tag" maxLength={40} value={tagDraft} onChange={e=>setTagDraft(e.target.value)}/><Button disabled={!tagDraft.trim()||(a.tags??[]).length>=20} onClick={()=>{setA(v=>({...v,tags:normalizeTags([...(v.tags??[]),tagDraft])}));setTagDraft("");}}>Add tag</Button></div></div>
