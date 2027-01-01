@@ -18,7 +18,7 @@ import { DateTime24Input } from "./DateTime24Input";
 import { formatDateTime24, minuteDateTime, parseDateTime24 } from "./dateTime24";
 import { AlarmSoundField } from "./ReminderAlarmSettings";
 import { type SoundChoice } from "./alarmChoices";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { requestSize } from "../../notch/size";
 import { holdOpen } from "../../notch/useNotchState";
 import { t as translate } from "../../i18n";
@@ -133,7 +133,7 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const moveTask = (source: string, target: string) => {
     if (canReorder) todoActions.reorderTasks(source, target, filtered.map(t => t.id));
   };
-  useEffect(()=>{if(!projectDialog||alertsOpen)return;holdOpen(true);return()=>holdOpen(false);},[projectDialog,alertsOpen]);
+  useEffect(()=>{if((!projectDialog&&!deleteTaskId)||alertsOpen)return;holdOpen(true);return()=>holdOpen(false);},[projectDialog,deleteTaskId,alertsOpen]);
   useEffect(()=>{if(detailId&&!tasks.some(t=>t.id===detailId)){setDetailId(null);setDeleteTaskId(null);setMenuId(null);setPendingBatch(null);}},[detailId,tasks]);
   const showList = (id = "*", taskId: string | null = null) => {
     closeBatch(); setShelf(null); setShowTemplates(false); setProjectConfirm(null); setDetailId(taskId); setDeleteTaskId(null); setSidebarTaskMenu(null); setProjectMenu(null); setProject(id); setPage("list"); setQuery(""); resetFilters();
@@ -156,7 +156,7 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const reminderRows = [...tasks.filter(t=>!t.done&&t.alertAt!==null).map(t=>({id:t.id,task:t,title:t.text,at:t.alertAt!})), ...tasks.filter(t=>!t.done).flatMap(t=>advanced(t.advanced).subtasks.filter(s=>!s.done&&s.schedule&&s.schedule.alertAt!==null).map(s=>({id:JSON.stringify([t.id,s.id]),task:t,title:`${t.text} · ${s.text}`,at:s.schedule!.alertAt!})))].sort((a,b)=>a.at-b.at);
   const sidebarRow = "flex w-full min-w-0 items-center gap-1 rounded-[7px] px-1.5 py-1 text-start text-footnote text-label hover:bg-fill-2";
   return <div className="relative flex h-full min-h-0 min-w-0 gap-2 px-3 pb-2">
-    <aside aria-label="Task navigation" className="flex w-[185px] max-w-[40%] shrink-0 flex-col gap-1 overflow-y-auto rounded-[10px] bg-fill-1 p-2 [scrollbar-width:thin]">
+    <aside inert={!!projectDialog||!!deleteTaskId} aria-label="Task navigation" className="flex w-[185px] max-w-[40%] shrink-0 flex-col gap-1 overflow-y-auto rounded-[10px] bg-fill-1 p-2 [scrollbar-width:thin]">
       <button type="button" className={sidebarRow} onClick={startNewTask}>＋ New task</button>
       <input aria-label="Search tasks" placeholder="Search tasks" className={`${field} w-full`} value={query} onChange={e=>{closeBatch();setDetailId(null);setProject("*");setPage("list");setQuery(e.target.value);}} />
       <button type="button" className={`${sidebarRow} ${page==="overview"?"bg-fill-2":""}`} onClick={overview}>⌂ Overview</button>
@@ -171,6 +171,8 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
       <button type="button" className={`${sidebarRow} mt-1 ${page==="list"&&project==="*"&&!detailId?"bg-fill-2":""}`} onClick={()=>showList()}>All tasks</button>
       <div className="mt-auto grid gap-1 pt-2"><button type="button" className={sidebarRow} onClick={()=>{showList();setShowTemplates(true);}}>Templates</button><button type="button" className={sidebarRow} onClick={()=>{showList();setShelf("archive");}}>Archive ({(state.shelved??[]).filter(e=>e.shelf==="archive").length})</button><button type="button" className={sidebarRow} onClick={()=>{showList();setShelf("trash");}}>Trash ({(state.shelved??[]).filter(e=>e.shelf==="trash").length})</button>{state.undo&&<Button disabled={!canUndo(state)} onClick={()=>todoActions.undo()}>Undo {state.undo.label}</Button>}</div>
     </aside>
+    <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px]">
+    <div inert={!!projectDialog||!!deleteTaskId} className={`flex min-h-0 min-w-0 flex-1 ${projectDialog||deleteTaskId?"blur-[4px]":""}`}>
     {page==="overview"?<main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-1 [scrollbar-width:thin]"><div className="grid gap-2"><strong className="text-footnote text-label">Overview</strong><section className="grid gap-2 rounded-[10px] bg-fill-1 p-3"><strong className="text-footnote text-label">To-Dos</strong><div className="grid grid-cols-3 gap-1">{([ ["Pending","pending"], ["In progress","in-progress"], ["Completed","completed"] ] as const).map(([name,value])=><button key={value} type="button" className="rounded-[8px] bg-fill-2 p-2 text-start" onClick={()=>{showList();setStatus(value);}}><div className="text-label tabular-nums text-lg font-semibold">{tasks.filter(t=>taskProgress(t)===value).length}</div><div className={label}>{name}</div></button>)}</div></section><section className="grid gap-2 rounded-[10px] bg-fill-1 p-3"><strong className="text-footnote text-label">Reminders</strong>{!reminderRows.length&&<span className={label}>No upcoming reminders.</span>}{reminderRows.slice(0,8).map(r=><button key={r.id} type="button" className="flex items-center gap-2 rounded-[7px] bg-fill-2 p-2 text-start" onClick={()=>showList(r.task.projectId,r.task.id)}><span className="min-w-0 flex-1 truncate text-footnote text-label">{r.title}</span><span className={`${label} shrink-0`}>{formatDateTime24(r.at)}</span></button>)}{reminderRows.length>8&&<button type="button" className={sidebarRow} onClick={()=>showList()}>View all tasks</button>}</section></div></main>:<main className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-y-auto p-1 [scrollbar-width:thin]">
     <div className="flex shrink-0 items-center gap-1"><strong className="min-w-0 flex-1 truncate text-footnote text-label">{detailId?tasks.find(t=>t.id===detailId)?.text??"Task":project==="*"?"All tasks":currentProject===NO_PROJECT_ID?"Tasks":projects.find(p=>p.id===currentProject)?.name}</strong>{detailId&&<Button onClick={()=>showList(project)}>All in project</Button>}</div>
     {!detailId && !shelf && !showTemplates && <>
@@ -218,14 +220,32 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
         {!bulk && <button type="button" className={taskIcon} aria-label={`More actions for ${t.text}`} title="More actions" disabled={editingId!==null} onClick={()=>{setMenuId(id=>id===t.id?null:t.id);setPendingBatch(null);setDestination("");setDeleteTaskId(null);}}>⋯</button>}
         {!isDetail && <button type="button" className={taskIcon} aria-label={isExpanded ? `Collapse ${t.text}` : `Expand ${t.text}`} aria-expanded={isEditing || isExpanded} disabled={isEditing} onClick={() => toggleExpanded(t.id)}>{isExpanded || isEditing ? "▴" : "▾"}</button>}
       </div>
-      {deleteTaskId === t.id && <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-caption text-label" role="group" aria-label={`Confirm deletion of ${t.text}`}><span className="min-w-0 flex-1 break-words">Move {t.text} to Trash and suspend its alarms?</span><Button onClick={() => { todoActions.remove(t.id); setDeleteTaskId(null); }}>Delete</Button><Button onClick={() => setDeleteTaskId(null)}>Cancel</Button></div>}
+
       {isDetail && <div className="grid gap-2 p-2 text-footnote text-label"><div className={label}>{t.projectId===NO_PROJECT_ID?"No project":projects.find(p=>p.id===t.projectId)?.name??"No project"}</div>{a.description && <section className="grid gap-1 rounded-[8px] bg-fill-1 p-2"><strong>Description</strong><p className="whitespace-pre-wrap break-words">{a.description}</p></section>}<TaskResourcesPreview key={t.id} details={a} tasks={tasks}/></div>}
       {isExpanded && <><ExpandedSubtasks task={t} subtasks={a.subtasks} editingAnother={editingId !== null} openEditor={id => openEditor(t.id, id)} /><TaskTimePanel task={t} disabled={editingId !== null}/></>}
 </div>; })}
     </div>}
     </main>}
-    {projectDialog&&<div className="absolute inset-0 z-20 flex items-center justify-center rounded-[10px] bg-black/60 p-3" role="dialog" aria-modal="true" aria-label={projectDialog.kind==="new"?"New project":projectDialog.kind==="rename"?"Rename project":"Delete project"}><div className="grid w-[290px] max-w-full gap-3 rounded-[12px] bg-fill-2 p-3 text-footnote text-label"><strong>{projectDialog.kind==="new"?"New project":projectDialog.kind==="rename"?"Rename project":"Delete project"}</strong>{projectDialog.kind==="delete"?<><p className="break-words">Delete {targetProject?.name}? {projectTaskCount?`${projectTaskCount} active task(s) will move to Trash and their alarms will stop.`:"This project has no active tasks."}</p><div className="flex justify-end gap-1"><Button onClick={()=>setProjectDialog(null)}>Cancel</Button><Button disabled={!targetProject} onClick={()=>{if(!targetProject)return;todoActions.removeProject(targetProject.id);overview();setProjectDialog(null);}}>Delete</Button></div></>:<form className="grid gap-2" onSubmit={e=>{e.preventDefault();if(!nameValid)return;if(projectDialog.kind==="new"){todoActions.addProject(projectName.trim());const id=todos.get().active;setOpenProjects(v=>new Set([...v,id]));showList(id);}else if(targetProject)todoActions.renameProject(targetProject.id,projectName.trim());setProjectDialog(null);}}><input autoFocus aria-label="Project name" className={field} placeholder="Project name" maxLength={80} value={projectName} onChange={e=>setProjectName(e.target.value)}/><div className="flex justify-end gap-1"><Button onClick={()=>setProjectDialog(null)}>Cancel</Button><button type="submit" disabled={!nameValid} className="rounded-[8px] bg-fill-3 px-3 py-1 disabled:opacity-40">{projectDialog.kind==="new"?"Create":"Save"}</button></div></form>}</div></div>}
+    </div>
+    {projectDialog&&<TaskDialog title={projectDialog.kind==="new"?"New project":projectDialog.kind==="rename"?"Rename project":"Delete project"} cancel={()=>setProjectDialog(null)} action={projectDialog.kind==="new"?"Create":projectDialog.kind==="rename"?"Save":"Delete"} disabled={projectDialog.kind==="delete"?!targetProject:!nameValid} submit={()=>{
+      if(projectDialog.kind==="delete"){if(!targetProject)return;todoActions.removeProject(targetProject.id);overview();}
+      else {if(!nameValid)return;if(projectDialog.kind==="new"){todoActions.addProject(projectName.trim());const id=todos.get().active;setOpenProjects(v=>new Set([...v,id]));showList(id);}else if(targetProject)todoActions.renameProject(targetProject.id,projectName.trim());}
+      setProjectDialog(null);
+    }} focusSubmit={projectDialog.kind==="delete"}>
+      {projectDialog.kind==="delete"?<p className="break-words">Delete {targetProject?.name}? {projectTaskCount?`${projectTaskCount} active task(s) will move to Trash and their alarms will stop.`:"This project has no active tasks."}</p>:<input autoFocus aria-label="Project name" className={field} placeholder="Project name" maxLength={80} value={projectName} onChange={e=>setProjectName(e.target.value)}/>}
+    </TaskDialog>}
+    {deleteTaskId&&!projectDialog&&<TaskDialog title="Delete task?" action="Delete" focusSubmit cancel={()=>setDeleteTaskId(null)} disabled={!tasks.some(t=>t.id===deleteTaskId)} submit={()=>{todoActions.remove(deleteTaskId);setDeleteTaskId(null);}}/>}
+    </div>
 
+  </div>;
+}
+/** Opaque floating surface, shared by project and task confirmations. */
+function TaskDialog({title,action,cancel,submit,disabled=false,focusSubmit=false,children}:{title:string;action:string;cancel:()=>void;submit:()=>void;disabled?:boolean;focusSubmit?:boolean;children?:ReactNode}) {
+  return <div className="absolute inset-0 z-20 flex items-center justify-center rounded-[10px] bg-black/20 p-3" role="dialog" aria-modal="true" aria-label={title} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();cancel();}}}>
+    <form className="grid w-[290px] max-w-full max-h-full overflow-y-auto gap-3 rounded-[12px] border border-separator bg-elevated p-3 text-footnote text-label shadow-lg" onSubmit={e=>{e.preventDefault();if(!disabled)submit();}}>
+      <strong>{title}</strong>{children}
+      <div className="flex justify-end gap-1"><button type="button" className="rounded-full bg-fill-2 px-3 py-1.5" onClick={cancel}>Cancel</button><button type="submit" autoFocus={focusSubmit} disabled={disabled} className="rounded-full bg-primary px-3 py-1.5 text-on-primary disabled:opacity-40">{action}</button></div>
+    </form>
   </div>;
 }
 /** The collapsed task keeps the ordinary row; expansion exposes immediate actions without opening the editor. */
@@ -277,8 +297,8 @@ function TaskEditor({ task, back, initialSubtask, creating, onSaved }: { task: T
   const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
   const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
   const valid = (projectId===NO_PROJECT_ID||projects.some(p=>p.id===projectId)) && !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
-  return <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 px-4 pb-2">
-    <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">{creating?"New task":"Edit task"}</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button>{!creating&&<Button disabled={resourceBusy} onClick={() => confirm ? (todoActions.remove(task.id), back()) : setConfirm(true)}>{confirm ? "Confirm delete" : translate("Löschen")}</Button>}<Button primary disabled={!valid} onClick={() => {
+  return <div className="relative h-full min-h-0 min-w-0"><div inert={confirm} className={`flex h-full min-h-0 min-w-0 flex-col gap-2 px-4 pb-2 ${confirm?"blur-[4px]":""}`}>
+    <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">{creating?"New task":"Edit task"}</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button>{!creating&&<Button disabled={resourceBusy} onClick={() => setConfirm(true)}>{translate("Löschen")}</Button>}<Button primary disabled={!valid} onClick={() => {
       if (!creating && JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) {setSaveError("Task changed. Cancel and reopen to avoid overwriting it.");return;}
       const edit={text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end};
       const saved=creating?todoActions.createTaskEditor(task.id,projectId,edit):todoActions.saveTaskEditor(task.id,edit,projectId);
@@ -317,5 +337,6 @@ function TaskEditor({ task, back, initialSubtask, creating, onSaved }: { task: T
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!sub.trim() || a.subtasks.length >= 50) return; setA({ ...a, subtasks: [...a.subtasks, { id: crypto.randomUUID(), text: sub.trim(), done: false }] }); setSub(""); }}><input aria-label="New subtask" placeholder="New subtask" className={`${field} flex-1`} maxLength={300} value={sub} onChange={(e) => setSub(e.target.value)} /><button type="submit" disabled={!sub.trim() || a.subtasks.length >= 50} className="rounded-[8px] bg-fill-2 px-2 text-footnote disabled:opacity-40">{translate("Hinzufügen")}</button></form>
       {rule.unit !== "none" && <p className={label}>Alarms repeat automatically at the scheduled interval. Completing an occurrence advances the task deadline and resets ordinary checklist items. Scheduled subtasks keep their own schedules. Subtask actions here take effect when you save the parent. Pause the alarm from the task list.</p>}
     </div>
+  </div>{confirm&&<TaskDialog title="Delete task?" action="Delete" focusSubmit cancel={()=>setConfirm(false)} submit={()=>{todoActions.remove(task.id);back();}}/>}
   </div>;
 }
