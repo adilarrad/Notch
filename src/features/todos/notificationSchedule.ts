@@ -14,6 +14,8 @@ export interface NotificationSchedule {
   window?: { from: number; to: number };
   recoverMissed: boolean;
   minGapMinutes?: number;
+  /** Optional follow-up after acknowledgment, while the task remains unfinished. */
+  repeatUntilDoneMinutes?: number;
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const integer = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;
@@ -30,6 +32,8 @@ export function normalizeNotificationSchedule(raw: unknown): NotificationSchedul
   }
   const minGapMinutes = raw.minGapMinutes;
   if (minGapMinutes !== undefined && !integer(minGapMinutes,0,1440)) return;
+  const repeatUntilDoneMinutes = raw.repeatUntilDoneMinutes;
+  if (repeatUntilDoneMinutes !== undefined && !integer(repeatUntilDoneMinutes,1,525600)) return;
   const c = raw.cadence;
   let cadence: NotificationCadence;
   switch(c.kind) {
@@ -58,7 +62,9 @@ export function normalizeNotificationSchedule(raw: unknown): NotificationSchedul
       cadence = {kind:c.kind,leadMinutes:c.leadMinutes,intervalMinutes:c.intervalMinutes}; break;
     default: return;
   }
-  return {version:1,startAt,...(endAt!==undefined?{endAt}:{}),cadence,...(window?{window}:{}),recoverMissed:raw.recoverMissed!==false,...(minGapMinutes!==undefined?{minGapMinutes}:{})};
+  const effectiveGap = Math.max(minGapMinutes??0,cadence.kind==="daily-random"?cadence.minGap:0);
+  if (repeatUntilDoneMinutes !== undefined && repeatUntilDoneMinutes < effectiveGap) return;
+  return {version:1,startAt,...(endAt!==undefined?{endAt}:{}),cadence,...(window?{window}:{}),recoverMissed:raw.recoverMissed!==false,...(minGapMinutes!==undefined?{minGapMinutes}:{}),...(repeatUntilDoneMinutes!==undefined?{repeatUntilDoneMinutes}:{})};
 }
 // Occurrence IDs remain unchanged after snooze, so a notification cannot become a duplicate.
 export interface NotificationOccurrence {
