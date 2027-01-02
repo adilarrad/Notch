@@ -1,10 +1,10 @@
+import { createPersistentAlarm } from "./persistentAlarm";
 import { toggleTracking, addWorkTime, estimateTime } from "./timeTracking";
 import { blockedBy, hasDependencyCycle } from "./taskResources";
 import { skipOccurrence } from "./skipOccurrence";
 import { shelveTasks, restoreShelved, purgeTrash, rememberUndo, undoTaskAction } from "./taskLifecycle";
 import { duplicateTask, moveTasks, type BatchAction } from "./taskBatch";
 import { reorderItems } from "./manualOrder";
-import { alarmBatch } from "./groupedAlerts";
 import { applySubtaskAction, type SubtaskAction } from "./subtaskActions";
 import { createStore } from "../../lib/store";
 import { alarmRinging } from "../../lib/sound";
@@ -17,7 +17,7 @@ import { dueReminders, nextAlert, wait } from "./schedule";
 import { recoverFinalAlerts, recordDeliveries, nextFinalDeadline, deliveryKey } from "./recovery";
 import { recordCompletion } from "./history";
 import { prepareTaskEdit, type TaskEdit } from "./taskEditor";
-import { playReminderSound, preloadReminderSounds } from "./reminderAudio";
+import { playReminderSound, preloadReminderSounds, audibleReminderChoices, reminderAlarmPrefs } from "./reminderAudio";
 import { tickRepeats, repeatingRule, type RepeatLedger } from "./automaticRepeat";
 import { subtaskAlerts, type SubtaskAlert } from "./subtaskAlerts";
 const KEY = "notch:todo-projects";
@@ -152,6 +152,16 @@ export const todoActions = {
   done: (id: string) => todos.set(s=>rememberUndo(s,completeInState(s,id,Date.now()),[id],"completion")),
   doneNext: () => todos.set(s=>{const next=nextTask(s.tasks,s.active);return next?rememberUndo(s,completeInState(s,next.id,Date.now()),[next.id],"completion"):s;}),
   snooze: (id: string, minutes?: number) => patchTask(id, t => t.done ? {} : { alertAt: reminderSnooze(t.due, t.alertAt, Date.now(), minutes ?? t.reminder?.snoozeMinutes ?? 10) }),
+  acknowledgeAlert: (id: string): void => {
+    const alert=[...dueTasks.get(),...dueSubtasks.get()].find(t=>t.id===id);
+    if(!alert) return;
+    // Advance reminders retain their existing next-deadline behavior.
+    if(!("parentId" in alert) && nextAdvance(alert.due,alert.alertAt,alert.reminder,Date.now())!==null) {
+      todoActions.acknowledgeAdvance(id); return;
+    }
+    acknowledged.set(keys=>[...new Set([...keys,deliveryKey(alert)])]);
+    check();
+  },
   acknowledgeAdvance: (id: string) => patchTask(id, t => {
     const next = nextAdvance(t.due, t.alertAt, t.reminder, Date.now());
     return t.done || next === null ? {} : { alertAt: next };
@@ -166,7 +176,12 @@ export const todoActions = {
 // remembers only which current notifications were presented, not their text.
 const delivered = createStore<string[]>([], { persist: "reminder-delivery-v1" });
 const repeatLedger = createStore<RepeatLedger>({}, { persist: "reminder-repeat-v1" });
-const soundPending = new Set<string>();
+const acknowledged = createStore<string[]>([], { persist: "reminder-acknowledged-v1" });
+const persistentAlarm = createPersistentAlarm({
+  busy: alarmRinging,
+  play: choices=>playReminderSound(choices),
+  schedule(callback,delay){ const timer=window.setTimeout(callback,delay); return ()=>window.clearTimeout(timer); },
+});
 let timeout: number | undefined;
 let lastKey = "";
 let lastSubtaskKey = "";
@@ -186,25 +201,22 @@ function check() {
   const nested = subtaskAlerts(tasks);
   const all = [...tasks, ...nested];
   const enabled = all.filter(t => !t.reminder?.repeatPaused);
-  const due = on ? dueReminders(enabled, now) : [];
+  const outstanding = on ? dueReminders(enabled, now) : [];
   const repeats = on ? tickRepeats(all, repeatLedger.get(), now) : null;
   if (repeats && JSON.stringify(repeats.ledger) !== JSON.stringify(repeatLedger.get())) repeatLedger.set(repeats.ledger);
-  const oldDeliveries = new Set(delivered.get());
-  const delivery = recordDeliveries(all, due, delivered.get());
-  const freshIds = new Set([...due.filter(t=>!oldDeliveries.has(deliveryKey(t))).map(t=>t.id),...(repeats?.freshIds??[])]);
+  const activeKeys=new Set(all.filter(t=>!t.done&&t.alertAt!==null).map(deliveryKey));
+  const repeated=new Set(repeats?.freshIds??[]);
+  const reactivated=new Set(outstanding.filter(t=>repeated.has(t.id)).map(deliveryKey));
+  const savedAck=acknowledged.get();
+  const previousAck=Array.isArray(savedAck)?savedAck:[];
+  const ackKeys=previousAck.filter(k=>activeKeys.has(k)&&!reactivated.has(k));
+  if(JSON.stringify(ackKeys)!==JSON.stringify(savedAck)) acknowledged.set(ackKeys);
+  const ackSet=new Set(ackKeys);
+  const due=outstanding.filter(t=>!ackSet.has(deliveryKey(t)));
+  const delivery = recordDeliveries(all, outstanding, delivered.get());
   if (JSON.stringify(delivery.keys) !== JSON.stringify(delivered.get())) delivered.set(delivery.keys);
-  // One sound for the recovered batch, even if multiple reminders were missed.
-  // The alarm engine plays one phrase at a time. Coalesce faster occurrences instead of overlapping or interrupting another alarm.
-  if (!on || !s.productivity.reminderSound) soundPending.clear();
-  else {
-    for(const id of freshIds)soundPending.add(id);
-    for(const id of soundPending)if(!enabled.some(t=>t.id===id&&!t.done&&t.alertAt!==null&&t.alertAt<=now))soundPending.delete(id);
-  }
-  if (soundPending.size && !alarmRinging()) {
-    const choices=alarmBatch(due,soundPending).map(t=>t.reminder?.alarmSound);
-    soundPending.clear();
-    try {if(choices.length)playReminderSound(choices);} catch { /* Keep visual alerts if audio is unavailable. */ }
-  }
+  const choices=due.map(t=>t.reminder?.alarmSound);
+  persistentAlarm.update(on&&s.productivity.reminderSound&&audibleReminderChoices(choices)?choices:[]);
   const nestedIds = new Set(nested.map(t => t.id));
   const parentDue = due.filter(t => !nestedIds.has(t.id));
   const childDue = nested.filter(t => due.some(x => x.id === t.id));
@@ -212,7 +224,7 @@ function check() {
   if (key !== lastKey) { lastKey = key; dueTasks.set(parentDue); }
   const subtaskKey = JSON.stringify(childDue);
   if (subtaskKey !== lastSubtaskKey) { lastSubtaskKey = subtaskKey; dueSubtasks.set(childDue); }
-  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity, soundPending.size ? now + 250 : Infinity);
+  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity);
   const delay = on ? wait(Number.isFinite(next) ? next : null, now) : null;
   if (delay !== null) timeout = window.setTimeout(check, delay + 20);
 }
@@ -222,6 +234,7 @@ export function startTodoReminders() {
   preloadReminderSounds();
   todos.subscribe(check);
   settings.subscribe(check);
+  reminderAlarmPrefs.subscribe(check);
   window.addEventListener("focus", check);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   check();

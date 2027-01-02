@@ -22,20 +22,24 @@ function load(sound: typeof ONLINE_ALARMS[number]): Promise<void> {
   loads.set(sound,pending); return pending;
 }
 export function preloadReminderSounds(){for(const sound of ONLINE_ALARMS)void load(sound);}
-export function playReminderSound(overrides:readonly unknown[], preview=false) {
+export function playReminderSound(overrides:readonly unknown[], preview=false): (()=>void) | undefined {
   const s=settings.get(); const prefs=normalizeAlarmPrefs(reminderAlarmPrefs.get());
   const sound=chooseReminderSound(overrides,prefs,s.alarm.sound); const volume=prefs.volume ?? s.alarm.volume;
   if(sound === "silent" || (!preview && alarmRinging())) return;
   const buffer=buffers.get(sound);
-  if(buffer) {playAlarmBuffer(buffer,volume);return;}
+  if(buffer) return playAlarmBuffer(buffer,volume);
   if((ONLINE_ALARMS as readonly string[]).includes(sound)) {
     // Do not delay a scheduled alarm waiting for an asset to load. Fall back to the existing alarm.
     void load(sound as typeof ONLINE_ALARMS[number]);
     const fallback=overrides.length>1 ? (s.alarm.sound==="digital"?"bell":"digital") : s.alarm.sound;
-    playAlarm(fallback,volume,0);return;
+    return playAlarm(fallback,volume,preview?0:5);
   }
   const builtin=normalizeSound(sound);
-  if(builtin!=="default"&&builtin!=="silent"&&!(ONLINE_ALARMS as readonly string[]).includes(builtin))playAlarm(builtin as typeof s.alarm.sound,volume,0);
+  if(builtin!=="default"&&builtin!=="silent"&&!(ONLINE_ALARMS as readonly string[]).includes(builtin))return playAlarm(builtin as typeof s.alarm.sound,volume,preview?0:5);
+}
+export function audibleReminderChoices(overrides:readonly unknown[]): boolean {
+  const s=settings.get(), prefs=normalizeAlarmPrefs(reminderAlarmPrefs.get());
+  return overrides.length>0 && (prefs.volume??s.alarm.volume)>0 && chooseReminderSound(overrides,prefs,s.alarm.sound)!=="silent";
 }
 export async function previewReminderSound(choice:SoundChoice){
   const s=settings.get();const p=normalizeAlarmPrefs(reminderAlarmPrefs.get());

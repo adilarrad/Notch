@@ -19,13 +19,14 @@ export function GroupedAlertsView() {
       {rows.map(task=>{
         const child=isSubtaskAlert(task)?task:undefined;
         const early=!child&&isAdvanceAlert(task,Date.now());
-        const blocked=!child&&!early&&blockedBy(task,state.tasks).length>0;
+        const blocked=!child&&blockedBy(task,state.tasks).length>0;
         return <div key={task.id} className="grid gap-1 border-b border-fill-2 py-2">
           <strong className="break-words">{reminderTitle(task,state)}</strong>
           <span className="text-caption text-label-2">{early?"Upcoming reminder":"Due reminder"}{task.due!==null?` · ${formatDateTime24(task.due)}`:""}</span>
           <div className="flex flex-wrap gap-1">
             <Button onClick={()=>snoozeAlertId.set(editing===task.id?null:task.id)}>Snooze…</Button>
-            <Button disabled={blocked} onClick={()=>child?todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete"):early?todoActions.acknowledgeAdvance(task.id):todoActions.done(task.id)}>{blocked?"Blocked by prerequisite":early?"Acknowledge":task.reminder?.recurrence?"Complete occurrence":"Done"}</Button>
+            <Button onClick={()=>todoActions.acknowledgeAlert(task.id)}>Acknowledge</Button>
+            <Button disabled={blocked} onClick={()=>child?todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete"):todoActions.done(task.id)}>{blocked?"Blocked by prerequisite":task.reminder?.recurrence?"Complete occurrence":"Done"}</Button>
           </div>
           {editing===task.id && <SnoozeDurationField key={`${task.id}:${task.alertAt}`} initial={task.reminder?.snoozeMinutes??10} onCancel={()=>snoozeAlertId.set(null)} onApply={minutes=>{const current=[...dueTasks.get(),...dueSubtasks.get()].find(t=>t.id===task.id);if(!current || current.alertAt!==task.alertAt){snoozeAlertId.set(null);return;} if(child)todoActions.actOnSubtask(child.parentId,child.subtaskId,"snooze",minutes);else todoActions.snooze(task.id,minutes);snoozeAlertId.set(null);}}/>}
         </div>;
