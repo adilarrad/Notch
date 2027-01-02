@@ -7,7 +7,7 @@ import { minimumNotificationGap } from "./notificationGap.ts";
  * Before-deadline cadence includes the deadline even when the stride does not divide the lead. */
 export function nextScheduledNotification(schedule: NotificationSchedule, after: number, seed: string, due: number | null): number | null {
   const c = schedule.cadence;
-  if (!Number.isFinite(after)) return null;
+  if (!Number.isFinite(after) || c.kind === "none") return null;
   if (c.kind === "daily-fixed") return nextFixedDailyTime(schedule, after);
   if (c.kind === "daily-random") return nextRandomDailyTime(schedule, after, seed);
   let at: number;

@@ -7,7 +7,7 @@ export interface TaskTemplate { id: string; name: string; task: Task }
 const validDate = (n: unknown): n is number => typeof n === "number" && Number.isFinite(new Date(n).getTime());
 export function templateAnchor(task: Task): number | null {
   const notification=task.reminder?.notificationSchedule;
-  const dates = [task.due,notification?.startAt,notification?.cadence.kind==="single"?notification.cadence.at:undefined, ...(task.advanced?.subtasks ?? []).map(s=>s.schedule?.due)].filter(validDate);
+  const dates = [task.due,notification?.cadence.kind!=="none"?notification?.startAt:undefined,notification?.cadence.kind==="single"?notification.cadence.at:undefined, ...(task.advanced?.subtasks ?? []).map(s=>s.schedule?.due)].filter(validDate);
   return dates.length ? Math.min(...dates) : null;
 }
 export function makeTemplate(task: Task, id: string, name: string): TaskTemplate | null {

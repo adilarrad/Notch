@@ -1,6 +1,7 @@
 // Notification cadence is independent of the task deadline and task recurrence.
 // Times of day are local wall-clock minutes (0..1439); durations are minutes.
 export type NotificationCadence =
+  | { kind: "none" }
   | { kind: "single"; at: number }
   | { kind: "daily-fixed"; times: number[] }
   | { kind: "interval"; minutes: number }
@@ -41,6 +42,7 @@ export function normalizeNotificationSchedule(raw: unknown): NotificationSchedul
   const c = raw.cadence;
   let cadence: NotificationCadence;
   switch(c.kind) {
+    case "none": return {version:1,startAt:0,cadence:{kind:"none"},recoverMissed:false};
     case "single":
       if (!date(c.at) || c.at < startAt || (endAt !== undefined && c.at > endAt)) return;
       cadence = {kind:c.kind,at:c.at}; break;

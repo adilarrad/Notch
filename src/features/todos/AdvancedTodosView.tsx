@@ -209,7 +209,7 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
         <button type="button" className="min-w-[100px] flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing && !isDetail) showList(t.projectId,t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"}{blocked>0?` · Blocked by ${blocked}`:""}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}{t.reminder?.notificationSchedule ? ` · ${t.reminder.repeatPaused?"Reminders paused":nextNotifications[t.id]!==undefined?`Next reminder ${formatDateTime24(nextNotifications[t.id])}`:"Reminder schedule"}`:""}</div>
           {!!a.tags?.length && <div className="mt-1 flex flex-wrap gap-1">{a.tags.map(tag=><span key={tag} className="rounded bg-fill-2 px-1 text-caption text-label-2">{tag}</span>)}</div>}
         </button>
-        {!t.done && (repeatLabel(t)||t.reminder?.notificationSchedule) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
+        {!t.done && (repeatLabel(t)||(t.reminder?.notificationSchedule&&t.reminder.notificationSchedule.cadence.kind!=="none")) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
         <Button disabled={isEditing} onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
         <TimeControl task={t} disabled={editingId !== null}/>
         {!bulk && <button type="button" className={taskIcon} aria-label={`More actions for ${t.text}`} title="More actions" disabled={editingId!==null} onClick={()=>{setMenuId(id=>id===t.id?null:t.id);setPendingBatch(null);setDestination("");setDeleteTaskId(null);}}>⋯</button>}
@@ -258,7 +258,7 @@ function TaskEditor({ task, back, creating, onSaved }: { task: Task; back: () =>
   const [date, setDate] = useState(() => minuteDateTime(task.due));
   const [rule,setRule] = useState(() => taskRepeat(task));
   const [end,setEnd]=useState(()=>endDraft(task.reminder?.recurrence));
-  const [notificationDraft,setNotificationDraft]=useState(()=>scheduleDraft(task.reminder?.notificationSchedule,Date.now()));
+  const [notificationDraft,setNotificationDraft]=useState(()=>scheduleDraft(task.reminder?.notificationSchedule,Date.now(),task.due,creating));
   const [alarmSound,setAlarmSound]=useState<SoundChoice>(task.reminder?.alarmSound??"default");
   const progress = taskProgress(task);
   const [confirm, setConfirm] = useState(false);
@@ -266,7 +266,7 @@ function TaskEditor({ task, back, creating, onSaved }: { task: Task; back: () =>
   const oldRule=task.reminder?.recurrence;
   const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
   const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
-  const notificationSchedule=buildSchedule(notificationDraft,due,task.reminder?.notificationSchedule);
+  const notificationSchedule=buildSchedule(notificationDraft,due,task.reminder?.notificationSchedule,task.due);
   const valid = notificationSchedule!==undefined && (projectId===NO_PROJECT_ID||projects.some(p=>p.id===projectId)) && !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="relative h-full min-h-0 min-w-0"><div inert={confirm} className={`flex h-full min-h-0 min-w-0 flex-col gap-2 px-4 pb-2 ${confirm?"blur-[4px]":""}`}>
     <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">{creating?"New task":"Edit task"}</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button>{!creating&&<Button disabled={resourceBusy} onClick={() => setConfirm(true)}>{translate("Löschen")}</Button>}<Button primary disabled={!valid} onClick={() => {

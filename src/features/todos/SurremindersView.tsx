@@ -24,7 +24,7 @@ type Draft = { text: string; date: string; category: string; unit: RecurrenceUni
 const field = "min-w-0 rounded bg-fill-2 px-2 py-1 text-label text-footnote";
 const filters: {value: Filter; label: string}[] = [{value:"upcoming",label:"Upcoming"},{value:"overdue",label:"Overdue"},{value:"completed",label:"Completed"},{value:"history",label:"History"}];
 function initial(task?: Task): Draft {
-  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10,alarmSound:task?.reminder?.alarmSound??"default",end:endDraft(task?.reminder?.recurrence),notification:scheduleDraft(task?.reminder?.notificationSchedule,Date.now())};
+  return {text:task?.text ?? "",date:minuteDateTime(task?.due ?? task?.alertAt ?? Date.now()+3600000),category:task?.reminder?.category ?? "",unit:task?.reminder?.recurrence?.unit ?? task?.advanced?.repeat ?? "none",interval:task?.reminder?.recurrence?.interval ?? 1,offsets:(task?.reminder?.advanceMinutes ?? []).join(", "),snooze:task?.reminder?.snoozeMinutes ?? 10,alarmSound:task?.reminder?.alarmSound??"default",end:endDraft(task?.reminder?.recurrence),notification:scheduleDraft(task?.reminder?.notificationSchedule,Date.now(),task?.due)};
 }
 export function SurremindersView() {
   const open=groupedAlertsOpen.use();
@@ -72,7 +72,7 @@ function SurremindersViewContent() {
     const advanceMinutes=draft.offsets.trim()?draft.offsets.split(",").map(x=>Number(x.trim())):[];
     if(advanceMinutes.length>5||advanceMinutes.some(n=>!Number.isInteger(n)||n<1||n>40320)){setError("Enter up to five advance alerts in minutes (1–40320), separated by commas.");return;}
     if(!Number.isInteger(draft.snooze)||draft.snooze<1||draft.snooze>1440){setError("Snooze must be 1–1440 minutes.");return;}
-    let notificationSchedule=buildSchedule(draft.notification,due,old?.reminder?.notificationSchedule);
+    let notificationSchedule=buildSchedule(draft.notification,due,old?.reminder?.notificationSchedule,old?.due);
     if(notificationSchedule===undefined){setError("Check the reminder schedule.");return;}
     if(notificationSchedule?.cadence.kind==="single"&&recurrence&&notificationSchedule.referenceDue===undefined)notificationSchedule={...notificationSchedule,referenceDue:due};
     const meta={category:draft.category,recurrence,advanceMinutes,snoozeMinutes:draft.snooze,alarmSound:draft.alarmSound,notificationSchedule:notificationSchedule??undefined};
@@ -102,7 +102,7 @@ function SurremindersViewContent() {
         {draft.unit!=="none"&&<RecurrenceEndField field={field} value={draft.end} onChange={end=>setDraft(d=>({...d,end}))}/>}
         {draft.notification.mode==="legacy"&&<label>Advance alerts (minutes before due)<input className={`${field} w-full`} placeholder="e.g. 60, 15, 5" value={draft.offsets} onChange={e=>setDraft(d=>({...d,offsets:e.target.value}))}/></label>}
         <label>Snooze minutes <input className={field} type="number" min={1} max={1440} value={draft.snooze} onChange={e=>setDraft(d=>({...d,snooze:Number(e.target.value)}))}/></label>
-        <NotificationScheduleField draft={draft.notification} onChange={notification=>setDraft(d=>({...d,notification}))} valid={buildSchedule(draft.notification,parseDateTime24(draft.date),tasks.find(t=>t.id===edit)?.reminder?.notificationSchedule)!==undefined}/>
+        <NotificationScheduleField draft={draft.notification} onChange={notification=>setDraft(d=>({...d,notification}))} valid={buildSchedule(draft.notification,parseDateTime24(draft.date),tasks.find(t=>t.id===edit)?.reminder?.notificationSchedule,tasks.find(t=>t.id===edit)?.due)!==undefined}/>
         <AlarmSoundField value={draft.alarmSound} onChange={alarmSound=>setDraft(d=>({...d,alarmSound}))}/>
         {error&&<span role="alert">{error}</span>}
         <div className="flex gap-2"><button type="submit" className="pressable rounded bg-fill-2 px-3 py-1 text-label">Save reminder</button><button type="button" className="pressable rounded bg-fill-2 px-3 py-1 text-label" onClick={close}>Cancel</button></div>

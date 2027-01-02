@@ -20,7 +20,7 @@ export type NotificationQueues = Record<string, NotificationQueue>;
 const validDate = (n: unknown): n is number => typeof n==="number" && Number.isFinite(new Date(n).getTime());
 export function effectiveNotificationSchedule(task:Task):NotificationSchedule|undefined {
   const s=normalizeNotificationSchedule(task.reminder?.notificationSchedule);
-  if(!s)return;
+  if(!s||s.cadence.kind==="none")return;
   if(s.cadence.kind==="single"&&s.referenceDue!==undefined&&task.due!==null&&task.reminder?.recurrence){
     return normalizeNotificationSchedule({...s,cadence:{kind:"single",at:s.cadence.at+task.due-s.referenceDue}});
   }
