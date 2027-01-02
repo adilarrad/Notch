@@ -1,3 +1,4 @@
+import { normalizeNotificationSchedule, type NotificationSchedule } from "./notificationSchedule.ts";
 import { normalizeSound, type SoundChoice } from "./alarmChoices.ts";
 import { normalizeCalendarOrigin, type CalendarOrigin } from "./calendarReminder.ts";
 import { normalizeRecurrence, type Recurrence } from "./recurrence.ts";
@@ -9,6 +10,7 @@ export interface ReminderMeta {
   category: string;
   snoozeMinutes: number;
   recurrence?: Recurrence;
+  notificationSchedule?: NotificationSchedule;
   repeatPaused?: boolean;
   alarmSound?: SoundChoice;
   advanceMinutes?: number[];
@@ -21,7 +23,9 @@ export function normalizeReminder(raw: unknown): ReminderMeta | undefined {
   const r = raw as Partial<ReminderMeta>;
   const recurrence = normalizeRecurrence(r.recurrence);
   const calendarOrigin = normalizeCalendarOrigin(r.calendarOrigin);
+  const notificationSchedule = normalizeNotificationSchedule(r.notificationSchedule);
   return {
+    ...(notificationSchedule ? { notificationSchedule } : {}),
     ...(recurrence ? { recurrence, ...(r.repeatPaused === true ? { repeatPaused: true } : {}) } : {}),
     ...(calendarOrigin ? { calendarOrigin } : {}),
     ...(normalizeSound(r.alarmSound) !== "default" ? {alarmSound:normalizeSound(r.alarmSound)} : {}),
