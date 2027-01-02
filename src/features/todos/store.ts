@@ -1,4 +1,5 @@
 import { createPersistentAlarm } from "./persistentAlarm";
+import { tickNotificationQueue, resolveNotificationBatch, snoozeNotificationBatch, type NotificationQueues } from "./notificationRuntime";
 import { toggleTracking, addWorkTime, estimateTime } from "./timeTracking";
 import { blockedBy, hasDependencyCycle } from "./taskResources";
 import { skipOccurrence } from "./skipOccurrence";
@@ -31,6 +32,16 @@ todos.set((s) => migrate(hadState ? s : null, hadState ? null : readRaw(LEGACY_K
 export const dueTasks = createStore<Task[]>([]);
 // Kept separate until the notice actions support nested subtask identities.
 export const dueSubtasks = createStore<SubtaskAlert[]>([]);
+// Derived display times are separate from the task so a scheduler tick cannot invalidate an editor draft.
+export const notificationTimes = createStore<Record<string, number>>({});
+const notificationQueues = createStore<NotificationQueues>({}, {persist:"notification-queues-v1"});
+function updateNotificationQueue(id:string, update:(raw:unknown)=>NotificationQueues[string]|undefined):boolean {
+  const next=update(notificationQueues.get()?.[id]);
+  if(!next)return false;
+  notificationQueues.set(q=>({...q,[id]:next}));
+  check();
+  return true;
+}
 const patchTask = (id: string, p: Partial<Task> | ((t: Task) => Partial<Task>)) =>
   todos.set((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...(typeof p === "function" ? p(t) : p) } : t)) }));
 function completeInState(s: TodoState, id: string, now: number): TodoState {
@@ -87,13 +98,13 @@ export const todoActions = {
     if (!text.trim() || !Number.isFinite(new Date(due).getTime())) return;
     patchTask(id, t => {
       const reminder = normalizeReminder({ ...t.reminder, ...meta, kind: t.reminder?.kind ?? "task" });
-      const changed = t.due !== due || JSON.stringify(t.reminder?.advanceMinutes ?? []) !== JSON.stringify(reminder?.advanceMinutes ?? []);
-      return { text: text.trim(), due, alertAt: t.done ? null : changed ? firstAlert(due, reminder, Date.now()) : t.alertAt, reminder, advanced: { ...advanced(t.advanced), repeat: "none" } };
+      const changed = t.due !== due || JSON.stringify(t.reminder?.advanceMinutes ?? []) !== JSON.stringify(reminder?.advanceMinutes ?? []) || JSON.stringify(t.reminder?.notificationSchedule) !== JSON.stringify(reminder?.notificationSchedule);
+      return { text: text.trim(), due, alertAt: t.done || reminder?.notificationSchedule ? null : changed ? firstAlert(due, reminder, Date.now()) : t.alertAt, reminder, advanced: { ...advanced(t.advanced), repeat: "none" } };
     });
   },
   setReminderOptions: (id: string, options: Partial<Omit<ReminderMeta, "kind" | "recurrence">>) => patchTask(id, t => {
     const reminder = normalizeReminder({ ...t.reminder, ...options, kind: t.reminder?.kind ?? "task" });
-    const changed = JSON.stringify(t.reminder?.advanceMinutes ?? []) !== JSON.stringify(reminder?.advanceMinutes ?? []);
+    const changed = JSON.stringify(t.reminder?.advanceMinutes ?? []) !== JSON.stringify(reminder?.advanceMinutes ?? []) || JSON.stringify(t.reminder?.notificationSchedule) !== JSON.stringify(reminder?.notificationSchedule);
     return { reminder, ...(changed ? { alertAt: t.done ? null : firstAlert(t.due, reminder, Date.now()) } : {}) };
   }),
   setRecurrence: (id: string, unit: RecurrenceUnit | "none", interval = 1) => patchTask(id, t => {
@@ -103,7 +114,7 @@ export const todoActions = {
   }),
   pauseRepeat: (id: string, paused: boolean) => patchTask(id, t => {
     const recurrence = repeatingRule(t);
-    if (!recurrence || t.done) return {};
+    if ((!recurrence && !t.reminder?.notificationSchedule) || t.done) return {};
     return { reminder: normalizeReminder({ ...t.reminder, recurrence, repeatPaused: paused }), advanced: { ...advanced(t.advanced), repeat: "none" } };
   }),
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
@@ -151,10 +162,26 @@ export const todoActions = {
   }),
   done: (id: string) => todos.set(s=>rememberUndo(s,completeInState(s,id,Date.now()),[id],"completion")),
   doneNext: () => todos.set(s=>{const next=nextTask(s.tasks,s.active);return next?rememberUndo(s,completeInState(s,next.id,Date.now()),[next.id],"completion"):s;}),
-  snooze: (id: string, minutes?: number) => patchTask(id, t => t.done ? {} : { alertAt: reminderSnooze(t.due, t.alertAt, Date.now(), minutes ?? t.reminder?.snoozeMinutes ?? 10) }),
+  snooze: (id: string, minutes?: number): boolean => {
+    const task=todos.get().tasks.find(t=>t.id===id);
+    if(!task||task.done)return false;
+    if(task.reminder?.notificationSchedule)return updateNotificationQueue(id,q=>snoozeNotificationBatch(task,q,Date.now(),minutes??task.reminder?.snoozeMinutes??10));
+    patchTask(id,t=>({alertAt:reminderSnooze(t.due,t.alertAt,Date.now(),minutes??t.reminder?.snoozeMinutes??10)}));
+    return true;
+  },
+  // The habit option affects only the notification's Done button, not completing a task from its task list.
+  completeAlert: (id:string):void => {
+    const task=todos.get().tasks.find(t=>t.id===id);
+    if(!task||task.done||blockedBy(task,todos.get().tasks).length)return;
+    if(task.reminder?.notificationSchedule?.completion==="notification") {
+      updateNotificationQueue(id,q=>resolveNotificationBatch(task,q,Date.now(),false));
+    } else todoActions.done(id);
+  },
   acknowledgeAlert: (id: string): void => {
     const alert=[...dueTasks.get(),...dueSubtasks.get()].find(t=>t.id===id);
     if(!alert) return;
+    const task=todos.get().tasks.find(t=>t.id===id);
+    if(task?.reminder?.notificationSchedule){updateNotificationQueue(id,q=>resolveNotificationBatch(task,q,Date.now(),true));return;}
     // Advance reminders retain their existing next-deadline behavior.
     if(!("parentId" in alert) && nextAdvance(alert.due,alert.alertAt,alert.reminder,Date.now())!==null) {
       todoActions.acknowledgeAdvance(id); return;
@@ -186,10 +213,11 @@ let timeout: number | undefined;
 let lastKey = "";
 let lastSubtaskKey = "";
 let started = false;
+let firstNotificationCheck=true;
 function check() {
   window.clearTimeout(timeout);
   const now = Date.now();
-  const { tasks } = todos.get();
+  const { tasks, shelved=[] } = todos.get();
   const s = settings.get();
   const on = s.tools.some(t => (t.id === "todos" || t.id === "surreminders") && t.enabled);
   const recovered = on ? recoverFinalAlerts(tasks, now) : tasks;
@@ -199,8 +227,32 @@ function check() {
     return;
   }
   const nested = subtaskAlerts(tasks);
-  const all = [...tasks, ...nested];
+  const all = [...tasks.filter(t=>!t.reminder?.notificationSchedule), ...nested];
   const enabled = all.filter(t => !t.reminder?.repeatPaused);
+  const scheduled:Task[]=[];
+  let notificationNext=Infinity;
+  if(on){
+    const previous=notificationQueues.get();
+    const queues:NotificationQueues={};
+    const times:Record<string,number>={};
+    for(const task of tasks){
+      if(!task.reminder?.notificationSchedule)continue;
+      const result=tickNotificationQueue(task,previous?.[task.id],now,firstNotificationCheck);
+      if(result.queue)queues[task.id]=result.queue;
+      if(result.alert)scheduled.push(result.alert);
+      if(result.displayAt!==null)times[task.id]=result.displayAt;
+      if(result.nextAt!==null)notificationNext=Math.min(notificationNext,result.nextAt);
+    }
+    // Archived/trashed tasks remain suspended. Restoring them starts at the next slot.
+    for(const entry of shelved){
+      const task=entry.task, prior=previous?.[task.id];
+      if(prior&&task.reminder?.notificationSchedule)queues[task.id]={...prior,pending:[],active:[],suspended:true,checkedAt:now};
+    }
+    // Persist the generation cursor and pending batch together before presenting it.
+    notificationQueues.set(queues);
+    if(JSON.stringify(times)!==JSON.stringify(notificationTimes.get()))notificationTimes.set(times);
+    firstNotificationCheck=false;
+  }else if(Object.keys(notificationTimes.get()).length)notificationTimes.set({});
   const outstanding = on ? dueReminders(enabled, now) : [];
   const repeats = on ? tickRepeats(all, repeatLedger.get(), now) : null;
   if (repeats && JSON.stringify(repeats.ledger) !== JSON.stringify(repeatLedger.get())) repeatLedger.set(repeats.ledger);
@@ -212,7 +264,7 @@ function check() {
   const ackKeys=previousAck.filter(k=>activeKeys.has(k)&&!reactivated.has(k));
   if(JSON.stringify(ackKeys)!==JSON.stringify(savedAck)) acknowledged.set(ackKeys);
   const ackSet=new Set(ackKeys);
-  const due=outstanding.filter(t=>!ackSet.has(deliveryKey(t)));
+  const due=[...outstanding.filter(t=>!ackSet.has(deliveryKey(t))),...scheduled].sort((a,b)=>(a.alertAt??Infinity)-(b.alertAt??Infinity));
   const delivery = recordDeliveries(all, outstanding, delivered.get());
   if (JSON.stringify(delivery.keys) !== JSON.stringify(delivered.get())) delivered.set(delivery.keys);
   const choices=due.map(t=>t.reminder?.alarmSound);
@@ -224,7 +276,7 @@ function check() {
   if (key !== lastKey) { lastKey = key; dueTasks.set(parentDue); }
   const subtaskKey = JSON.stringify(childDue);
   if (subtaskKey !== lastSubtaskKey) { lastSubtaskKey = subtaskKey; dueSubtasks.set(childDue); }
-  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity);
+  const next = Math.min(nextAlert(enabled, now) ?? Infinity, nextFinalDeadline(enabled, now) ?? Infinity, repeats?.next ?? Infinity, notificationNext);
   const delay = on ? wait(Number.isFinite(next) ? next : null, now) : null;
   if (delay !== null) timeout = window.setTimeout(check, delay + 20);
 }

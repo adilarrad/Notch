@@ -1,11 +1,13 @@
 import { advanced } from "./advanced.ts";
 import { migrate, type Task } from "./model.ts";
 import { duplicateTask } from "./taskBatch.ts";
+import { normalizeNotificationSchedule } from "./notificationSchedule.ts";
 import { firstAlert, normalizeReminder } from "./reminder.ts";
 export interface TaskTemplate { id: string; name: string; task: Task }
 const validDate = (n: unknown): n is number => typeof n === "number" && Number.isFinite(new Date(n).getTime());
 export function templateAnchor(task: Task): number | null {
-  const dates = [task.due, ...(task.advanced?.subtasks ?? []).map(s=>s.schedule?.due)].filter(validDate);
+  const notification=task.reminder?.notificationSchedule;
+  const dates = [task.due,notification?.startAt,notification?.cadence.kind==="single"?notification.cadence.at:undefined, ...(task.advanced?.subtasks ?? []).map(s=>s.schedule?.due)].filter(validDate);
   return dates.length ? Math.min(...dates) : null;
 }
 export function makeTemplate(task: Task, id: string, name: string): TaskTemplate | null {
@@ -41,6 +43,12 @@ export function instantiateTemplate(template: TaskTemplate, projectId: string, s
   }
   if (copy.reminder) {
     delete copy.reminder.repeatPaused;
+    const schedule=copy.reminder.notificationSchedule;
+    if(schedule){
+      const shifted=normalizeNotificationSchedule({...schedule,startAt:schedule.startAt+delta,endAt:schedule.endAt===undefined?undefined:schedule.endAt+delta,referenceDue:schedule.referenceDue===undefined?undefined:schedule.referenceDue+delta,cadence:schedule.cadence.kind==="single"?{kind:"single",at:schedule.cadence.at+delta}:schedule.cadence});
+      if(!shifted)return null;
+      copy.reminder.notificationSchedule=shifted;
+    }
     if (copy.reminder.recurrence && copy.due!==null) copy.reminder.recurrence={...copy.reminder.recurrence,anchor:copy.due,...(copy.reminder.recurrence.until!==undefined?{until:copy.reminder.recurrence.until+delta}:{})};
   }
   copy.alertAt=firstAlert(copy.due,copy.reminder,now);

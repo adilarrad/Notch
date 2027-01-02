@@ -42,7 +42,7 @@ function task(raw: unknown, projectId: string, i: number, now: number): Task | n
     projectId: typeof raw.projectId === "string" ? raw.projectId : projectId,
     text: raw.text, done, starred: raw.starred === true,
     color: TASK_COLORS.includes(raw.color as TaskColor) ? (raw.color as TaskColor) : null,
-    due, alertAt: done ? null : "alertAt" in raw ? num(raw.alertAt) : due,
+    due, alertAt: done || reminder?.notificationSchedule ? null : "alertAt" in raw ? num(raw.alertAt) : due,
     createdAt: num(raw.createdAt) ?? now - i,
     doneAt: done ? (num(raw.doneAt) ?? now) : null,
     ...(tracking ? { tracking: done ? {sessions:tracking.sessions, ...(tracking.estimateMinutes !== undefined ? {estimateMinutes:tracking.estimateMinutes} : {})} : tracking } : {}),
@@ -124,5 +124,5 @@ export function makeReminder(id: string, projectId: string, text: string, due: n
 
 /** The future reminder view can use this selector without duplicating tasks. */
 export function reminderTasks(tasks: Task[]): Task[] {
-  return tasks.filter(t => t.reminder?.kind === "standalone" || t.due !== null || t.alertAt !== null);
+  return tasks.filter(t => t.reminder?.kind === "standalone" || !!t.reminder?.notificationSchedule || t.due !== null || t.alertAt !== null);
 }

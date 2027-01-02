@@ -16,6 +16,10 @@ export interface NotificationSchedule {
   minGapMinutes?: number;
   /** Optional follow-up after acknowledgment, while the task remains unfinished. */
   repeatUntilDoneMinutes?: number;
+  /** Habit mode: Done resolves the alert rather than the whole task. */
+  completion?: "notification";
+  /** Deadline at which an independent single alarm was configured for a recurring task. */
+  referenceDue?: number;
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const integer = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;
@@ -64,7 +68,7 @@ export function normalizeNotificationSchedule(raw: unknown): NotificationSchedul
   }
   const effectiveGap = Math.max(minGapMinutes??0,cadence.kind==="daily-random"?cadence.minGap:0);
   if (repeatUntilDoneMinutes !== undefined && repeatUntilDoneMinutes < effectiveGap) return;
-  return {version:1,startAt,...(endAt!==undefined?{endAt}:{}),cadence,...(window?{window}:{}),recoverMissed:raw.recoverMissed!==false,...(minGapMinutes!==undefined?{minGapMinutes}:{}),...(repeatUntilDoneMinutes!==undefined?{repeatUntilDoneMinutes}:{})};
+  return {version:1,startAt,...(endAt!==undefined?{endAt}:{}),cadence,...(window?{window}:{}),recoverMissed:raw.recoverMissed!==false,...(minGapMinutes!==undefined?{minGapMinutes}:{}),...(repeatUntilDoneMinutes!==undefined?{repeatUntilDoneMinutes}:{}),...(raw.completion==="notification"?{completion:"notification" as const}:{}),...(date(raw.referenceDue)?{referenceDue:raw.referenceDue}:{})};
 }
 // Occurrence IDs remain unchanged after snooze, so a notification cannot become a duplicate.
 export interface NotificationOccurrence {

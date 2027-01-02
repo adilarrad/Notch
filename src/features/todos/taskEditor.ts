@@ -1,3 +1,4 @@
+import { normalizeNotificationSchedule, type NotificationSchedule } from "./notificationSchedule.ts";
 import { type SoundChoice } from "./alarmChoices.ts";
 import { advanced, localDateTime, type Advanced } from "./advanced.ts";
 import { firstAlert, normalizeReminder } from "./reminder.ts";
@@ -27,7 +28,7 @@ export function repeatLabel(task: Task): string {
   const noun = {secondly:"second",minutely:"minute",hourly:"hour",daily:"day",weekly:"week",monthly:"month",yearly:"year"}[unit];
   return interval === 1 ? `Every ${noun}` : `Every ${interval} ${noun}s`;
 }
-export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress; alarmSound?: SoundChoice; end?: EndDraft }
+export interface TaskEdit { text: string; details: Advanced; due: number | null; unit: RecurrenceUnit | "none"; interval: number; progress: TaskProgress; alarmSound?: SoundChoice; end?: EndDraft; notificationSchedule?: NotificationSchedule | null }
 /** Prepare one atomic edit; the store handles completion/history using its existing path. */
 export function prepareTaskEdit(task: Task, edit: TaskEdit, now: number): Task | null {
   const {text,details,due,unit,interval,progress} = edit;
@@ -35,10 +36,13 @@ export function prepareTaskEdit(task: Task, edit: TaskEdit, now: number): Task |
   const previous = task.reminder?.recurrence;
   const recurrence = unit === "none" || due === null ? undefined : buildRecurrence(unit,interval,previous && previous.unit===unit && previous.interval===interval && due===task.due ? previous.anchor : due,due,edit.end,previous);
   if (unit !== "none" && !recurrence) return null;
-  const reminder = task.reminder || recurrence || (edit.alarmSound && edit.alarmSound !== "default") ? normalizeReminder({...task.reminder,...(edit.alarmSound !== undefined ? {alarmSound:edit.alarmSound} : {}),kind:task.reminder?.kind ?? "task",recurrence}) : undefined;
+  let notificationSchedule = edit.notificationSchedule === undefined ? task.reminder?.notificationSchedule : edit.notificationSchedule === null ? undefined : normalizeNotificationSchedule(edit.notificationSchedule);
+  if (edit.notificationSchedule && !notificationSchedule || notificationSchedule?.cadence.kind === "before-deadline" && due === null) return null;
+  if(notificationSchedule?.cadence.kind==="single" && recurrence && due!==null && notificationSchedule.referenceDue===undefined) notificationSchedule={...notificationSchedule,referenceDue:due};
+  const reminder = task.reminder || recurrence || notificationSchedule || (edit.alarmSound && edit.alarmSound !== "default") ? normalizeReminder({...task.reminder,...(edit.alarmSound !== undefined ? {alarmSound:edit.alarmSound} : {}),kind:task.reminder?.kind ?? "task",recurrence,notificationSchedule}) : undefined;
   const reopened = task.done && progress !== "completed";
   const done = task.done && !reopened;
-  const result: Task = {...task,text:text.trim(),advanced:{...advanced(details),repeat:"none"},due,alertAt:done ? null : reopened || due!==task.due ? firstAlert(due,reminder,now) : task.alertAt,done,doneAt:done ? task.doneAt : null};
+  const result: Task = {...task,text:text.trim(),advanced:{...advanced(details),repeat:"none"},due,alertAt:done || notificationSchedule ? null : reopened || due!==task.due || !!task.reminder?.notificationSchedule ? firstAlert(due,reminder,now) : task.alertAt,done,doneAt:done ? task.doneAt : null};
   if (reminder) result.reminder=reminder; else delete result.reminder;
   if (!done && progress === "in-progress") result.inProgress=true; else delete result.inProgress;
   return result;

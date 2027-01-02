@@ -26,7 +26,8 @@ export function normalizeReminder(raw: unknown): ReminderMeta | undefined {
   const notificationSchedule = normalizeNotificationSchedule(r.notificationSchedule);
   return {
     ...(notificationSchedule ? { notificationSchedule } : {}),
-    ...(recurrence ? { recurrence, ...(r.repeatPaused === true ? { repeatPaused: true } : {}) } : {}),
+    ...(recurrence ? { recurrence } : {}),
+    ...((recurrence || notificationSchedule) && r.repeatPaused === true ? { repeatPaused: true } : {}),
     ...(calendarOrigin ? { calendarOrigin } : {}),
     ...(normalizeSound(r.alarmSound) !== "default" ? {alarmSound:normalizeSound(r.alarmSound)} : {}),
     ...(Array.isArray(r.advanceMinutes) ? { advanceMinutes: normalizeOffsets(r.advanceMinutes) } : {}),
@@ -40,7 +41,7 @@ export function normalizeOffsets(raw: unknown): number[] {
   return Array.isArray(raw) ? [...new Set(raw.filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 40320))].sort((a,b)=>b-a).slice(0,5) : [];
 }
 export function firstAlert(due: number | null, meta: ReminderMeta | undefined, now: number): number | null {
-  if (due === null) return null;
+  if (due === null || meta?.notificationSchedule) return null;
   return normalizeOffsets(meta?.advanceMinutes).map(n=>due-n*60000).find(at=>at>=now) ?? due;
 }
 export function nextAdvance(due: number | null, alertAt: number | null, meta: ReminderMeta | undefined, now: number): number | null {

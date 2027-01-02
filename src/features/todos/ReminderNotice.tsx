@@ -44,7 +44,7 @@ export function reminderNotice(due: Task[], max: number, state: Pick<TodoState,"
     actions: <>
       <NoticeButton label="Choose snooze duration" onClick={() => { const tools=settings.get().tools; snoozeAlertId.set(task.id); groupedAlertsOpen.set(true); openOn(tools.some(t=>t.id==="surreminders"&&t.enabled)?"surreminders":"todos"); }}><ClockClockwise size={12} weight="bold" /></NoticeButton>
       <NoticeButton label="Acknowledge alert" onClick={()=>todoActions.acknowledgeAlert(task.id)}><AlarmIcon size={12} weight="bold" /></NoticeButton>
-      <NoticeButton label={blocked ? "Blocked by prerequisites — open alerts" : t("Erledigt")} onClick={() => { if(blocked){const tools=settings.get().tools;snoozeAlertId.set(null);groupedAlertsOpen.set(true);openOn(tools.some(t=>t.id==="surreminders"&&t.enabled)?"surreminders":"todos");return;} if(child)todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete");else todoActions.done(task.id); }}><Check size={12} weight="bold" /></NoticeButton>
+      <NoticeButton label={blocked ? "Blocked by prerequisites — open alerts" : t("Erledigt")} onClick={() => { if(blocked){const tools=settings.get().tools;snoozeAlertId.set(null);groupedAlertsOpen.set(true);openOn(tools.some(t=>t.id==="surreminders"&&t.enabled)?"surreminders":"todos");return;} if(child)todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete");else todoActions.completeAlert(task.id); }}><Check size={12} weight="bold" /></NoticeButton>
     </>,
   },max);
 }

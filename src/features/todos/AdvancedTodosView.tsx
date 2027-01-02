@@ -1,3 +1,4 @@
+import { NotificationScheduleField, scheduleDraft, buildSchedule } from "./NotificationScheduleField";
 import { TimeControl, TaskTimePanel, ProjectTime } from "./TaskTimePanel";
 import { TaskResourcesPanel, TaskResourcesPreview } from "./TaskResourcesPanel";
 import { blockedBy, hasDependencyCycle } from "./taskResources";
@@ -24,7 +25,7 @@ import { holdOpen } from "../../notch/useNotchState";
 import { t as translate } from "../../i18n";
 import { Button } from "../../ui/controls";
 import { Check } from "../../ui/iconset";
-import { dueSubtasks, todoActions, todos } from "./store";
+import { dueSubtasks, notificationTimes, todoActions, todos } from "./store";
 import { NO_PROJECT_ID, sortTasks, type Task } from "./model";
 import { advanced, PRIORITIES, type Priority, type Subtask } from "./advanced";
 import { RECURRENCE_UNITS, type RecurrenceUnit } from "./recurrence";
@@ -40,6 +41,7 @@ export function AdvancedTodosView() {
 function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const state = todos.use();
   const { projects, active, tasks } = state;
+  const nextNotifications=notificationTimes.use();
   const [shelf,setShelf]=useState<Shelf|null>(null);
   const [project, setProject] = useState("*");
   const [page, setPage] = useState<"overview" | "list">("overview");
@@ -153,7 +155,7 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
   const targetProject = projects.find(p=>p.id===projectDialog?.id);
   const projectTaskCount = targetProject ? tasks.filter(t=>t.projectId===targetProject.id).length : 0;
   const nameValid = !!projectName.trim() && !projects.some(p=>p.id!==projectDialog?.id&&p.name.trim().toLowerCase()===projectName.trim().toLowerCase());
-  const reminderRows = [...tasks.filter(t=>!t.done&&t.alertAt!==null).map(t=>({id:t.id,task:t,title:t.text,at:t.alertAt!})), ...tasks.filter(t=>!t.done).flatMap(t=>advanced(t.advanced).subtasks.filter(s=>!s.done&&s.schedule&&s.schedule.alertAt!==null).map(s=>({id:JSON.stringify([t.id,s.id]),task:t,title:`${t.text} · ${s.text}`,at:s.schedule!.alertAt!})))].sort((a,b)=>a.at-b.at);
+  const reminderRows = [...tasks.flatMap(t=>{const at=t.reminder?.notificationSchedule?nextNotifications[t.id]:t.alertAt;return !t.done&&!t.reminder?.repeatPaused&&at!==null&&at!==undefined?[{id:t.id,task:t,title:t.text,at}]:[];}), ...tasks.filter(t=>!t.done).flatMap(t=>advanced(t.advanced).subtasks.filter(s=>!s.done&&s.schedule&&s.schedule.alertAt!==null).map(s=>({id:JSON.stringify([t.id,s.id]),task:t,title:`${t.text} · ${s.text}`,at:s.schedule!.alertAt!})))].sort((a,b)=>a.at-b.at);
   const sidebarRow = "flex w-full min-w-0 items-center gap-1 rounded-[7px] px-1.5 py-1 text-start text-footnote text-label hover:bg-fill-2";
   return <div className="relative flex h-full min-h-0 min-w-0 gap-2 px-3 pb-2">
     <aside inert={!!projectDialog||!!deleteTaskId} aria-label="Task navigation" className="flex w-[185px] max-w-[40%] shrink-0 flex-col gap-1 overflow-y-auto rounded-[10px] bg-fill-1 p-2 [scrollbar-width:thin]">
@@ -210,11 +212,11 @@ function AdvancedTodosViewContent({ alertsOpen }: { alertsOpen: boolean }) {
         {bulk && <input type="checkbox" aria-label={`Select ${t.text}`} checked={picked.has(t.id)} onChange={e=>{setPendingBatch(null);setPicked(previous=>{const next=new Set(previous);if(e.target.checked)next.add(t.id);else next.delete(t.id);return next;});}}/>}
         <OrderGrip scope="tasks" id={t.id} name={t.text} enabled={canReorder} previous={visible[index-1]?.id} next={visible[index+1]?.id} move={moveTask}/>
         <button type="button" className={`${taskIcon} ${t.done ? "text-green" : ""}`} aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} title={t.done ? "Reopen" : repeatLabel(t) ? "Done (next occurrence)" : "Done"} disabled={isEditing || (!t.done && blocked>0)} onClick={() => todoActions.toggleDone(t.id)}><Check size={14} weight="bold" /></button>
-        <button type="button" className="min-w-[100px] flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing && !isDetail) showList(t.projectId,t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{blocked>0?` · Blocked by ${blocked}`:""}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}</div>
+        <button type="button" className="min-w-[100px] flex-1 text-start" aria-expanded={isEditing || isExpanded} onClick={() => { if (!isEditing && !isDetail) showList(t.projectId,t.id); }}><div className={`truncate text-footnote ${t.done ? "line-through text-label-2" : "text-label"}`}>{t.text}</div><div className="break-words text-caption text-label-2">{taskProgress(t)==="completed"?"Completed":taskProgress(t)==="in-progress"?"In progress":"Pending"} · {a.priority}{blocked>0?` · Blocked by ${blocked}`:""}{repeatLabel(t) ? ` · ${repeatLabel(t)}${t.reminder?.repeatPaused ? " (paused)" : ""}` : ""}{a.subtasks.length ? ` · ${a.subtasks.filter((s) => s.done).length}/${a.subtasks.length} subtasks` : ""}{t.due !== null ? ` · ${formatDateTime24(t.due)}` : ""}{t.reminder?.notificationSchedule ? ` · ${t.reminder.repeatPaused?"Reminders paused":nextNotifications[t.id]!==undefined?`Next reminder ${formatDateTime24(nextNotifications[t.id])}`:"Reminder schedule"}`:""}</div>
           {!!a.tags?.length && <div className="mt-1 flex flex-wrap gap-1">{a.tags.map(tag=><span key={tag} className="rounded bg-fill-2 px-1 text-caption text-label-2">{tag}</span>)}</div>}
           {a.subtasks.length > 0 && <div className="mt-1 flex items-center gap-2"><div role="progressbar" aria-label={`Subtask progress: ${t.text}`} aria-valuemin={0} aria-valuemax={a.subtasks.length} aria-valuenow={finished} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-3"><div className="h-full rounded-full bg-current text-label" style={{width:`${finished / a.subtasks.length * 100}%`}}/></div><span className={`${label} tabular-nums`}>{Math.round(finished / a.subtasks.length * 100)}%</span></div>}
         </button>
-        {!t.done && repeatLabel(t) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
+        {!t.done && (repeatLabel(t)||t.reminder?.notificationSchedule) && <Button disabled={isEditing} onClick={() => todoActions.pauseRepeat(t.id, !t.reminder?.repeatPaused)}>{t.reminder?.repeatPaused ? "Resume alarm" : "Pause alarm"}</Button>}
         <Button disabled={isEditing} onClick={() => todoActions.patch(t.id, { starred: !t.starred })}>{t.starred ? "★" : "☆"}</Button>
         <TimeControl task={t} disabled={editingId !== null}/>
         {!bulk && <button type="button" className={taskIcon} aria-label={`More actions for ${t.text}`} title="More actions" disabled={editingId!==null} onClick={()=>{setMenuId(id=>id===t.id?null:t.id);setPendingBatch(null);setDestination("");setDeleteTaskId(null);}}>⋯</button>}
@@ -284,6 +286,7 @@ function TaskEditor({ task, back, initialSubtask, creating, onSaved }: { task: T
   const [date, setDate] = useState(() => minuteDateTime(task.due));
   const [rule,setRule] = useState(() => taskRepeat(task));
   const [end,setEnd]=useState(()=>endDraft(task.reminder?.recurrence));
+  const [notificationDraft,setNotificationDraft]=useState(()=>scheduleDraft(task.reminder?.notificationSchedule,Date.now()));
   const [alarmSound,setAlarmSound]=useState<SoundChoice>(task.reminder?.alarmSound??"default");
   const [progress,setProgress] = useState<TaskProgress>(() => taskProgress(task));
   const [sub, setSub] = useState("");
@@ -296,11 +299,12 @@ function TaskEditor({ task, back, initialSubtask, creating, onSaved }: { task: T
   const oldRule=task.reminder?.recurrence;
   const anchor=oldRule&&oldRule.unit===rule.unit&&oldRule.interval===rule.interval&&due===task.due?oldRule.anchor:due;
   const validEnd=rule.unit==="none" || (due!==null && anchor!==null && !!buildRecurrence(rule.unit,rule.interval,anchor,due,end,oldRule));
-  const valid = (projectId===NO_PROJECT_ID||projects.some(p=>p.id===projectId)) && !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
+  const notificationSchedule=buildSchedule(notificationDraft,due,task.reminder?.notificationSchedule);
+  const valid = notificationSchedule!==undefined && (projectId===NO_PROJECT_ID||projects.some(p=>p.id===projectId)) && !resourceBusy && !hasDependencyCycle(task.id,a.dependencies??[],graph) && (progress!=="completed" || task.done || !dependencyBlocked) && validEnd && !changed && editingSub===null && !!text.trim() && (due === null || Number.isFinite(due)) && (rule.unit === "none" || (due !== null && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 365));
   return <div className="relative h-full min-h-0 min-w-0"><div inert={confirm} className={`flex h-full min-h-0 min-w-0 flex-col gap-2 px-4 pb-2 ${confirm?"blur-[4px]":""}`}>
     <div className="flex shrink-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Button disabled={resourceBusy} onClick={back}>← Back</Button><strong className="truncate text-footnote text-label">{creating?"New task":"Edit task"}</strong></div><div className="flex shrink-0 gap-1"><Button disabled={resourceBusy} onClick={back}>{translate("Abbrechen")}</Button>{!creating&&<Button disabled={resourceBusy} onClick={() => setConfirm(true)}>{translate("Löschen")}</Button>}<Button primary disabled={!valid} onClick={() => {
       if (!creating && JSON.stringify(todos.get().tasks.find(t=>t.id===task.id)) !== baseline) {setSaveError("Task changed. Cancel and reopen to avoid overwriting it.");return;}
-      const edit={text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end};
+      const edit={text,details:a,due,unit:rule.unit,interval:rule.interval,progress,alarmSound,end,notificationSchedule};
       const saved=creating?todoActions.createTaskEditor(task.id,projectId,edit):todoActions.saveTaskEditor(task.id,edit,projectId);
       if(saved){if(creating||projectId!==task.projectId)onSaved(task.id,projectId);else back();}else setSaveError("Could not save. Check the project, dependencies and schedule.");
     }}>{creating?"Create":translate("Speichern")}</Button></div></div>
@@ -322,6 +326,7 @@ function TaskEditor({ task, back, initialSubtask, creating, onSaved }: { task: T
       {hasDependencyCycle(task.id,a.dependencies??[],graph) && <p role="alert" className={label}>Circular dependency. Remove a prerequisite before saving.</p>}
       {dependencyBlocked && <p role="status" className={label}>Complete prerequisites before completing this task.</p>}
       <TaskResourcesPanel task={task} details={a} tasks={tasks} onBusy={setResourceBusy} onChange={patch=>setA(v=>({...v,...patch}))}/>
+      <NotificationScheduleField draft={notificationDraft} onChange={setNotificationDraft} valid={notificationSchedule!==undefined}/>
       <AlarmSoundField value={alarmSound} onChange={setAlarmSound}/>
       <div className={label}>Subtasks ({a.subtasks.filter((s) => s.done).length}/{a.subtasks.length})</div>
       {a.subtasks.map((s,index) => <div key={s.id} className="grid gap-1" {...orderDrop(draftScope,s.id,editingSub===null&&!changed,moveDraft)}>

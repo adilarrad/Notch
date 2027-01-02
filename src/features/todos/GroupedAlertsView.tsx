@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { blockedBy } from "./taskResources";
 import { SnoozeDurationField } from "./SnoozeDurationField";
 import { createStore } from "../../lib/store";
@@ -10,6 +11,7 @@ export const groupedAlertsOpen = createStore(false);
 export const snoozeAlertId = createStore<string | null>(null);
 export function GroupedAlertsView() {
   const editing = snoozeAlertId.use();
+  const [snoozeError,setSnoozeError]=useState("");
   const parents = dueTasks.use(), children = dueSubtasks.use(), state = todos.use();
   const rows = orderedAlerts(parents, children);
   return <div className="flex h-full min-h-0 flex-col gap-2 px-4 pb-2 text-footnote text-label">
@@ -24,11 +26,12 @@ export function GroupedAlertsView() {
           <strong className="break-words">{reminderTitle(task,state)}</strong>
           <span className="text-caption text-label-2">{early?"Upcoming reminder":"Due reminder"}{task.due!==null?` · ${formatDateTime24(task.due)}`:""}</span>
           <div className="flex flex-wrap gap-1">
-            <Button onClick={()=>snoozeAlertId.set(editing===task.id?null:task.id)}>Snooze…</Button>
+            <Button onClick={()=>{setSnoozeError("");snoozeAlertId.set(editing===task.id?null:task.id);}}>Snooze…</Button>
             <Button onClick={()=>todoActions.acknowledgeAlert(task.id)}>Acknowledge</Button>
-            <Button disabled={blocked} onClick={()=>child?todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete"):todoActions.done(task.id)}>{blocked?"Blocked by prerequisite":task.reminder?.recurrence?"Complete occurrence":"Done"}</Button>
+            <Button disabled={blocked} onClick={()=>child?todoActions.actOnSubtask(child.parentId,child.subtaskId,"complete"):todoActions.completeAlert(task.id)}>{blocked?"Blocked by prerequisite":task.reminder?.notificationSchedule?.completion==="notification"||task.reminder?.recurrence?"Complete occurrence":"Done"}</Button>
           </div>
-          {editing===task.id && <SnoozeDurationField key={`${task.id}:${task.alertAt}`} initial={task.reminder?.snoozeMinutes??10} onCancel={()=>snoozeAlertId.set(null)} onApply={minutes=>{const current=[...dueTasks.get(),...dueSubtasks.get()].find(t=>t.id===task.id);if(!current || current.alertAt!==task.alertAt){snoozeAlertId.set(null);return;} if(child)todoActions.actOnSubtask(child.parentId,child.subtaskId,"snooze",minutes);else todoActions.snooze(task.id,minutes);snoozeAlertId.set(null);}}/>}
+          {editing===task.id && snoozeError&&<span role="alert">{snoozeError}</span>}
+          {editing===task.id && <SnoozeDurationField key={`${task.id}:${task.alertAt}`} initial={task.reminder?.snoozeMinutes??10} onCancel={()=>snoozeAlertId.set(null)} onApply={minutes=>{const current=[...dueTasks.get(),...dueSubtasks.get()].find(t=>t.id===task.id);if(!current || current.alertAt!==task.alertAt){snoozeAlertId.set(null);return;} if(child)todoActions.actOnSubtask(child.parentId,child.subtaskId,"snooze",minutes);else if(!todoActions.snooze(task.id,minutes)){setSnoozeError("No permitted reminder time for this snooze. Choose a shorter interval.");return;}setSnoozeError("");snoozeAlertId.set(null);}}/>}
         </div>;
       })}
     </div>
